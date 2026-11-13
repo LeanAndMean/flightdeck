@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.22.1 — 2026-11-13
+
+### Fixed
+
+- A closed tool card's title takes at most two lines, ending in an ellipsis, with its state beside it: a real model's long command lines no longer fill a phone's screen. Opened, the card shows the whole title.
+
 ## 0.22.0 — 2026-11-13
 
 ### Changed

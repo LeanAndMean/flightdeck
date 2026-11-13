@@ -54,7 +54,15 @@ main[hidden] { display: none; }
 .thought summary, .tool summary, .sent summary { cursor: pointer; }
 .tool { border: 1px solid var(--line); border-radius: 8px; padding: .35em .6em; background: var(--card); font-size: .9em; }
 .tool pre { margin: .4em 0 0; max-height: 24em; overflow: auto; font-size: .85em; }
-.tool .state { font-size: .8em; color: var(--dim); margin-left: .4em; }
+.tool .state { font-size: .8em; color: var(--dim); flex: none; }
+/* A long title (a command line) takes two lines until the card is opened; its state stays in sight. */
+.tool > summary { display: flex; align-items: baseline; gap: .4em; list-style: none; }
+.tool > summary::-webkit-details-marker { display: none; }
+.tool > summary::before { content: '\25B6'; font-size: .7em; flex: none; }
+.tool[open] > summary::before { content: '\25BC'; }
+.tool > summary .name { min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.tool[open] > summary .name { display: block; -webkit-line-clamp: none; line-clamp: none; }
 .tool .input-box { margin-top: .3em; }
 .tool .input-box > summary { font-size: .8em; color: var(--dim); }
 .tool.failed .state { color: var(--bad); }

@@ -32,8 +32,11 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'scripts'))
 import scripted_provider  # noqa: E402
 
+# A command as long as real models' often are: its card's title wraps on a phone.
+LONG = 'and a comment long enough that this command wraps over more than two lines of a phone, as the commands real models run often do'
+
 SCRIPT = [
-    [{'text': 'I will run it.'}, {'call': 'bash', 'arguments': {'command': 'echo hello from the agent'}}],
+    [{'text': 'I will run it.'}, {'call': 'bash', 'arguments': {'command': 'echo hello from the agent  # ' + LONG}}],
     [{'text': 'The command printed hello. ' + 'This answer streams slowly, word by word. ' * 6, 'pace': 0.15}],
     [{'text': 'Goodbye.'}],
     [{'call': 'edit', 'arguments': {'path': 'notes.txt', 'edits': [{'oldText': 'two\nfour', 'newText': '2\nthree\nfour'}]}},
@@ -395,7 +398,13 @@ def browser(url, token, work, far):
         order = page.locator('#transcript .item.user, #transcript .item.agent').all_text_contents()
         assert order[-2:] == ['Also say goodbye', 'Goodbye.'], order
         assert page.locator('.item.agent').count() == 3, page.locator('.item.agent').count()
+        # A long command's title takes two lines until its card is opened, its state beside it.
+        title = page.locator('.tool summary .name').first
+        lines = "(node) => Math.round(node.getBoundingClientRect().height / parseFloat(getComputedStyle(node).lineHeight))"
+        assert title.evaluate(lines) == 2, title.evaluate(lines)
+        expect(page.locator('.tool summary .state').first).to_have_text('done')
         page.click('.tool summary')
+        assert title.evaluate(lines) > 2, title.evaluate(lines)
         # The command's card shows its output; its input waits behind its own toggle.
         expect(page.locator('.tool .output').first).to_be_visible()
         expect(page.locator('.tool pre.input').first).to_be_hidden()
