@@ -316,7 +316,7 @@ function apply(s, event) {
         // Cancelled (-32800): the compaction's own update says so.
         if (event.error && event.error.code !== -32800) s.view.append(failure(event.error));
         else if (event.result && !event.result.compacted) s.view.append(el('div', 'item notice', 'Nothing old enough to compact yet.'));
-      } else if (event.error) s.view.append(failure({message: 'The turn failed', ...event.error}));
+      } else if (event.error) s.view.append(failure(plain({message: 'The turn failed', ...event.error})));
       else if (event.result && event.result.stopReason !== 'end_turn') {
         s.view.append(el('div', 'item notice', 'Stopped: ' + event.result.stopReason));
       }
@@ -1159,10 +1159,8 @@ $('new-form').onsubmit = async (event) => {
   const cwd = $('cwd').value.trim() || project;
   localStorage.setItem(keyed('cwd'), cwd);
   try {
-    const result = await rpc('session/new', {cwd, mcpServers: []});
+    await newSession(cwd);
     $('nav-note').replaceChildren();
-    session(result.sessionId).cwd = cwd;
-    select(result.sessionId);
   } catch (error) {
     $('nav-note').replaceChildren(failure(error));
   }
@@ -1221,6 +1219,13 @@ const BUILTINS = [{name: 'branch', description: 'Go on in a new session with the
 {name: 'export', description: 'Download the conversation as a web page, or write it on the machine',
   input: {hint: '[path on the machine]'}},
 {name: 'reload', description: 'Read the settings, command sets and models again'},
+{name: 'model', description: 'Choose the model', input: {hint: '[name]'}},
+{name: 'autopilot', description: 'Run the next step a command recommends after a countdown',
+  input: {hint: 'on|off'}},
+{name: 'new', description: 'Start a new session in this project', input: {hint: '[name]'}},
+{name: 'resume', description: 'Reopen a saved session', input: {hint: '[filter]'}},
+{name: 'fork', description: 'Go on in a new session from an earlier message of yours'},
+{name: 'status', description: 'The session: its project, model, thinking, autopilot and context'},
 {name: 'copy', description: "Copy the agent's last message"},
 {name: 'login', description: 'Sign in to a provider'},
 {name: 'logout', description: 'Sign out of a provider'}];
@@ -1270,7 +1275,106 @@ function typedAction(text) {
       say(sessionId, 'Settings, command sets and models read again.');
     }};
   }
+  const model = /^\s*\/model(?:\s+([\s\S]*))?$/.exec(text);
+  if (model) return {what: '/model', run: (sessionId) => chooseModel(sessionId, (model[1] || '').trim())};
+  const autopilot = /^\s*\/autopilot(?:\s+([\s\S]*))?$/.exec(text);
+  if (autopilot) return {what: '/autopilot', run: (sessionId) => setAutopilot(sessionId, (autopilot[1] || '').trim())};
+  const fresh = /^\s*\/(?:new|clear|reset)(?:\s+([\s\S]*))?$/.exec(text);
+  if (fresh) return {what: '/new', run: (sessionId) => newSession(sessions.get(sessionId).cwd, (fresh[1] || '').trim())};
+  const resume = /^\s*\/(?:resume|continue)(?:\s+([\s\S]*))?$/.exec(text);
+  if (resume) {
+    return {what: '/resume', run: async () => {
+      $('saved-filter').value = (resume[1] || '').trim();
+      showList();
+      await refreshSaved();
+    }};
+  }
+  if (/^\s*\/fork\s*$/.test(text)) return {what: '/fork', run: openTree};
+  if (/^\s*\/(?:status|session)\s*$/.test(text)) return {what: '/status', run: showStatus};
   return null;
+}
+
+function option(s, id) {
+  return s.configOptions.find((option) => option.id === id);
+}
+
+function choices(option) {
+  return (option.options || []).flatMap((entry) => entry.group !== undefined ? entry.options : [entry]);
+}
+
+function set(s, option, value) {
+  return rpc('session/set_config_option', {sessionId: s.id, configId: option.id, value});
+}
+
+// `/model NAME`: its full reference, else its id or name alone, else the only one containing it.
+async function chooseModel(sessionId, wanted) {
+  const s = sessions.get(sessionId);
+  const models = option(s, 'model');
+  if (!models) return say(sessionId, 'No model to choose yet.');
+  if (!wanted) {
+    const select = $('options').querySelector('select');
+    if (select) select.focus();
+    return say(sessionId, 'Model: ' + shown(models) + '. Choose another below the conversation, or type /model and its name.');
+  }
+  const all = choices(models);
+  const lower = wanted.toLowerCase();
+  let found = all.filter((choice) => choice.value.toLowerCase() === lower);
+  if (!found.length) {
+    found = all.filter((choice) => choice.value.split('/').pop().toLowerCase() === lower ||
+      choice.name.toLowerCase() === lower);
+  }
+  if (!found.length) {
+    found = all.filter((choice) => (choice.value + '\n' + choice.name).toLowerCase().includes(lower));
+  }
+  if (!found.length) return say(sessionId, 'No model matches ' + wanted + '.');
+  if (found.length > 1) {
+    return say(sessionId, wanted + ' matches ' + found.map((choice) => choice.value).join(', ') + '. Give one of them.');
+  }
+  await set(s, models, found[0].value);
+  say(sessionId, 'Model: ' + found[0].value);
+}
+
+async function setAutopilot(sessionId, wanted) {
+  const s = sessions.get(sessionId);
+  const autopilot = option(s, 'autopilot');
+  if (!autopilot) return say(sessionId, 'This agent has no autopilot.');
+  const word = wanted.toLowerCase();
+  if (word === 'on' || word === 'off') {
+    await set(s, autopilot, autopilot.type === 'boolean' ? word === 'on' : word);
+    return say(sessionId, 'Autopilot is ' + word + '.');
+  }
+  if (word && word !== 'status') return say(sessionId, 'Usage: /autopilot on|off|status');
+  say(sessionId, 'Autopilot is ' + shown(autopilot) + '.');
+}
+
+// What an option is set to, as its choice is named.
+function shown(option) {
+  if (option.type === 'boolean') return option.currentValue ? 'on' : 'off';
+  const choice = choices(option).find((choice) => choice.value === option.currentValue);
+  return choice && option.id !== 'model' ? choice.name.toLowerCase() : String(option.currentValue);
+}
+
+function showStatus(sessionId) {
+  const s = sessions.get(sessionId);
+  const lines = [name(s), 'Project: ' + s.cwd, 'Session: ' + s.id];
+  for (const option of s.configOptions) lines.push(option.name + ': ' + shown(option));
+  if (s.usage) lines.push('Context: ' + s.usage);
+  say(sessionId, lines.join('\n'));
+}
+
+async function newSession(cwd, title) {
+  const result = await rpc('session/new', {cwd, mcpServers: []});
+  session(result.sessionId).cwd = cwd;
+  if (title) await rpc(EXT + 'rename', {sessionId: result.sessionId, name: title});
+  await select(result.sessionId);
+}
+
+// The agent refuses its own screen's commands sent as a prompt, naming the protocol's methods
+// (the turn's error).
+function plain(error) {
+  const refused = /^(\/\S+) is a built-in command, which ACP mode does not run/.exec(error.message);
+  if (!refused) return error;
+  return {...error, message: refused[1] + ' runs only on Scramjet\'s own screen, not from Flightdeck.'};
 }
 
 function say(sessionId, text) {

@@ -58,7 +58,7 @@ main[hidden] { display: none; }
 .tool .diff .path { color: var(--dim); }
 .tool .diff .del { color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, transparent); }
 .tool .diff .add { color: var(--good); background: color-mix(in srgb, var(--good) 12%, transparent); }
-.notice { color: var(--dim); font-size: .85em; }
+.notice { color: var(--dim); font-size: .85em; white-space: pre-wrap; }
 .notice.warning, .notice.error { color: var(--warn); }
 .compaction summary { cursor: pointer; }
 .compaction.empty summary { list-style: none; cursor: auto; }

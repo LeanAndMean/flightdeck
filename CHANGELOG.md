@@ -4,6 +4,16 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.16.0 — 2026-11-13
+
+### Added
+
+- `/model [name]`, `/autopilot on|off`, `/new` (`/clear`) `[name]`, `/resume [filter]`, `/fork` and `/status` typed in the message box, as on Scramjet's screen: a model by its full name, its id, its shown name or the only one containing what is typed; `/new` in the session's project; `/resume` opens the saved list filtered.
+
+### Changed
+
+- One of Scramjet's own screen's commands the page does not run (`/settings`, `/mcp`, `/hotkeys`…) says so plainly, rather than naming the protocol's methods.
+
 ## 0.15.0 — 2026-11-13
 
 ### Added

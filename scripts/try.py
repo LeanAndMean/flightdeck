@@ -7,7 +7,8 @@ and Flightdeck in front of it on a free local port.
 `browser` drives headless Chromium through a journey (sign in, a session, a turn with a
 permission, a reload in the middle of a turn, an edit's and a new file's diffs, images attached and sent, `!` commands, `/compact`, a saved
 session reopened, its tree: going back to edit a prompt, a label, a fork; a question answered,
-`/branch`, `/usage`, `/rename`, `/export`, `/reload`, the saved list paged, filtered and a session deleted) and saves screenshots
+`/branch`, `/usage`, `/rename`, `/export`, `/reload`, `/status`, `/model`, `/autopilot`, `/new`,
+`/resume`, the saved list paged, filtered and a session deleted) and saves screenshots
 in the scratch directory, whose path is printed; it is removed only by hand. `FLIGHTDECK_CHROMIUM`
 names a Chromium other than Playwright's own. `markdown` renders the `MARKDOWN` cases in Chromium
 and needs no Scramjet.
@@ -563,6 +564,31 @@ def browser(url, token, work, far):
         other.click('#send')
         expect(other.locator('.item.notice').last).to_contain_text('read again')
         shot(other, 'renamed-exported')
+        # /status, /model and /autopilot run in the page; the agent's own screen's others are named so.
+        other.fill('#prompt', '/status')
+        other.click('#send')
+        status = other.locator('.item.notice').last
+        expect(status).to_contain_text('renamed copy\nProject: ')
+        expect(status).to_contain_text('Model: scripted/scripted')
+        expect(status).to_contain_text('Autopilot: off')
+        other.fill('#prompt', '/model nope')
+        other.click('#send')
+        expect(other.locator('.item.notice').last).to_have_text('No model matches nope.')
+        other.fill('#prompt', '/model Scripted model')
+        other.click('#send')
+        expect(other.locator('.item.notice').last).to_have_text('Model: scripted/scripted')
+        other.fill('#prompt', '/autopilot on')
+        other.click('#send')
+        expect(other.locator('.item.notice').last).to_have_text('Autopilot is on.')
+        expect(other.locator('#options input[type=checkbox]')).to_be_checked()
+        other.fill('#prompt', '/autopilot off')
+        other.click('#send')
+        expect(other.locator('#options input[type=checkbox]')).not_to_be_checked()
+        other.fill('#prompt', '/settings')
+        other.click('#send')
+        expect(other.locator('.item.failed-turn').last).to_have_text(
+            "/settings runs only on Scramjet's own screen, not from Flightdeck.")
+        shot(other, 'typed-builtins')
         # The saved list: a second page, a filter, a session deleted on a second press.
         first = min(glob.glob(os.path.join(work, 'home', 'state', 'scramjet', 'sessions', '*', '*.jsonl')),
                     key=os.path.getmtime)
@@ -591,6 +617,20 @@ def browser(url, token, work, far):
         assert not os.path.exists(copy.replace('049', '007'))
         other.fill('#saved-filter', '')
         expect(saved).to_have_count(52)
+        other.click('#open li.session')
+        # /new in this project, named; /resume shows the saved list filtered.
+        other.fill('#prompt', '/new fresh one')
+        other.click('#send')
+        expect(other.locator('#title')).to_have_text('fresh one')
+        expect(other.locator('#open li.session')).to_have_count(2)
+        other.fill('#prompt', '/resume renamed')
+        other.click('#send')
+        expect(other.locator('#sessions')).to_be_visible()
+        expect(other.locator('#saved-filter')).to_have_value('renamed')
+        expect(saved).to_have_count(1)
+        other.locator('#open li.session', has_text='fresh one').locator('button').click()
+        expect(other.locator('#open li.session')).to_have_count(1)
+        other.fill('#saved-filter', '')
         other.click('#open li.session')
         # Another machine, through home: a session there, a turn with its permission, a reload.
         other.select_option('#machine', 'far')
