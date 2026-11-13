@@ -893,6 +893,59 @@ async function openSignIn(out) {
       note('Signed out.');
     });
   }
+  if (!out) await apiKeys(list);
+}
+
+const KEY_FROM = {saved: 'key saved', 'models.json': 'key in models.json', given: 'key from --api-key'};
+
+// The providers that take an API key, each with a field of its own: ACP forbids asking for a
+// secret in a form, and the key is sent once, never shown again.
+async function apiKeys(list) {
+  let providers;
+  try {
+    providers = (await rpc(EXT + 'api_keys', {})).providers || [];
+  } catch (error) {
+    return;
+  }
+  if (!providers.length) return;
+  if (!authMethods.length) $('signin-note').textContent = '';
+  list.append(el('h3', '', 'API keys'));
+  for (const entry of providers) {
+    const row = el('div', 'key-row');
+    const from = entry.key === 'variable' ? 'key from ' + entry.variable : KEY_FROM[entry.key];
+    const label = el('label', '', entry.provider);
+    if (from) label.append(el('span', 'reason', from));
+    const field = el('input');
+    field.type = 'password';
+    field.autocomplete = 'off';
+    field.placeholder = entry.key ? 'Another key replaces it' : 'API key';
+    label.append(field);
+    const save = el('button', '', 'Save');
+    save.type = 'button';
+    const run = async () => {
+      const key = field.value.trim();
+      if (!key) return field.focus();
+      save.disabled = true;
+      try {
+        await rpc(EXT + 'set_api_key', {provider: entry.provider, key});
+        field.value = '';
+        $('signin').close();
+        note('The API key for ' + entry.provider + ' is saved.');
+      } catch (error) {
+        $('signin-note').textContent = error.message;
+      } finally {
+        save.disabled = false;
+      }
+    };
+    save.onclick = run;
+    field.onkeydown = (event) => {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      run();
+    };
+    row.append(label, save);
+    list.append(row);
+  }
 }
 
 function signedIn(event) {

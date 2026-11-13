@@ -22,6 +22,11 @@ a.button { display: inline-block; padding: .4em .9em; border-radius: 8px; text-d
 #nav-note .item { margin-top: .8em; }
 #signin-list button { display: block; width: 100%; text-align: left; margin: .35em 0; }
 #signin-list .reason { display: block; color: var(--dim); font-size: .85em; }
+#signin-list h3 { font-size: .9em; color: var(--dim); margin: .9em 0 .2em; }
+#signin-list .key-row { display: flex; gap: .5em; align-items: flex-end; margin: .35em 0; }
+#signin-list .key-row label { flex: 1; min-width: 0; }
+#signin-list .key-row input { display: block; width: 100%; box-sizing: border-box; margin-top: .2em; }
+#signin-list .key-row button { width: auto; margin: 0; }
 #ask-body .code { font-size: 1.1em; overflow-wrap: anywhere; }
 button.small { padding: .1em .5em; font-size: .8em; }
 button.confirm { border-color: var(--bad); color: var(--bad); }

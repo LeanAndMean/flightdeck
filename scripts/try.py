@@ -588,8 +588,8 @@ def browser(url, token, work, far):
             # Its model's login is not made: the page offers the sign-in, stopped once, then made.
             expect(other.locator('#nav-note')).to_contain_text('not logged in to Acme')
             other.click('#nav-note button')
-            expect(other.locator('#signin-list button')).to_have_count(3)
-            acme = other.locator('#signin-list button').filter(has_text='Acme')
+            expect(other.locator('#signin-list > button')).to_have_count(3)
+            acme = other.locator('#signin-list > button').filter(has_text='Acme')
             shot(other, 'sign-in-methods')
             acme.click()
             expect(other.locator('#ask')).to_be_visible()
@@ -609,6 +609,24 @@ def browser(url, token, work, far):
             expect(other.locator('#ask')).to_be_hidden()
             expect(other.locator('#nav-note')).to_contain_text('Signed in to Acme.')
             other.click('#new-form button')
+            # An API key, typed in a field of its own, saved there and never shown again.
+            other.fill('#prompt', '/login')
+            other.click('#send')
+            row = other.locator('#signin-list .key-row').filter(has_text='scripted')
+            expect(row).to_contain_text('key in models.json')
+            shot(other, 'api-keys')
+            row.locator('input').fill('sk-flightdeck-journey')
+            row.locator('input').press('Enter')
+            expect(other.locator('#signin')).to_be_hidden()
+            expect(other.locator('.item.notice').last).to_have_text('The API key for scripted is saved.')
+            auth = os.path.join(os.path.dirname(far['acme']), 'config/scramjet/auth.json')
+            with open(auth, encoding='utf-8') as file:
+                assert json.load(file)['scripted']['key'] == 'sk-flightdeck-journey'
+            assert 'sk-flightdeck' not in other.content()
+            other.fill('#prompt', '/login')
+            other.click('#send')
+            expect(row).to_contain_text('key saved')
+            other.locator('#signin button[type=submit]').click()
         other.fill('#prompt', 'Run a command over there')
         other.click('#send')
         expect(other.locator('#ask-body')).to_contain_text('echo hello from the agent')
@@ -686,6 +704,10 @@ def main():
         else:
             for path in browser(url, token, work, far):
                 print('shot:', path)
+            for log in ('home', 'peer'):
+                log = os.path.join(work, log, 'flightdeck.log')
+                if os.path.exists(log):
+                    assert 'sk-flightdeck' not in open(log, encoding='utf-8').read(), log
             print('PASS')
     finally:
         for running in (process, far['process']):

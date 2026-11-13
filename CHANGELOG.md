@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.14.0 — 2026-11-13
+
+### Added
+
+- `/login` lists the providers that take an API key, each with where its key comes from now and a field to save one; the key is sent to the agent once and never shown. Needs Scramjet 2.235.0 or later; with an earlier one the list shows sign-ins only, as before.
+
 ## 0.13.0 — 2026-11-13
 
 ### Changed
