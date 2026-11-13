@@ -478,19 +478,83 @@ function tool(s, u) {
     state.textContent = {pending: 'waiting', in_progress: 'running', completed: 'done', failed: 'failed'}[u.status] || u.status;
   }
   if (u.rawInput !== undefined) node.children[1].textContent = JSON.stringify(u.rawInput, null, 2);
-  if (Array.isArray(u.content)) {
-    const parts = u.content.map((part) => {
-      if (part.type === 'diff') return '--- ' + part.path + '\n' + diff(part.oldText, part.newText);
-      if (part.type === 'content') return chunkText(part.content);
-      return '[' + part.type + ']';
-    });
-    node.children[2].textContent = parts.join('\n');
-  }
+  if (Array.isArray(u.content)) node.children[2].replaceChildren(...toolContent(u.content));
 }
 
-function diff(before, after) {
-  const old = before == null ? [] : before.split('\n').map((line) => '- ' + line);
-  return old.concat(after.split('\n').map((line) => '+ ' + line)).join('\n');
+// Scramjet's own diff of an edit, numbered with context, stands for ACP's diff blocks of it.
+const FENCED_DIFF = /^```diff\n([\s\S]*?)\n?```$/;
+
+function toolContent(content) {
+  const numbered = content.some((part) => part.type === 'content' && FENCED_DIFF.test(chunkText(part.content)));
+  const nodes = [];
+  for (const part of content) {
+    if (nodes.length) nodes.push('\n');
+    if (part.type === 'diff') {
+      if (numbered) {
+        nodes.pop();
+        continue;
+      }
+      nodes.push(diffView(part.path, lineDiff(part.oldText == null ? [] : part.oldText.split('\n'),
+        part.newText.split('\n'))));
+    } else if (part.type === 'content') {
+      const text = chunkText(part.content);
+      const fenced = FENCED_DIFF.exec(text);
+      nodes.push(fenced ? diffView(null, fenced[1].split('\n').map((line) => [line[0], line.slice(1)])) : text);
+    } else {
+      nodes.push('[' + part.type + ']');
+    }
+  }
+  return nodes;
+}
+
+// Lines marked ' ' unchanged, '-' removed or '+' added, under the file's path when given.
+function diffView(path, lines) {
+  const view = el('div', 'diff');
+  if (path) view.append(el('div', 'path', path));
+  for (const [mark, text] of lines) {
+    view.append(el('div', {'-': 'del', '+': 'add'}[mark] || 'same', (mark || ' ') + text));
+  }
+  return view;
+}
+
+// The longest common subsequence's diff of two line lists, removals before additions; past
+// DIFF_CELLS compared pairs, every old line removed and every new one added.
+const DIFF_CELLS = 1 << 20;
+
+function lineDiff(old, now) {
+  let start = 0;
+  while (start < old.length && start < now.length && old[start] === now[start]) start++;
+  let end = 0;
+  while (end < old.length - start && end < now.length - start &&
+    old[old.length - 1 - end] === now[now.length - 1 - end]) end++;
+  const a = old.slice(start, old.length - end);
+  const b = now.slice(start, now.length - end);
+  const ops = old.slice(0, start).map((line) => [' ', line]);
+  if (a.length * b.length > DIFF_CELLS) {
+    ops.push(...a.map((line) => ['-', line]), ...b.map((line) => ['+', line]));
+  } else {
+    const columns = b.length + 1;
+    const common = new Uint32Array((a.length + 1) * columns);
+    for (let i = a.length - 1; i >= 0; i--) {
+      for (let j = b.length - 1; j >= 0; j--) {
+        common[i * columns + j] = a[i] === b[j] ? common[(i + 1) * columns + j + 1] + 1 :
+          Math.max(common[(i + 1) * columns + j], common[i * columns + j + 1]);
+      }
+    }
+    let i = 0;
+    let j = 0;
+    while (i < a.length || j < b.length) {
+      if (i < a.length && j < b.length && a[i] === b[j]) {
+        ops.push([' ', a[i++]]);
+        j++;
+      } else if (j === b.length || (i < a.length && common[(i + 1) * columns + j] >= common[i * columns + j + 1])) {
+        ops.push(['-', a[i++]]);
+      } else {
+        ops.push(['+', b[j++]]);
+      }
+    }
+  }
+  return ops.concat(old.slice(old.length - end).map((line) => [' ', line]));
 }
 
 function nearBottom() {

@@ -5,7 +5,7 @@ and Flightdeck in front of it on a free local port.
     uv run --no-project --with playwright python scripts/try.py --scramjet PATH browser
 
 `browser` drives headless Chromium through a journey (sign in, a session, a turn with a
-permission, a reload in the middle of a turn, images attached and sent, `!` commands, `/compact`, a saved
+permission, a reload in the middle of a turn, an edit's and a new file's diffs, images attached and sent, `!` commands, `/compact`, a saved
 session reopened, its tree: going back to edit a prompt, a label, a fork; a question answered,
 `/branch`, `/usage`, `/rename`, `/export`, `/reload`, the saved list paged, filtered and a session deleted) and saves screenshots
 in the scratch directory, whose path is printed; it is removed only by hand. `FLIGHTDECK_CHROMIUM`
@@ -34,6 +34,8 @@ import scripted_provider  # noqa: E402
 SCRIPT = [
     [{'text': 'I will run it.'}, {'call': 'bash', 'arguments': {'command': 'echo hello from the agent'}}],
     [{'text': 'The command printed hello. ' + 'This answer streams slowly, word by word. ' * 6, 'pace': 0.15}],
+    [{'call': 'edit', 'arguments': {'path': 'notes.txt', 'edits': [{'oldText': 'two\nfour', 'newText': '2\nthree\nfour'}]}},
+     {'call': 'write', 'arguments': {'path': 'new.txt', 'content': 'hello\nworld'}}],
     [{'text': 'Second answer.\n\n- **bold** and `code`\n- [the docs](https://example.com/docs)\n\n'
                '```html\n<b>not markup</b>\n```\n\n![leak](https://evil.example/pixel.png)', 'pace': 0.02}],
     [{'text': 'I see two images.'}],
@@ -153,6 +155,8 @@ def setup(scramjet, work, peers=(), port=None, windows=False, signin=False):
     project = os.path.join(work, 'project')
     os.makedirs(project, exist_ok=True)
     subprocess.run(['git', 'init', '-q'], cwd=project, check=True)
+    with open(os.path.join(project, 'notes.txt'), 'w') as file:
+        file.write('one\ntwo\nfour\n')
     # Little kept, so /compact has something to summarize.
     settings = {'compaction': {'keepRecentTokens': 1}}
     models = [{'id': 'scripted', 'name': 'Scripted model', 'contextWindow': 200000, 'input': ['text', 'image']}]
@@ -320,6 +324,17 @@ def browser(url, token, work, far):
         expect(other.locator('.item.user').first).to_contain_text('Run a command')
         other.fill('#prompt', 'Again')
         other.keyboard.press('Control+Enter')
+        # An edit in the project, shown as its lines removed and added.
+        edit = other.locator('.tool.completed').nth(1)
+        expect(edit.locator('.diff .del')).to_have_text(['-2 two'])
+        expect(edit.locator('.diff .add')).to_have_text(['+2 2', '+3 three'])
+        expect(edit.locator('.diff .same').first).to_have_text(' 1 one')
+        expect(page.locator('.tool.completed').nth(1).locator('.diff .add')).to_have_count(2)
+        written = other.locator('.tool.completed').last
+        expect(written.locator('.diff .path')).to_contain_text('new.txt')
+        expect(written.locator('.diff .add')).to_have_text(['+hello', '+world'])
+        edit.locator('summary').click()
+        shot(other, 'edit')
         expect(page.locator('.item.agent').last).to_contain_text('Second answer.')
         expect(other.locator('.item.agent').last).to_contain_text('Second answer.')
         # Rendered as Markdown, links showing their target, nothing loaded or run.

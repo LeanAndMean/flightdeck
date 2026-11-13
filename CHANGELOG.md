@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.12.0 — 2026-11-13
+
+### Changed
+
+- An edit's result shows Scramjet's numbered diff once, its removed lines red and its added lines green, in place of the whole old text marked removed and the whole new text marked added; a new file written shows its lines as added under its path.
+
 ## 0.11.0 — 2026-11-13
 
 ### Added

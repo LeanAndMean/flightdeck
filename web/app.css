@@ -48,6 +48,9 @@ main[hidden] { display: none; }
 .tool .state { font-size: .8em; color: var(--dim); margin-left: .4em; }
 .tool.failed .state { color: var(--bad); }
 .tool.completed .state { color: var(--good); }
+.tool .diff .path { color: var(--dim); }
+.tool .diff .del { color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, transparent); }
+.tool .diff .add { color: var(--good); background: color-mix(in srgb, var(--good) 12%, transparent); }
 .notice { color: var(--dim); font-size: .85em; }
 .notice.warning, .notice.error { color: var(--warn); }
 .compaction summary { cursor: pointer; }
