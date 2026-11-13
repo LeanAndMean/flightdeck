@@ -157,3 +157,8 @@ dialog h2 { text-transform: none; font-size: 1.05em; color: var(--fg); margin: 0
 #tree-actions label { font-size: .85em; display: flex; align-items: center; gap: .3em; }
 #tree-actions .row { margin-top: .4em; }
 #tree .reason { color: var(--dim); font-size: .85em; margin: 0; }
+.md .code-block { position: relative; }
+.md .code-block pre { padding-right: 4.5em; }
+.md .code-block button.copy { position: absolute; top: .3em; right: .3em; margin: 0; }
+.agent > button.copy { display: block; margin-top: .3em; color: var(--dim); }
+button.copy::after { content: attr(data-label); }

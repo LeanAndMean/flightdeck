@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.15.0 — 2026-11-13
+
+### Added
+
+- A Copy button under each of the agent's messages copies it as Markdown, and one on each code block copies the code; `/copy` copies the last message, as in Scramjet's screen. The browser copies only from an `https://` or `127.0.0.1` address, as through Tailscale Serve.
+
 ## 0.14.0 — 2026-11-13
 
 ### Added

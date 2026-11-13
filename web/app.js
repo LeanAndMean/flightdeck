@@ -502,9 +502,45 @@ function later(node) {
 
 function renderDirty() {
   const follow = nearBottom();
-  for (const node of dirty) node.replaceChildren(markdown.render(node.raw));
+  for (const node of dirty) {
+    node.replaceChildren(markdown.render(node.raw));
+    if (node.classList.contains('agent')) copyButtons(node);
+  }
   dirty.clear();
   if (follow) scrollDown();
+}
+
+// A Copy button under each of the agent's messages (its Markdown) and on each code block.
+function copyButtons(node) {
+  for (const pre of node.querySelectorAll('pre')) {
+    const block = el('div', 'code-block');
+    pre.replaceWith(block);
+    block.append(pre, copyButton(pre.textContent));
+  }
+  node.append(copyButton(node.raw));
+}
+
+function copyButton(text) {
+  // Labelled by CSS, so that the label is in neither the message's text nor a selection of it.
+  const button = el('button', 'small copy');
+  button.type = 'button';
+  button.dataset.label = 'Copy';
+  button.ariaLabel = 'Copy';
+  button.onclick = async () => {
+    try {
+      await copyText(text);
+      button.dataset.label = 'Copied';
+      setTimeout(() => { button.dataset.label = 'Copy'; }, 1500);
+    } catch (error) {
+      report(error);
+    }
+  };
+  return button;
+}
+
+async function copyText(text) {
+  if (!navigator.clipboard) throw new Error('The browser copies only from an https:// or 127.0.0.1 address.');
+  await navigator.clipboard.writeText(text);
 }
 
 function tool(s, u) {
@@ -1185,6 +1221,7 @@ const BUILTINS = [{name: 'branch', description: 'Go on in a new session with the
 {name: 'export', description: 'Download the conversation as a web page, or write it on the machine',
   input: {hint: '[path on the machine]'}},
 {name: 'reload', description: 'Read the settings, command sets and models again'},
+{name: 'copy', description: "Copy the agent's last message"},
 {name: 'login', description: 'Sign in to a provider'},
 {name: 'logout', description: 'Sign out of a provider'}];
 
@@ -1216,6 +1253,14 @@ function typedAction(text) {
   if (exported) {
     const path = (exported[1] || '').trim();
     return {what: '/export', run: (sessionId) => exportSession(sessionId, path)};
+  }
+  if (/^\s*\/copy\s*$/.test(text)) {
+    return {what: '/copy', run: async (sessionId) => {
+      const replies = sessions.get(sessionId).view.querySelectorAll('.item.agent');
+      if (!replies.length) return say(sessionId, 'No agent messages to copy yet.');
+      await copyText(replies[replies.length - 1].raw);
+      say(sessionId, 'Copied the last agent message.');
+    }};
   }
   if (/^\s*\/login\s*$/.test(text)) return {what: '/login', run: () => openSignIn(false)};
   if (/^\s*\/logout\s*$/.test(text)) return {what: '/logout', run: () => openSignIn(true)};

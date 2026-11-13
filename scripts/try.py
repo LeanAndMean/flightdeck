@@ -333,7 +333,8 @@ def browser(url, token, work, far):
         page.click('.tool summary')
         shot(page, 'turn-done')
         # A second browser, a desktop's, sees the same session.
-        desk = chromium.new_context(viewport={'width': 1280, 'height': 800})
+        desk = chromium.new_context(viewport={'width': 1280, 'height': 800},
+                                    permissions=['clipboard-read', 'clipboard-write'])
         desk.add_cookies(phone.cookies())
         other = desk.new_page()
         other.goto(url)
@@ -362,6 +363,18 @@ def browser(url, token, work, far):
         expect(answer.locator('pre code')).to_have_text('<b>not markup</b>')
         assert answer.locator('b, img').count() == 0
         expect(page.locator('.item.agent').last.locator('pre code')).to_have_text('<b>not markup</b>')
+        # Copied: a code block, the whole message as Markdown, and `/copy` the last one.
+        clipboard = lambda: other.evaluate('navigator.clipboard.readText()')
+        answer.locator('.code-block button.copy').click()
+        expect(answer.locator('.code-block button.copy')).to_have_attribute('data-label', 'Copied')
+        assert clipboard() == '<b>not markup</b>', clipboard()
+        answer.locator(':scope > button.copy').click()
+        assert clipboard() == SCRIPT[4][0]['text'], clipboard()
+        other.evaluate("navigator.clipboard.writeText('')")
+        other.fill('#prompt', '/copy')
+        other.click('#send')
+        expect(other.locator('.item.notice').last).to_have_text('Copied the last agent message.')
+        assert clipboard() == SCRIPT[4][0]['text'], clipboard()
         failed = markdown_cases(other)
         assert not failed, '\n'.join(failed)
         shot(other, 'desktop')
