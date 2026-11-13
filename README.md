@@ -2,7 +2,7 @@
 
 A browser dashboard for [Scramjet](https://github.com/LeanAndMean/scramjet) agents, from a phone or a desktop. It starts `scramjet acp` on the machine it runs on and lets you start and reopen sessions, send prompts and commands, follow the stream, and answer the agent's approvals, questions and next steps.
 
-**Status:** 0.2.0, tried only in headless Chromium against a scripted model, with two Flightdecks on one machine standing in for two machines.
+**Status:** 0.4.0, tried only in headless Chromium against a scripted model: two Flightdecks on one Linux machine, and a Linux one relaying to another on the same PC's Windows (WSL).
 
 ## Use
 
@@ -24,6 +24,8 @@ Several machines from one page: run Flightdeck on each, and on the one your brow
 
 Each token is what `flightdeck token` prints on that machine, and each URL one home reaches (a peer behind Tailscale Serve is started with `--allow-host` its name). The page's header then chooses the machine.
 
+On Windows, `scripts/build-windows.sh --release` builds `flightdeck.exe` on Linux (MinGW in Docker); it reads `%USERPROFILE%\.config\flightdeck`. Under WSL with mirrored networking (`networkingMode=mirrored` in `.wslconfig`) WSL and Windows share `127.0.0.1`, so each lists the other as `http://127.0.0.1:PORT` on its own port; under WSL's default NAT, Windows reaches WSL on `localhost`, but WSL reaches Windows only at an address Windows listens on beyond loopback.
+
 ## Try it without a model
 
 `scripts/try.py` runs Flightdeck in a scratch home with a scripted model. `serve` prints the address and token and waits; `browser` drives headless Chromium through a journey and saves screenshots:
@@ -32,6 +34,8 @@ Each token is what `flightdeck token` prints on that machine, and each URL one h
 cargo build
 uv run --no-project --with playwright python scripts/try.py --scramjet "$(which scramjet)" browser
 ```
+
+Under WSL, `--windows-peer PATH/scramjet.exe` runs the journey's other machine on Windows, with `scripts/build-windows.sh --release`'s `flightdeck.exe`.
 
 ## License
 

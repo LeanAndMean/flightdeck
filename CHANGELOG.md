@@ -4,6 +4,10 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+### Added
+
+- Windows: `scripts/build-windows.sh` builds `flightdeck.exe`, tried as another machine relayed to from WSL.
+
 ## 0.4.0 — 2026-11-13
 
 ### Added

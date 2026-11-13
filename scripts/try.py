@@ -13,6 +13,8 @@ and needs no Scramjet.
 import argparse
 import json
 import os
+import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -108,10 +110,20 @@ def free_port():
         return probe.getsockname()[1]
 
 
-def setup(scramjet, work, peers=(), port=None):
-    """A Flightdeck in its own scratch home under `work`, relaying to `peers` ((name, url, token))."""
+def windows_path(path):
+    return subprocess.run(['wslpath', '-w', path], capture_output=True, text=True, check=True).stdout.strip()
+
+
+def setup(scramjet, work, peers=(), port=None, windows=False):
+    """A Flightdeck in its own scratch home under `work`, relaying to `peers` ((name, url, token)).
+
+    With `windows`, `work` is under /mnt/c and Flightdeck and `scramjet` (a scramjet.exe) run on
+    Windows, given Windows paths; WSL's mirrored networking shares their loopback with WSL's."""
     os.makedirs(work, exist_ok=True)
-    base = scripted_provider.serve(SCRIPT)
+    # Without Git Bash on its PATH, Scramjet on Windows runs commands in PowerShell.
+    shell = 'powershell' if windows else 'bash'
+    base = scripted_provider.serve([[dict(part, call=shell) if 'call' in part else part for part in reply]
+                                    for reply in SCRIPT])
     config = os.path.join(work, 'config')
     os.makedirs(os.path.join(config, 'scramjet'), exist_ok=True)
     project = os.path.join(work, 'project')
@@ -123,19 +135,38 @@ def setup(scramjet, work, peers=(), port=None):
     with open(os.path.join(config, 'scramjet/models.json'), 'w') as file:
         json.dump({'providers': {'scripted': {'baseUrl': base, 'api': 'openai-completions', 'apiKey': 'x',
                                               'models': models}}}, file)
-    env = dict(os.environ, XDG_STATE_HOME=os.path.join(work, 'state'), XDG_CONFIG_HOME=config,
+    env = dict(XDG_STATE_HOME=os.path.join(work, 'state'), XDG_CONFIG_HOME=config,
                XDG_DATA_HOME=os.path.join(work, 'data'), SCRAMJET_OFFLINE='1')
-    port = port or free_port()
+    # Under mirrored networking a port free in WSL may be held on Windows: there Flightdeck picks.
+    port = port or (0 if windows else free_port())
     binary = os.path.join(ROOT, 'target/debug/flightdeck')
+    if windows:
+        binary = os.path.join(work, 'flightdeck.exe')
+        shutil.copy(os.path.join(ROOT, 'target/x86_64-pc-windows-gnu/release/flightdeck.exe'), binary)
+        if not os.path.exists(os.path.join(work, 'scramjet.exe')):
+            shutil.copy(scramjet, os.path.join(work, 'scramjet.exe'))
+        scramjet = windows_path(os.path.join(work, 'scramjet.exe'))
+        # WSLENV's /p gives a WSL path to Windows as a Windows one.
+        env['WSLENV'] = ':'.join(name + ('/p' if value.startswith('/') else '') for name, value in env.items())
+    env = dict(os.environ, **env)
+    project_given = windows_path(project) if windows else project
     token = subprocess.run([binary, 'token'], env=env, capture_output=True, text=True, check=True).stdout.strip()
     if peers:
         listed = [{'name': name, 'url': url, 'token': secret} for name, url, secret in peers]
         with open(os.path.join(config, 'flightdeck/peers.json'), 'w') as file:
             json.dump({'peers': listed}, file)
-    log = open(os.path.join(work, 'flightdeck.log'), 'a')
+    log_path = os.path.join(work, 'flightdeck.log')
+    logged = os.path.getsize(log_path) if os.path.exists(log_path) else 0
+    log = open(log_path, 'a')
     process = subprocess.Popen([binary, '--listen', '127.0.0.1:%d' % port, '--scramjet', scramjet,
-                                '--project', project, '--', '--model', 'scripted/scripted', '--ask'],
+                                '--project', project_given, '--', '--model', 'scripted/scripted', '--ask'],
                                env=env, stderr=log, cwd=project)
+    for _ in range(100 if not port else 0):
+        found = re.search(r'http://127\.0\.0\.1:(\d+)/', open(log_path).read()[logged:])
+        if found:
+            port = int(found.group(1))
+            break
+        time.sleep(0.1)
     url = 'http://127.0.0.1:%d/' % port
     for _ in range(100):
         try:
@@ -143,15 +174,19 @@ def setup(scramjet, work, peers=(), port=None):
             break
         except OSError:
             time.sleep(0.1)
-    return process, url, token, project
+    return process, url, token, project_given
 
 
-def peer(scramjet, work):
+def peer(scramjet, where, windows):
     """Another machine's Flightdeck: its process, then a way to start it again on its port."""
-    where = os.path.join(work, 'peer')
-    process, url, token, _ = setup(scramjet, where)
+    process, url, token, project = setup(scramjet, where, windows=windows)
     port = int(url.rstrip('/').rsplit(':', 1)[1])
-    return process, url, token, lambda: setup(scramjet, where, port=port)[0]
+    return process, url, token, project, lambda: setup(scramjet, where, port=port, windows=windows)[0]
+
+
+def windows_temp():
+    temp = subprocess.run(['cmd.exe', '/c', 'echo %TEMP%'], capture_output=True, text=True, cwd='/mnt/c')
+    return subprocess.run(['wslpath', '-u', temp.stdout.strip()], capture_output=True, text=True, check=True).stdout.strip()
 
 
 def browser(url, token, work, far):
@@ -278,16 +313,25 @@ def browser(url, token, work, far):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--scramjet', default='scramjet')
+    parser.add_argument('--windows-peer', metavar='SCRAMJET_EXE',
+                        help="run the far machine on this machine's Windows, with this scramjet.exe "
+                        "and scripts/build-windows.sh --release's flightdeck.exe (WSL with mirrored networking)")
     parser.add_argument('mode', choices=['serve', 'browser', 'markdown'])
     arguments = parser.parse_args()
     if arguments.mode == 'markdown':
         sys.exit(0 if markdown_only() else 1)
     work = tempfile.mkdtemp(prefix='flightdeck-try-')
-    far, far_url, far_token, restart = peer(arguments.scramjet, work)
+    print('scratch:', work)
+    if arguments.windows_peer:
+        where = tempfile.mkdtemp(prefix='flightdeck-try-', dir=windows_temp())
+        print('scratch on Windows:', where)
+        far = peer(os.path.abspath(arguments.windows_peer), where, True)
+    else:
+        far = peer(arguments.scramjet, os.path.join(work, 'peer'), False)
+    far, far_url, far_token, far_project, restart = far
     process, url, token, project = setup(arguments.scramjet, os.path.join(work, 'home'),
                                          peers=[('far', far_url, far_token)])
-    print('scratch:', work)
-    far = {'process': far, 'restart': restart, 'project': os.path.join(work, 'peer/project')}
+    far = {'process': far, 'restart': restart, 'project': far_project}
     try:
         if arguments.mode == 'serve':
             print('url:', url)
