@@ -44,6 +44,19 @@ struct Inner {
     bytes: usize,
     seq: u64,
     sessions: BTreeMap<String, Session>,
+    /// Sessions that went on under another id (`session_changed`): old id to new.
+    renamed: HashMap<String, String>,
+}
+
+impl Inner {
+    /// The session `id` names, following its renames.
+    fn known(&mut self, id: &str) -> Option<&mut Session> {
+        let mut id = id;
+        while let Some(new) = self.renamed.get(id) {
+            id = new;
+        }
+        self.sessions.get_mut(id)
+    }
 }
 
 pub struct Agent {
@@ -279,7 +292,7 @@ impl Agent {
             self.lock().asked.remove(&params["requestId"].to_string());
         } else if params["update"]["sessionUpdate"] == "session_info_update"
             && let (Some(session), Some(title)) = (&session, params["update"]["title"].as_str())
-            && let Some(known) = self.lock().sessions.get_mut(session)
+            && let Some(known) = self.lock().known(session)
         {
             known.title = Some(title.to_owned());
         }
@@ -288,10 +301,10 @@ impl Agent {
         {
             let mut inner = self.lock();
             if let Some(old) = session
-                .as_ref()
-                .and_then(|old| inner.sessions.get(old).cloned())
+                && let Some(known) = inner.sessions.remove(&old)
             {
-                inner.sessions.insert(new.to_owned(), old);
+                inner.sessions.insert(new.to_owned(), known);
+                inner.renamed.insert(old, new.to_owned());
             }
         }
         let message = json!({"kind": "acp", "message": message.take()});
@@ -305,6 +318,7 @@ impl Agent {
             inner.waiting.clear();
             inner.asked.clear();
             inner.sessions.clear();
+            inner.renamed.clear();
         }
         eprintln!("flightdeck: the agent exited ({status:?})");
         self.publish(json!({"kind": "exited", "code": status}), false);
@@ -316,17 +330,24 @@ impl Agent {
             title,
             running: 0,
         };
-        self.lock().sessions.insert(id.to_owned(), session);
+        let mut inner = self.lock();
+        inner.renamed.remove(id);
+        inner.sessions.insert(id.to_owned(), session);
     }
 
     pub fn closed(&self, id: &str) {
-        self.lock().sessions.remove(id);
+        let mut inner = self.lock();
+        let mut id = id.to_owned();
+        while let Some(new) = inner.renamed.remove(&id) {
+            id = new;
+        }
+        inner.sessions.remove(&id);
     }
 
     /// Counts a turn of the session in (`true`) or out; whether any is left running.
     pub fn running(&self, id: &str, running: bool) -> bool {
         let mut inner = self.lock();
-        let Some(session) = inner.sessions.get_mut(id) else {
+        let Some(session) = inner.known(id) else {
             return false;
         };
         match running {
@@ -337,7 +358,7 @@ impl Agent {
     }
 
     pub fn session(&self, id: &str) -> Option<Session> {
-        self.lock().sessions.get(id).cloned()
+        self.lock().known(id).cloned()
     }
 }
 
@@ -442,6 +463,23 @@ mod tests {
         assert!(!agent.running("a", false));
         assert!(!agent.running("a", false));
         assert_eq!(agent.state()["sessions"][0]["running"], false);
+    }
+
+    #[test]
+    fn a_session_going_on_under_a_new_id_is_listed_once() {
+        let agent = agent();
+        agent.opened("a", "/p", None);
+        assert!(agent.running("a", true));
+        agent.received(r#"{"jsonrpc":"2.0","method":"_io.github.leanandmean.scramjet/session_changed","params":{"sessionId":"a","newSessionId":"b"}}"#);
+        let listed = agent.state()["sessions"].clone();
+        assert_eq!(listed.as_array().unwrap().len(), 1);
+        assert_eq!(listed[0]["sessionId"], "b");
+        // The turn started under the old id ends under it.
+        assert!(!agent.running("a", false));
+        assert_eq!(agent.state()["sessions"][0]["running"], false);
+        assert_eq!(agent.session("a").unwrap().cwd, "/p");
+        agent.closed("a");
+        assert!(agent.session("b").is_none());
     }
 
     #[test]

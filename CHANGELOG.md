@@ -4,6 +4,16 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.7.0 — 2026-11-13
+
+### Added
+
+- `/tree`, or the Tree button, shows the conversation's prompts and replies as a tree, a branch indented where it parts: go back to one of your prompts to edit it, continue from an earlier answer, summarize the branch left, fork into a new session from a prompt, or label a message. Every page then shows the branch the session is on.
+
+### Fixed
+
+- A session that went on under a new id, after a fork or a next step's fresh session, is listed once after a reload, and no longer shows as running once its turn ends.
+
 ## 0.6.0 — 2026-11-13
 
 ### Added

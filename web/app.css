@@ -114,3 +114,20 @@ dialog h2 { text-transform: none; font-size: 1.05em; color: var(--fg); margin: 0
 .md .table { overflow-x: auto; margin: .5em 0; }
 .md table { border-collapse: collapse; font-size: .9em; }
 .md th, .md td { border: 1px solid var(--line); padding: .25em .5em; text-align: left; vertical-align: top; }
+#tree { display: flex; flex-direction: column; }
+#tree:not([open]) { display: none; }
+#tree form { display: flex; flex-direction: column; gap: .5em; min-height: 0; }
+#tree-list { overflow-y: auto; max-height: 55dvh; border: 1px solid var(--line); border-radius: 8px; }
+#tree-list li { padding: .35em .6em; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .9em; color: var(--dim); }
+#tree-list li + li { border-top: 1px solid var(--line); }
+#tree-list li.active { color: var(--fg); }
+#tree-list li.chosen { background: var(--user); }
+#tree-list .kind { font-size: .8em; margin-right: .4em; }
+#tree-list li.is-prompt .kind { color: var(--accent); }
+#tree-list .branch { color: var(--dim); }
+#tree-list .tag { font-size: .75em; border: 1px solid var(--line); border-radius: 6px; padding: 0 .35em; margin-right: .4em; }
+#tree-list .here { color: var(--good); font-size: .8em; margin-left: .4em; }
+#tree-label { flex: 1; min-width: 0; }
+#tree-actions label { font-size: .85em; display: flex; align-items: center; gap: .3em; }
+#tree-actions .row { margin-top: .4em; }
+#tree .reason { color: var(--dim); font-size: .85em; margin: 0; }

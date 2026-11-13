@@ -50,12 +50,33 @@
     <div class="row">
       <button id="attach" type="button" aria-label="Attach images">Image</button>
       <input id="attach-file" type="file" accept="image/*" multiple hidden>
+      <button id="tree-open" type="button" aria-label="The conversation's tree">Tree</button>
       <span id="usage"></span>
       <button id="cancel" type="button" hidden>Stop</button>
       <button id="send" type="submit">Send</button>
     </div>
   </form>
 </main>
+
+<dialog id="tree">
+  <form method="dialog">
+    <h2>Go back, or fork</h2>
+    <p id="tree-note" class="reason"></p>
+    <ul id="tree-list" role="listbox" aria-label="Messages"></ul>
+    <div id="tree-actions">
+      <label><input id="tree-summarize" type="checkbox"> Summarize the branch left</label>
+      <div class="row">
+        <input id="tree-label" placeholder="Label" aria-label="Label" spellcheck="false">
+        <button id="tree-set-label" type="button">Label</button>
+      </div>
+      <div class="row">
+        <button id="tree-fork" type="button">Fork here</button>
+        <button id="tree-go" type="button" class="primary">Go back here</button>
+      </div>
+    </div>
+    <div class="row"><button id="tree-close" type="button">Close</button></div>
+  </form>
+</dialog>
 
 <dialog id="ask">
   <form id="ask-form" method="dialog">

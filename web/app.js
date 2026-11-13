@@ -276,7 +276,6 @@ function apply(s, event) {
     case 'opened':
       s.view.replaceChildren();
       s.items.clear();
-      s.usage = '';
       if (event.configOptions) s.configOptions = event.configOptions;
       break;
     case 'loaded':
@@ -389,8 +388,12 @@ function update(s, u) {
         details.append(el('summary'), el('div', 'md'));
         return details;
       });
-      const words = {in_progress: 'Compacting the conversation…', completed: 'Compacted the conversation',
-        failed: 'Compaction failed', cancelled: 'Compaction cancelled'};
+      const branch = ((u._meta || {})['io.github.leanandmean.scramjet'] || {}).branch;
+      const words = branch
+        ? {in_progress: 'Summarizing the branch left…', completed: 'Summary of the branch left',
+          failed: 'Summarizing the branch failed', cancelled: 'Summarizing the branch cancelled'}
+        : {in_progress: 'Compacting the conversation…', completed: 'Compacted the conversation',
+          failed: 'Compaction failed', cancelled: 'Compaction cancelled'};
       node.firstChild.textContent = (words[u.status] || u.status) + (u.error ? ': ' + u.error : '');
       // What the model keeps of the conversation before it, as Markdown.
       if (Array.isArray(u.summary)) {
@@ -833,7 +836,8 @@ $('prompt-form').onsubmit = async (event) => {
 // What the box sends other than a prompt: `!command` runs it in the project and the model sees
 // its output with the next prompt, `!!command` keeps it from the model; `/compact [focus]`.
 const BUILTINS = [{name: 'compact', description: 'Compact the conversation, keeping its recent messages',
-  input: {hint: '[what the summary should keep]'}}];
+  input: {hint: '[what the summary should keep]'}},
+{name: 'tree', description: 'Go back to an earlier message, or fork the conversation from it'}];
 
 function typedAction(text) {
   const bang = /^\s*(!!?)([\s\S]*)$/.exec(text);
@@ -846,8 +850,158 @@ function typedAction(text) {
     const instructions = (compact[1] || '').trim();
     return {what: '/compact', run: (sessionId) => rpc(EXT + 'compact', {sessionId, ...(instructions ? {instructions} : {})})};
   }
+  if (/^\s*\/tree\s*$/.test(text)) return {what: '/tree', run: openTree};
   return null;
 }
+
+// The conversation's tree: its prompts and replies, a branch indented where it parts.
+const LISTED = ['prompt', 'command', 'reply', 'branchSummary', 'compaction', 'stopped'];
+let tree = null;
+
+async function openTree(sessionId) {
+  tree = {sessionId, entries: [], chosen: null};
+  $('tree-list').replaceChildren();
+  $('tree-actions').hidden = true;
+  $('tree-note').textContent = sessions.get(sessionId).running ? 'Waiting for the turn to pause…' : 'Reading…';
+  $('tree').showModal();
+  let result;
+  try {
+    result = await rpc(EXT + 'tree', {sessionId});
+  } catch (error) {
+    $('tree-note').textContent = error.message;
+    return;
+  }
+  if (!tree || tree.sessionId !== sessionId) return;
+  renderTree(result);
+}
+
+function renderTree(result) {
+  const byId = new Map(result.entries.map((entry) => [entry.entryId, entry]));
+  const listed = (entry) => LISTED.includes(entry.kind);
+  // Each listed entry under its nearest listed ancestor.
+  const children = new Map([[null, []]]);
+  const parentOf = (entry) => {
+    let parent = byId.get(entry.parentId);
+    while (parent && !listed(parent)) parent = byId.get(parent.parentId);
+    return parent ? parent.entryId : null;
+  };
+  for (const entry of result.entries.filter(listed)) {
+    const parent = parentOf(entry);
+    if (!children.has(parent)) children.set(parent, []);
+    children.get(parent).push(entry);
+  }
+  let here = byId.get(result.currentId);
+  while (here && !listed(here)) here = byId.get(here.parentId);
+  const rows = [];
+  // Each row with its depth and whether it starts one of several branches.
+  const stack = (children.get(null) || []).slice().reverse().map((entry) => [entry, 0, false]);
+  while (stack.length) {
+    const [entry, depth, starts] = stack.pop();
+    rows.push([entry, depth, starts]);
+    const under = (children.get(entry.entryId) || []).slice().reverse();
+    const parts = under.length > 1;
+    for (const child of under) stack.push([child, parts ? depth + 1 : depth, parts]);
+  }
+  tree.entries = rows.map(([entry]) => entry);
+  const list = $('tree-list');
+  list.replaceChildren(...rows.map(([entry, depth, starts]) => {
+    const row = el('li', 'is-' + entry.kind + (entry.active ? ' active' : ''));
+    row.setAttribute('role', 'option');
+    row.style.paddingLeft = (0.6 + Math.max(0, depth - 1) * 1.1 + (depth ? 0.3 : 0)) + 'em';
+    row.dataset.entry = entry.entryId;
+    if (starts) row.append(el('span', 'branch', '\u21b3 '));
+    const kinds = {prompt: 'You', command: 'Ran', reply: 'Agent', branchSummary: 'Branch summary',
+      compaction: 'Compacted', stopped: 'Stopped'};
+    row.append(el('span', 'kind', kinds[entry.kind]));
+    if (entry.label) row.append(el('span', 'tag', entry.label));
+    const text = entry.kind === 'compaction' ? (entry.tokensBefore ? entry.tokensBefore + ' tokens before' : '')
+      : entry.kind === 'stopped' ? entry.error || '' : entry.text || '';
+    row.append(el('span', 'text', text.split('\n').find((line) => line.trim()) || ''));
+    if (here && entry.entryId === here.entryId) row.append(el('span', 'here', '\u2190 now'));
+    row.onclick = () => chooseEntry(entry);
+    return row;
+  }));
+  $('tree-note').textContent = rows.length
+    ? 'Choose a message. Going back to one of yours puts it in the message box to edit.'
+    : 'Nothing to go back to yet.';
+  if (here) chooseEntry(here);
+}
+
+function chooseEntry(entry) {
+  tree.chosen = entry;
+  for (const row of $('tree-list').children) {
+    const chosen = Number(row.dataset.entry) === entry.entryId;
+    row.classList.toggle('chosen', chosen);
+    row.setAttribute('aria-selected', String(chosen));
+    if (chosen) row.scrollIntoView({block: 'nearest'});
+  }
+  const mine = entry.kind === 'prompt';
+  $('tree-actions').hidden = false;
+  $('tree-go').textContent = mine ? 'Go back here' : 'Continue from here';
+  $('tree-fork').hidden = !mine;
+  $('tree-label').value = entry.label || '';
+}
+
+function closeTree() {
+  tree = null;
+  if ($('tree').open) $('tree').close();
+}
+
+async function treeAction(run) {
+  const busy = [...$('tree').querySelectorAll('button, input')];
+  for (const node of busy) node.disabled = true;
+  try {
+    await run();
+  } catch (error) {
+    $('tree-note').textContent = error.message;
+    return;
+  } finally {
+    for (const node of busy) node.disabled = false;
+  }
+}
+
+function edit(prompt) {
+  if (!prompt) return;
+  $('prompt').value = prompt;
+  $('prompt').focus();
+}
+
+$('tree-go').onclick = () => treeAction(async () => {
+  const {sessionId, chosen} = tree;
+  const summarize = $('tree-summarize').checked;
+  if (summarize) $('tree-note').textContent = 'Summarizing the branch left…';
+  closeTree();
+  const result = await rpc(EXT + 'navigate_tree', {sessionId, entryId: chosen.entryId, ...(summarize ? {summarize} : {})})
+    .catch((error) => { report(error); return null; });
+  if (!result) return;
+  const s = sessions.get(sessionId);
+  if (!result.moved && s) s.view.append(el('div', 'item notice', 'The conversation already ends there.'));
+  edit(result.prompt);
+});
+
+$('tree-fork').onclick = () => treeAction(async () => {
+  const {sessionId, chosen} = tree;
+  const result = await rpc(EXT + 'fork', {sessionId, entryId: chosen.entryId});
+  closeTree();
+  await select(result.sessionId);
+  edit(result.prompt);
+});
+
+$('tree-set-label').onclick = () => treeAction(async () => {
+  const {sessionId, chosen} = tree;
+  const label = $('tree-label').value.trim();
+  await rpc(EXT + 'set_label', {sessionId, entryId: chosen.entryId, ...(label ? {label} : {})});
+  renderTree(await rpc(EXT + 'tree', {sessionId}));
+  const again = tree.entries.find((entry) => entry.entryId === chosen.entryId);
+  if (again) chooseEntry(again);
+});
+
+$('tree-close').onclick = closeTree;
+$('tree').oncancel = (event) => {
+  event.preventDefault();
+  closeTree();
+};
+$('tree-open').onclick = () => current && openTree(current);
 
 // Images to send with the next prompt, each fitted to what a model takes and a request carries.
 let attached = [];

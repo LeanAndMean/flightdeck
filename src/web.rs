@@ -345,6 +345,24 @@ fn shown(prompt: &Value) -> Value {
 }
 
 const COMPACT: &str = "_io.github.leanandmean.scramjet/compact";
+const NAVIGATE: &str = "_io.github.leanandmean.scramjet/navigate_tree";
+const FORK: &str = "_io.github.leanandmean.scramjet/fork";
+
+/// Shows session `id`'s current branch again from its start, as `session/load` replays it: after
+/// a move in its tree or a fork, what the pages show of it is another conversation.
+async fn replay(agent: &Arc<Agent>, id: &str) -> Result<(), Value> {
+    let cwd = agent
+        .session(id)
+        .map(|session| session.cwd)
+        .unwrap_or_default();
+    agent.publish(json!({"kind": "opened", "sessionId": id, "cwd": cwd}), true);
+    let params = json!({"sessionId": id, "cwd": cwd, "mcpServers": []});
+    let result = agent.request("session/load", params).await?;
+    let loaded =
+        json!({"kind": "loaded", "sessionId": id, "configOptions": result["configOptions"]});
+    agent.publish(loaded, false);
+    Ok(())
+}
 
 /// A request to the agent. `session/prompt` and `compact` are answered at once and their turn's
 /// end comes as a `turn` event, so a browser that sleeps through the turn still learns how it
@@ -396,7 +414,19 @@ async fn rpc(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
         }
         _ => {}
     }
-    let result = agent.request(&method, params.clone()).await;
+    let mut result = agent.request(&method, params.clone()).await;
+    let moved = match (method.as_str(), &result) {
+        (NAVIGATE, Ok(done)) if done["moved"] == true => Some(session.clone()),
+        (FORK, Ok(done)) => done["sessionId"].as_str().map(str::to_owned),
+        _ => None,
+    };
+    if let Some(id) = moved
+        && let Err(error) = replay(agent, &id).await
+    {
+        let message = error["message"].as_str().unwrap_or("it failed");
+        result = Err(json!({"code": -32603,
+            "message": format!("Done, but the conversation could not be shown again: {message}")}));
+    }
     if let Ok(result) = &result {
         match method.as_str() {
             "session/load" | "session/resume" => {

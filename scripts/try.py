@@ -6,7 +6,7 @@ and Flightdeck in front of it on a free local port.
 
 `browser` drives headless Chromium through a journey (sign in, a session, a turn with a
 permission, a reload in the middle of a turn, images attached and sent, `!` commands, `/compact`, a saved
-session reopened) and saves screenshots
+session reopened, its tree: going back to edit a prompt, a label, a fork) and saves screenshots
 in the scratch directory, whose path is printed; it is removed only by hand. `FLIGHTDECK_CHROMIUM`
 names a Chromium other than Playwright's own. `markdown` renders the `MARKDOWN` cases in Chromium
 and needs no Scramjet.
@@ -369,6 +369,59 @@ def browser(url, token, work, far):
         expect(other.locator('.item.user')).to_have_count(0)
         other.click('.compaction summary')
         expect(other.locator('.compaction .md')).to_contain_text('Summary of the conversation so far.')
+        # The tree: back to the images' prompt to edit it, leaving the compaction behind.
+        other.fill('#prompt', '/tree')
+        other.click('#send')
+        expect(other.locator('#tree')).to_be_visible()
+        rows = other.locator('#tree-list li')
+        expect(rows.filter(has_text='What is in these?')).to_have_count(1)
+        expect(other.locator('#tree-list li.chosen')).to_contain_text('Compacted')
+        shot(other, 'tree')
+        rows.filter(has_text='What is in these?').click()
+        other.click('#tree-go')
+        expect(other.locator('#tree')).to_be_hidden()
+        expect(other.locator('#prompt')).to_have_value(re.compile(r'What is in these\?'))
+        expect(other.locator('.item.user')).to_have_count(2)
+        expect(other.locator('.compaction')).to_have_count(0)
+        other.fill('#prompt', 'What changed?')
+        other.click('#send')
+        expect(other.locator('.item.agent').last).to_contain_text('No more replies.')
+        # The prompt left stays in the tree, off the current branch; a label; a fork before "Again".
+        other.click('#tree-open')
+        expect(rows.filter(has_text='What changed?')).to_have_class(re.compile(r'\bactive\b'))
+        expect(rows.filter(has_text='What is in these?')).not_to_have_class(re.compile(r'\bactive\b'))
+        rows.filter(has_text='Again').click()
+        other.fill('#tree-label', 'checkpoint')
+        other.click('#tree-set-label')
+        expect(rows.filter(has_text='Again').locator('.tag')).to_have_text('checkpoint')
+        shot(other, 'tree-branch')
+        other.click('#tree-fork')
+        expect(other.locator('#tree')).to_be_hidden()
+        expect(other.locator('#prompt')).to_have_value('Again')
+        expect(other.locator('.item.user')).to_have_count(1)
+        expect(other.locator('#open li.session')).to_have_count(1)
+        # Reloaded, the page shows the fork once, as it is now.
+        other.reload()
+        expect(other.locator('#open li.session')).to_have_count(1)
+        expect(other.locator('.item.user')).to_have_count(1)
+        expect(other.locator('.item.agent').last).to_contain_text('word by word. This answer')
+        shot(other, 'forked')
+        # The fork goes on, then back to its first answer, the branch left summarized (the script
+        # has run out: its reply is the summary).
+        other.fill('#prompt', 'Again, in the fork')
+        other.click('#send')
+        expect(other.locator('.item.user')).to_have_count(2)
+        expect(other.locator('.item.agent').last).to_contain_text('No more replies.')
+        other.click('#tree-open')
+        rows.filter(has_text='The command printed hello').click()
+        expect(other.locator('#tree-fork')).to_be_hidden()
+        other.check('#tree-summarize')
+        other.click('#tree-go')
+        expect(other.locator('.item.compaction summary')).to_have_text('Summary of the branch left')
+        expect(other.locator('.item.compaction .md')).to_contain_text('No more replies.')
+        expect(other.locator('.item.user')).to_have_count(1)
+        expect(other.locator('#usage')).to_contain_text('of 200k')
+        shot(other, 'branch-summarized')
         # Another machine, through home: a session there, a turn with its permission, a reload.
         other.select_option('#machine', 'far')
         expect(other.locator('#open')).to_contain_text('None yet.')
