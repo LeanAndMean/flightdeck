@@ -200,6 +200,8 @@ def setup(scramjet, work, peers=(), port=None, windows=False, signin=False):
     subprocess.run(['git', 'init', '-q'], cwd=project, check=True)
     with open(os.path.join(project, 'notes.txt'), 'w') as file:
         file.write('one\ntwo\nfour\n')
+    os.makedirs(os.path.join(project, 'docs'), exist_ok=True)
+    open(os.path.join(project, 'docs', 'guide.md'), 'w').close()
     # Little kept, so /compact has something to summarize.
     settings = {'compaction': {'keepRecentTokens': 1}}
     if not windows:
@@ -343,6 +345,21 @@ def browser(url, token, work, far):
         shot(page, 'commands')
         page.keyboard.press('Enter')
         expect(page.locator('#prompt')).to_have_value('/scramjet:troubleshoot ')
+        expect(page.locator('#commands')).to_be_hidden()
+        # The project's files, offered as an `@` word is typed: a file is followed by a space, a
+        # directory's entries come next.
+        page.fill('#prompt', '')
+        page.type('#prompt', 'see @note')
+        expect(page.locator('#commands li').first).to_contain_text('notes.txt')
+        page.keyboard.press('Enter')
+        expect(page.locator('#prompt')).to_have_value('see @notes.txt ')
+        page.type('#prompt', 'and @do')
+        expect(page.locator('#commands li').first).to_contain_text('docs/')
+        page.keyboard.press('Tab')
+        expect(page.locator('#prompt')).to_have_value('see @notes.txt and @docs/')
+        expect(page.locator('#commands li').first).to_contain_text('guide.md')
+        shot(page, 'files')
+        page.keyboard.press('Escape')
         expect(page.locator('#commands')).to_be_hidden()
         page.fill('#prompt', '')
         page.fill('#prompt', 'Run a command')

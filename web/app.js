@@ -1952,33 +1952,111 @@ function matching() {
   return starts.concat(contains);
 }
 
+// The `@` word ending at the cursor, as Scramjet's editor offers files for it: its `@` starts a
+// line or follows a space or tab, and may open a quote (`@"my fi`).
+function mention() {
+  const area = $('prompt');
+  if (area.selectionStart !== area.selectionEnd) return null;
+  const before = area.value.slice(0, area.selectionStart);
+  const line = before.slice(before.lastIndexOf('\n') + 1);
+  const at = before.length - line.length;
+  if ((line.split('"').length - 1) % 2 === 1) {
+    const quote = line.lastIndexOf('"');
+    if (line[quote - 1] === '@' && (quote === 1 || /[ \t]/.test(line[quote - 2]))) {
+      return {start: at + quote - 1, end: before.length, query: line.slice(quote + 1), quoted: true};
+    }
+  }
+  const word = /(^|[ \t])@([^ \t"'=]*)$/.exec(line);
+  if (!word) return null;
+  return {start: before.length - word[2].length - 1, end: before.length, query: word[2], quoted: false};
+}
+
+// The project's entries for the mention typed, asked of the agent a moment after typing stops;
+// an answer for an older mention is dropped.
+const files = {key: '', entries: [], asked: 0, timer: 0};
+
+function mentionKey(s, m) {
+  return m ? s.id + '\n' + m.start + '\n' + m.quoted + '\n' + m.query : '';
+}
+
+function lookFiles() {
+  const s = sessions.get(current);
+  const m = s && mention();
+  const key = mentionKey(s || {}, m);
+  if (key === files.key) return;
+  files.key = key;
+  files.entries = [];
+  clearTimeout(files.timer);
+  if (!m) return;
+  const asked = ++files.asked;
+  files.timer = setTimeout(() => {
+    rpc(EXT + 'files', {sessionId: s.id, query: m.query, quoted: m.quoted}).then((result) => {
+      if (asked !== files.asked) return;
+      files.entries = result.entries || [];
+      renderCommands();
+    }, () => {});
+  }, 120);
+}
+
+// What the list under the message box offers: commands for a `/`, else files for an `@`.
+function offered() {
+  const commands = matching();
+  if (commands.length) return {kind: 'command', items: commands};
+  const s = sessions.get(current);
+  const m = mention();
+  if (!s || !m || mentionKey(s, m) !== files.key) return {kind: 'file', items: []};
+  return {kind: 'file', items: files.entries, mention: m};
+}
+
 function renderCommands() {
   const list = $('commands');
-  const found = matching();
-  list.hidden = !found.length;
-  chosen = Math.min(chosen, Math.max(found.length - 1, 0));
-  list.replaceChildren(...found.map((command, index) => {
+  const found = offered();
+  list.hidden = !found.items.length;
+  chosen = Math.min(chosen, Math.max(found.items.length - 1, 0));
+  list.replaceChildren(...found.items.map((entry, index) => {
     const row = el('li', index === chosen ? 'chosen' : '');
     row.setAttribute('role', 'option');
     row.setAttribute('aria-selected', String(index === chosen));
-    row.append(el('span', 'name', '/' + command.name));
-    if (command.input && command.input.hint) row.append(el('span', 'hint', command.input.hint));
-    if (command.description) row.append(el('span', 'description', command.description));
+    if (found.kind === 'command') {
+      row.append(el('span', 'name', '/' + entry.name));
+      if (entry.input && entry.input.hint) row.append(el('span', 'hint', entry.input.hint));
+      if (entry.description) row.append(el('span', 'description', entry.description));
+    } else {
+      row.append(el('span', 'name', entry.label), el('span', 'description', entry.path));
+    }
     row.onmousedown = (event) => event.preventDefault();
-    row.onclick = () => pick(command);
+    row.onclick = () => pick(found, entry);
     return row;
   }));
   if (!list.hidden) list.children[chosen].scrollIntoView({block: 'nearest'});
 }
 
-function pick(command) {
-  $('prompt').value = '/' + command.name + ' ';
-  $('prompt').focus();
+// A command replaces the message box; a file its `@` word and is followed by a space, a
+// directory not, so that its entries come next, inside its quotes when quoted.
+function pick(found, entry) {
+  const area = $('prompt');
+  if (found.kind === 'command') {
+    area.value = '/' + entry.name + ' ';
+  } else {
+    const m = found.mention, text = area.value;
+    const directory = entry.label.endsWith('/');
+    const closed = entry.value.endsWith('"');
+    let end = m.end;
+    if (closed && m.quoted && text[end] === '"') end += 1;
+    const inserted = entry.value + (directory ? '' : ' ');
+    area.value = text.slice(0, m.start) + inserted + text.slice(end);
+    const cursor = m.start + inserted.length - (directory && closed ? 1 : 0);
+    area.setSelectionRange(cursor, cursor);
+  }
+  area.focus();
+  chosen = 0;
+  lookFiles();
   renderCommands();
 }
 
 $('prompt').oninput = () => {
   chosen = 0;
+  lookFiles();
   renderCommands();
 };
 
@@ -1987,13 +2065,13 @@ $('prompt').onkeydown = (event) => {
     $('prompt-form').requestSubmit();
     return;
   }
-  const found = $('commands').hidden ? [] : matching();
-  if (!found.length) return;
+  const found = $('commands').hidden ? {items: []} : offered();
+  if (!found.items.length) return;
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-    chosen = (chosen + (event.key === 'ArrowDown' ? 1 : found.length - 1)) % found.length;
+    chosen = (chosen + (event.key === 'ArrowDown' ? 1 : found.items.length - 1)) % found.items.length;
     renderCommands();
   } else if (event.key === 'Tab' || (event.key === 'Enter' && !event.shiftKey)) {
-    pick(found[chosen]);
+    pick(found, found.items[chosen]);
   } else if (event.key === 'Escape') {
     $('commands').hidden = true;
   } else {

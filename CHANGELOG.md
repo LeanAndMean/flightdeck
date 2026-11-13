@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.19.0 — 2026-11-13
+
+### Added
+
+- Typing `@` and part of a name offers the project's files and directories, as Scramjet's own editor does: Enter or Tab puts one in, a directory's entries come next. Needs Scramjet 2.238.0 or later.
+
 ## 0.18.0 — 2026-11-13
 
 ### Added
