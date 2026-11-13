@@ -30,6 +30,8 @@ pub struct Session {
     pub title: Option<String>,
     /// Its turns not yet ended: prompts, and compactions, which run as turns.
     pub running: usize,
+    /// The question the agent's last turn ended on, which the next prompt answers.
+    pub question: Option<String>,
 }
 
 #[derive(Default)]
@@ -126,7 +128,7 @@ impl Agent {
         let sessions: Vec<Value> = (inner.sessions.iter())
             .map(|(id, session)| {
                 json!({"sessionId": id, "cwd": session.cwd, "title": session.title,
-                    "running": session.running > 0})
+                    "running": session.running > 0, "question": session.question})
             })
             .collect();
         let asked: Vec<&Value> = inner.asked.values().collect();
@@ -295,6 +297,11 @@ impl Agent {
             && let Some(known) = self.lock().known(session)
         {
             known.title = Some(title.to_owned());
+        } else if method == "_io.github.leanandmean.scramjet/question"
+            && let Some(session) = &session
+            && let Some(known) = self.lock().known(session)
+        {
+            known.question = params["question"].as_str().map(str::to_owned);
         }
         if method == "_io.github.leanandmean.scramjet/session_changed"
             && let Some(new) = params["newSessionId"].as_str()
@@ -329,6 +336,7 @@ impl Agent {
             cwd: cwd.to_owned(),
             title,
             running: 0,
+            question: None,
         };
         let mut inner = self.lock();
         inner.renamed.remove(id);
@@ -351,7 +359,10 @@ impl Agent {
             return false;
         };
         match running {
-            true => session.running += 1,
+            true => {
+                session.running += 1;
+                session.question = None;
+            }
             false => session.running = session.running.saturating_sub(1),
         }
         session.running > 0
@@ -463,6 +474,16 @@ mod tests {
         assert!(!agent.running("a", false));
         assert!(!agent.running("a", false));
         assert_eq!(agent.state()["sessions"][0]["running"], false);
+    }
+
+    #[test]
+    fn a_question_waits_until_the_next_turn() {
+        let agent = agent();
+        agent.opened("a", "/p", None);
+        agent.received(r#"{"jsonrpc":"2.0","method":"_io.github.leanandmean.scramjet/question","params":{"sessionId":"a","question":"Which one?"}}"#);
+        assert_eq!(agent.state()["sessions"][0]["question"], "Which one?");
+        agent.running("a", true);
+        assert_eq!(agent.state()["sessions"][0]["question"], Value::Null);
     }
 
     #[test]

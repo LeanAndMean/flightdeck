@@ -1,8 +1,8 @@
 # Flightdeck
 
-A browser dashboard for [Scramjet](https://github.com/LeanAndMean/scramjet) agents, from a phone or a desktop. It starts `scramjet acp` on the machine it runs on and lets you start and reopen sessions, send prompts, images and commands, run `!` commands in the project, compact a conversation, go back to an earlier message or fork from it, follow the stream, and answer the agent's approvals, questions and next steps.
+A browser dashboard for [Scramjet](https://github.com/LeanAndMean/scramjet) agents, from a phone or a desktop. It starts `scramjet acp` on the machine it runs on and lets you start and reopen sessions, send prompts, images and commands, run `!` commands in the project, compact a conversation, go back to an earlier message, fork from it or branch the whole conversation, see tokens and cost (`/usage`), follow the stream, and answer the agent's approvals, questions and next steps.
 
-**Status:** 0.4.0, tried only in headless Chromium against a scripted model: two Flightdecks on one Linux machine, and a Linux one relaying to another on the same PC's Windows (WSL).
+**Status:** 0.8.0, tried only in headless Chromium against a scripted model: two Flightdecks on one Linux machine, and a Linux one relaying to another on the same PC's Windows (WSL).
 
 ## Use
 

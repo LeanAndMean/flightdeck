@@ -34,6 +34,7 @@ Turned down:
 - Everything the agent sends (updates, notifications, its requests) is numbered and held, at most 64 MB, oldest first out. A page coming back asks for what came after the last number it saw; if some of that is gone it starts again from the state.
 - A move in a session's tree (`navigate_tree`) or a fork makes what the pages show another conversation: the relay then replays the session's current branch with `session/load`, as a new start of its history, before answering, so every page shows the branch it is on, and a page coming later reads only that. A forked session goes on under its new id (`session_changed`); the relay follows the rename, so a turn started under the old id still ends under it and the session is listed once.
 - A session's history is what was held from when it was opened or reopened here; a page opening a session reads it, then follows live. Older than that, `session/load` replays the saved session.
+- A turn that ends on a freetext question (Scramjet's `question` notification) leaves the session waiting for an answer: the relay holds the question until the session's next turn starts and lists it with the session, so the session list and the message box say so on every page, a reloaded one too.
 - The agent's requests (permissions, questions, next steps) go to every page; the first answer counts, and the others' dialogs close. They stay open until answered, as on Scramjet's own screen; the next-step countdown runs in Scramjet, so a step is still chosen with no page open.
 
 ## Threat model

@@ -6,7 +6,8 @@ and Flightdeck in front of it on a free local port.
 
 `browser` drives headless Chromium through a journey (sign in, a session, a turn with a
 permission, a reload in the middle of a turn, images attached and sent, `!` commands, `/compact`, a saved
-session reopened, its tree: going back to edit a prompt, a label, a fork) and saves screenshots
+session reopened, its tree: going back to edit a prompt, a label, a fork; a question answered,
+`/branch`, `/usage`) and saves screenshots
 in the scratch directory, whose path is printed; it is removed only by hand. `FLIGHTDECK_CHROMIUM`
 names a Chromium other than Playwright's own. `markdown` renders the `MARKDOWN` cases in Chromium
 and needs no Scramjet.
@@ -36,6 +37,7 @@ SCRIPT = [
                '```html\n<b>not markup</b>\n```\n\n![leak](https://evil.example/pixel.png)', 'pace': 0.02}],
     [{'text': 'I see two images.'}],
     [{'text': 'Summary of the conversation so far.'}],
+    [{'call': 'get_scramjet_user_input', 'arguments': {'type': 'freetext', 'message': 'Which change do you mean?'}}],
 ]
 
 
@@ -127,7 +129,7 @@ def setup(scramjet, work, peers=(), port=None, windows=False):
     os.makedirs(work, exist_ok=True)
     # Without Git Bash on its PATH, Scramjet on Windows runs commands in PowerShell.
     shell = 'powershell' if windows else 'bash'
-    base = scripted_provider.serve([[dict(part, call=shell) if 'call' in part else part for part in reply]
+    base = scripted_provider.serve([[dict(part, call=shell) if part.get('call') == 'bash' else part for part in reply]
                                     for reply in SCRIPT])
     config = os.path.join(work, 'config')
     os.makedirs(os.path.join(config, 'scramjet'), exist_ok=True)
@@ -385,7 +387,20 @@ def browser(url, token, work, far):
         expect(other.locator('.compaction')).to_have_count(0)
         other.fill('#prompt', 'What changed?')
         other.click('#send')
+        # The turn ends on a question the next message answers, still known after a reload.
+        expect(other.locator('#asked')).to_contain_text('Which change do you mean?')
+        expect(other.locator('.item.agent').last).to_contain_text('Which change do you mean?')
+        expect(other.locator('#prompt')).to_have_attribute('placeholder', 'Your answer')
+        expect(other.locator('#open li.session .asks')).to_have_text('Waiting for your answer')
+        other.reload()
+        expect(other.locator('#asked')).to_contain_text('Which change do you mean?')
+        shot(other, 'question')
+        other.fill('#prompt', 'The tree')
+        other.click('#send')
+        expect(other.locator('#asked')).to_be_hidden()
+        expect(other.locator('#open li.session .asks')).to_have_count(0)
         expect(other.locator('.item.agent').last).to_contain_text('No more replies.')
+        assert 'The tree' in scripted_provider.BODIES[-1].decode()
         # The prompt left stays in the tree, off the current branch; a label; a fork before "Again".
         other.click('#tree-open')
         expect(rows.filter(has_text='What changed?')).to_have_class(re.compile(r'\bactive\b'))
@@ -422,6 +437,24 @@ def browser(url, token, work, far):
         expect(other.locator('.item.user')).to_have_count(1)
         expect(other.locator('#usage')).to_contain_text('of 200k')
         shot(other, 'branch-summarized')
+        # /branch: the whole conversation goes on in a new session, named; then /usage.
+        other.type('#prompt', '/bra')
+        expect(other.locator('#commands li').first).to_contain_text('/branch')
+        other.fill('#prompt', '/branch kept copy')
+        other.click('#send')
+        expect(other.locator('.item.notice').last).to_contain_text('Cloned to new session')
+        expect(other.locator('#title')).to_have_text('kept copy')
+        expect(other.locator('#open li.session')).to_have_count(1)
+        expect(other.locator('.item.compaction summary')).to_have_text('Summary of the branch left')
+        other.fill('#prompt', '/usage')
+        other.click('#send')
+        expect(other.locator('#usage-dialog')).to_be_visible()
+        expect(other.locator('#usage-body')).to_contain_text('This session')
+        expect(other.locator('#usage-body tr').filter(has_text='Today')).to_be_visible()
+        expect(other.locator('#usage-body tr').filter(has_text='scripted/scripted')).to_be_visible()
+        shot(other, 'usage')
+        other.click('#usage-dialog button')
+        expect(other.locator('#usage-dialog')).to_be_hidden()
         # Another machine, through home: a session there, a turn with its permission, a reload.
         other.select_option('#machine', 'far')
         expect(other.locator('#open')).to_contain_text('None yet.')

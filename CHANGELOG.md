@@ -4,6 +4,14 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.8.0 — 2026-11-13
+
+### Added
+
+- When the agent ends its turn on a question, the message box says your next message answers it, and the session list marks the session as waiting for you, on every page and after a reload.
+- `/branch [name]` goes on in a new session with the whole conversation, named when a name is given.
+- `/usage`, or the usage line under the message box, shows this session's tokens and cost, this machine's for today, this week and the last 30 days by model, and the quotas the providers last reported.
+
 ## 0.7.0 — 2026-11-13
 
 ### Added

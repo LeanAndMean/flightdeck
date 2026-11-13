@@ -138,7 +138,7 @@ function start(state) {
   for (const id of [...sessions.keys()]) if (!open.has(id)) sessions.delete(id);
   for (const s of state.sessions) {
     const known = session(s.sessionId);
-    Object.assign(known, {cwd: s.cwd, title: s.title, running: s.running});
+    Object.assign(known, {cwd: s.cwd, title: s.title, running: s.running, question: s.question || null});
   }
   asked.clear();
   for (const message of state.asked) asked.set(JSON.stringify(message.id), message);
@@ -191,7 +191,7 @@ function session(id) {
   if (!s) {
     s = {id, cwd: '', title: null, running: false, configOptions: [], built: false, loading: false,
       pending: [], lastSeq: 0, view: el('div'), items: new Map(), status: '', usage: '', commands: [],
-      bash: false};
+      bash: false, question: null, tokens: null, rate: null};
     sessions.set(id, s);
   }
   return s;
@@ -246,7 +246,11 @@ function live(event) {
   if (!id) return;
   const s = session(id);
   if (event.kind === 'opened') renderList();
-  if (event.kind === 'prompt' || event.kind === 'job') s.running = true;
+  if (event.kind === 'prompt' || event.kind === 'job') {
+    s.running = true;
+    s.question = null;
+  }
+  if (event.kind === 'acp' && event.message.method === EXT + 'question') s.question = event.message.params.question;
   if (event.kind === 'turn') s.running = !!event.running;
   if (event.kind === 'acp' && event.message.method === EXT + 'user_command') {
     s.bash = event.message.params.result === undefined;
@@ -409,6 +413,9 @@ function update(s, u) {
       const share = u.size ? Math.round(100 * u.used / u.size) + '% of ' + Math.round(u.size / 1000) + 'k' : '';
       const cost = u.cost && typeof u.cost.amount === 'number' ? ' · $' + u.cost.amount.toFixed(2) : '';
       s.usage = share + cost;
+      const meta = (u._meta || {})['io.github.leanandmean.scramjet'] || {};
+      if (meta.tokens) s.tokens = meta.tokens;
+      if (meta.outputRate) s.rate = meta.outputRate;
       break;
     }
     case 'config_option_update':
@@ -491,6 +498,7 @@ function renderList() {
   for (const s of sessions.values()) {
     const row = el('li', 'session' + (s.running ? ' running' : ''));
     row.append(el('div', '', name(s)), el('div', 'where', s.cwd));
+    if (s.question && !s.running) row.append(el('div', 'asks', 'Waiting for your answer'));
     const close = el('button', 'small', 'Close');
     close.type = 'button';
     close.onclick = (event) => {
@@ -589,7 +597,11 @@ function renderControls() {
   $('send').hidden = false;
   $('cancel').hidden = !s.running && !s.bash;
   $('status').textContent = s.running ? (s.status || 'Working…') : s.bash ? 'Running a ! command…' : '';
-  $('usage').textContent = s.usage;
+  $('usage').textContent = s.usage || 'Usage';
+  const asking = !!s.question && !s.running;
+  $('asked').hidden = !asking;
+  $('asked').textContent = asking ? 'Your next message answers: ' + s.question.split('\n').find((line) => line.trim()) : '';
+  $('prompt').placeholder = asking ? 'Your answer' : PLACEHOLDER;
   const box = $('options');
   if (box.dataset.for === s.id && box.dataset.options === JSON.stringify(s.configOptions)) return;
   box.dataset.for = s.id;
@@ -835,7 +847,11 @@ $('prompt-form').onsubmit = async (event) => {
 
 // What the box sends other than a prompt: `!command` runs it in the project and the model sees
 // its output with the next prompt, `!!command` keeps it from the model; `/compact [focus]`.
-const BUILTINS = [{name: 'compact', description: 'Compact the conversation, keeping its recent messages',
+const PLACEHOLDER = $('prompt').placeholder;
+const BUILTINS = [{name: 'branch', description: 'Go on in a new session with the whole conversation',
+  input: {hint: '[name]'}},
+{name: 'usage', description: 'Tokens and cost: this session, today, this week, the last 30 days'},
+{name: 'compact', description: 'Compact the conversation, keeping its recent messages',
   input: {hint: '[what the summary should keep]'}},
 {name: 'tree', description: 'Go back to an earlier message, or fork the conversation from it'}];
 
@@ -851,6 +867,12 @@ function typedAction(text) {
     return {what: '/compact', run: (sessionId) => rpc(EXT + 'compact', {sessionId, ...(instructions ? {instructions} : {})})};
   }
   if (/^\s*\/tree\s*$/.test(text)) return {what: '/tree', run: openTree};
+  if (/^\s*\/usage\s*$/.test(text)) return {what: '/usage', run: openUsage};
+  const branch = /^\s*\/branch(?:\s+([\s\S]*))?$/.exec(text);
+  if (branch) {
+    const name = (branch[1] || '').trim();
+    return {what: '/branch', run: (sessionId) => rpc(EXT + 'branch', {sessionId, ...(name ? {name} : {})})};
+  }
   return null;
 }
 
@@ -1002,6 +1024,91 @@ $('tree').oncancel = (event) => {
   closeTree();
 };
 $('tree-open').onclick = () => current && openTree(current);
+
+// What the session and the machine's saved sessions used: tokens, cost, quotas.
+function tokens(count) {
+  if (count == null) return '';
+  if (count < 1000) return String(count);
+  return count < 1e6 ? (count / 1000).toFixed(count < 1e4 ? 1 : 0) + 'k' : (count / 1e6).toFixed(1) + 'M';
+}
+
+function dollars(row) {
+  const cost = '$' + (row.cost || 0).toFixed(2);
+  return row.unpriced ? cost + '+' : cost;
+}
+
+function table(heads, rows) {
+  const box = el('div', 'table');
+  const node = el('table');
+  const head = el('tr');
+  for (const text of heads) head.append(el('th', '', text));
+  node.append(head);
+  for (const cells of rows) {
+    const row = el('tr');
+    for (const text of cells) row.append(el('td', '', text));
+    node.append(row);
+  }
+  box.append(node);
+  return box;
+}
+
+function windowName(window) {
+  if (window.name) return window.name;
+  const minutes = window.windowMinutes;
+  const length = !minutes ? '' : minutes % 1440 === 0 ? minutes / 1440 + ' d' : minutes % 60 === 0 ? minutes / 60 + ' h' : minutes + ' min';
+  return [window.limit, length].filter(Boolean).join(' ') || 'Limit';
+}
+
+async function openUsage(sessionId) {
+  const body = $('usage-body');
+  body.replaceChildren();
+  const s = sessions.get(sessionId);
+  if (s && s.tokens) {
+    body.append(el('h3', '', 'This session'));
+    const t = s.tokens;
+    const parts = [tokens(t.input) + ' in', tokens(t.output) + ' out'];
+    if (t.cacheRead) parts.push(tokens(t.cacheRead) + ' cache read');
+    if (t.cacheWrite) parts.push(tokens(t.cacheWrite) + ' cache written');
+    if (s.usage) parts.push(s.usage);
+    if (s.rate) parts.push(Math.round(s.rate) + ' tokens/s');
+    body.append(el('p', '', parts.join(' · ')));
+  }
+  const note = el('p', 'reason', 'Reading the saved sessions…');
+  body.append(note);
+  $('usage-dialog').showModal();
+  let result;
+  try {
+    result = await rpc(EXT + 'usage', {});
+  } catch (error) {
+    note.textContent = error.message;
+    return;
+  }
+  note.remove();
+  const row = (label, r) => [label, String(r.requests), tokens(r.inputTokens), tokens(r.outputTokens), tokens(r.cacheReadTokens), dollars(r)];
+  const heads = ['', 'Requests', 'In', 'Out', 'Cache read', 'Cost'];
+  body.append(el('h3', '', 'This machine'),
+    table(heads, [row('Today', result.today), row('This week', result.thisWeek), row('Last 30 days', result.last30Days)]));
+  if (result.models.length) {
+    body.append(el('h3', '', 'By model, last 30 days'), table(heads, result.models.map((r) => row(r.model, r))));
+  }
+  for (const quota of result.quotas) {
+    body.append(el('h3', '', 'Quota: ' + quota.provider));
+    for (const window of quota.windows) {
+      const resets = window.resetsAt ? ', starts again ' + new Date(window.resetsAt * 1000).toLocaleString() : '';
+      const allowed = window.allowed ? ' of ' + window.allowed + ' requests' : '';
+      body.append(el('p', '', windowName(window) + ': ' + Math.round(window.usedPercent) + '% used' + allowed + resets));
+    }
+    if (quota.credits) {
+      body.append(el('p', '', 'Credits: ' + (quota.credits.unlimited ? 'unlimited' : quota.credits.balance || 'available')));
+    }
+    body.append(el('p', 'reason', 'As of ' + new Date(quota.observedAt).toLocaleString()));
+  }
+  if (result.models.some((r) => r.unpriced) || result.last30Days.unpriced) {
+    body.append(el('p', 'reason', '+: some responses had no price.'));
+  }
+}
+
+$('usage').onclick = () => current && openUsage(current);
 
 // Images to send with the next prompt, each fitted to what a model takes and a request carries.
 let attached = [];

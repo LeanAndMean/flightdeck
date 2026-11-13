@@ -71,7 +71,16 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace,
 #attached canvas { border-radius: 4px; flex: none; }
 #attached .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 12em; }
 #prompt-form.dropping { outline: 2px dashed var(--accent); outline-offset: -4px; }
-#usage { flex: 1; color: var(--dim); font-size: .8em; }
+.grow { flex: 1; min-width: 0; }
+button.link { border: 0; background: none; padding: 0; color: var(--dim); font-size: .8em; text-align: left; }
+#asked { font-size: .85em; color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+li.session .asks { color: var(--accent); font-size: .8em; }
+#usage-body h3 { font-size: .85em; color: var(--dim); margin: 1em 0 .3em; font-weight: 600; }
+#usage-body table { border-collapse: collapse; font-size: .85em; width: 100%; }
+#usage-body th, #usage-body td { padding: .2em .4em; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+#usage-body th:first-child, #usage-body td:first-child { text-align: left; white-space: normal; overflow-wrap: anywhere; }
+#usage-body .table { overflow-x: auto; }
+#usage-body p { margin: .3em 0; font-size: .9em; }
 dialog { border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--fg); width: min(40em, 94vw); max-height: 90dvh; padding: 1em; }
 dialog::backdrop { background: rgb(0 0 0 / .45); }
 dialog h2 { text-transform: none; font-size: 1.05em; color: var(--fg); margin: 0 0 .6em; }
