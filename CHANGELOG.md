@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.18.0 — 2026-11-13
+
+### Added
+
+- `/mcp` shows the session's MCP servers, each with its tools, or why it is not available, and buttons to reconnect, disable or enable one; Reconnect all starts them all again. `/mcp reconnect|enable|disable [server|all]` typed does the same. Needs Scramjet 2.236.0 or later.
+
 ## 0.17.0 — 2026-11-13
 
 ### Added

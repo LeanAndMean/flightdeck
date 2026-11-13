@@ -8,7 +8,7 @@ and Flightdeck in front of it on a free local port.
 permission, a reload in the middle of a turn, notifications, an edit's and a new file's diffs, images attached and sent, `!` commands, `/compact`, a saved
 session reopened, its tree: going back to edit a prompt, a label, a fork; a question answered,
 `/branch`, `/usage`, `/rename`, `/export`, `/reload`, `/status`, `/model`, `/autopilot`, `/new`,
-`/resume`, the saved list paged, filtered and a session deleted) and saves screenshots
+`/resume`, `/mcp`, the saved list paged, filtered and a session deleted) and saves screenshots
 in the scratch directory, whose path is printed; it is removed only by hand. `FLIGHTDECK_CHROMIUM`
 names a Chromium other than Playwright's own. `markdown` renders the `MARKDOWN` cases in Chromium
 and needs no Scramjet.
@@ -159,6 +159,27 @@ esac
 """
 
 
+# An MCP server over stdio with one tool, for `/mcp`.
+MCP_SERVER = r'''
+import json, sys
+for line in sys.stdin:
+    message = json.loads(line)
+    if 'id' not in message:
+        continue
+    method = message.get('method')
+    if method == 'initialize':
+        result = {'protocolVersion': message['params']['protocolVersion'], 'capabilities': {'tools': {}},
+                  'serverInfo': {'name': 'notes', 'version': '1'}, 'instructions': 'Notes for the journey'}
+    elif method == 'tools/list':
+        result = {'tools': [{'name': 'lookup', 'description': 'Look a note up.',
+                             'inputSchema': {'type': 'object', 'properties': {}}}]}
+    else:
+        print(json.dumps({'jsonrpc': '2.0', 'id': message['id'], 'error': {'code': -32601, 'message': 'no'}}), flush=True)
+        continue
+    print(json.dumps({'jsonrpc': '2.0', 'id': message['id'], 'result': result}), flush=True)
+'''
+
+
 def setup(scramjet, work, peers=(), port=None, windows=False, signin=False):
     """A Flightdeck in its own scratch home under `work`, relaying to `peers` ((name, url, token)).
 
@@ -181,6 +202,12 @@ def setup(scramjet, work, peers=(), port=None, windows=False, signin=False):
         file.write('one\ntwo\nfour\n')
     # Little kept, so /compact has something to summarize.
     settings = {'compaction': {'keepRecentTokens': 1}}
+    if not windows:
+        server = os.path.join(work, 'mcp_server.py')
+        with open(server, 'w') as file:
+            file.write(MCP_SERVER)
+        settings['mcpServers'] = {'notes': {'command': sys.executable, 'args': [server]},
+                                  'broken': {'command': sys.executable, 'args': ['-c', 'raise SystemExit("nothing to serve")']}}
     models = [{'id': 'scripted', 'name': 'Scripted model', 'contextWindow': 200000, 'input': ['text', 'image']}]
     model = 'scripted/scripted'
     if signin:
@@ -633,6 +660,36 @@ def browser(url, token, work, far):
         expect(other.locator('.item.failed-turn').last).to_have_text(
             "/settings runs only on Scramjet's own screen, not from Flightdeck.")
         shot(other, 'typed-builtins')
+        # /mcp: the servers, one disabled and enabled again, all reconnected.
+        other.fill('#prompt', '/mcp')
+        other.click('#send')
+        expect(other.locator('#mcp-dialog')).to_be_visible()
+        notes = other.locator('#mcp-body .mcp-server').filter(has_text='notes')
+        broken = other.locator('#mcp-body .mcp-server').filter(has_text='broken')
+        other.click('#mcp-reconnect-all')
+        expect(other.locator('#mcp-reconnect-all')).to_be_enabled()
+        expect(other.locator('#mcp-note')).to_have_text('')
+        expect(notes.locator('h3')).to_have_text('notes · 1 tool')
+        expect(notes).to_contain_text('Tools: lookup')
+        expect(broken.locator('h3')).to_have_text('broken · not available')
+        expect(broken.locator('.mcp-error')).to_contain_text('nothing to serve')
+        shot(other, 'mcp')
+        notes.get_by_role('button', name='Disable').click()
+        expect(notes.locator('h3')).to_have_text('notes · disabled')
+        with open(os.path.join(work, 'home', 'config', 'scramjet', 'settings.json')) as file:
+            assert json.load(file)['disabledMcpServers'] == ['notes']
+        notes.get_by_role('button', name='Enable').click()
+        expect(notes.get_by_role('button', name='Disable')).to_be_visible()
+        notes.get_by_role('button', name='Reconnect').click()
+        expect(other.locator('#mcp-reconnect-all')).to_be_enabled()
+        expect(notes.locator('h3')).to_have_text('notes · 1 tool')
+        with open(os.path.join(work, 'home', 'config', 'scramjet', 'settings.json')) as file:
+            assert 'disabledMcpServers' not in json.load(file)
+        other.click('#mcp-dialog button[type=submit]')
+        expect(other.locator('#mcp-dialog')).to_be_hidden()
+        other.fill('#prompt', '/mcp restart')
+        other.click('#send')
+        expect(other.locator('.item.failed-turn').last).to_contain_text('Usage: /mcp')
         # The saved list: a second page, a filter, a session deleted on a second press.
         first = min(glob.glob(os.path.join(work, 'home', 'state', 'scramjet', 'sessions', '*', '*.jsonl')),
                     key=os.path.getmtime)

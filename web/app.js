@@ -1326,6 +1326,8 @@ const BUILTINS = [{name: 'branch', description: 'Go on in a new session with the
 {name: 'fork', description: 'Go on in a new session from an earlier message of yours'},
 {name: 'status', description: 'The session: its project, model, thinking, autopilot and context'},
 {name: 'copy', description: "Copy the agent's last message"},
+{name: 'mcp', description: 'The MCP servers and their tools; reconnect, enable or disable them',
+  input: {hint: '[reconnect|enable|disable [server|all]]'}},
 {name: 'login', description: 'Sign in to a provider'},
 {name: 'logout', description: 'Sign out of a provider'}];
 
@@ -1365,6 +1367,14 @@ function typedAction(text) {
       await copyText(replies[replies.length - 1].raw);
       say(sessionId, 'Copied the last agent message.');
     }};
+  }
+  const mcp = /^\s*\/mcp(?:\s+(\S+)(?:\s+(\S+))?)?\s*$/.exec(text);
+  if (mcp) {
+    const [, action, server] = mcp;
+    if (action && !['reconnect', 'enable', 'disable'].includes(action)) {
+      return {what: '/mcp', run: () => Promise.reject(new Error('Usage: /mcp [reconnect|enable|disable [server|all]]'))};
+    }
+    return {what: '/mcp', run: (sessionId) => openMcp(sessionId, action, server)};
   }
   if (/^\s*\/login\s*$/.test(text)) return {what: '/login', run: () => openSignIn(false)};
   if (/^\s*\/logout\s*$/.test(text)) return {what: '/logout', run: () => openSignIn(true)};
@@ -1736,6 +1746,84 @@ async function openUsage(sessionId) {
 }
 
 $('usage').onclick = () => current && openUsage(current);
+
+const MCP_STATES = {starting: 'starting', ready: 'ready', failed: 'not available', disabled: 'disabled'};
+
+// `/mcp`: the session's servers, each with what it offers or why it failed, and its actions;
+// an action given first (`/mcp reconnect`) runs before they are shown.
+async function openMcp(sessionId, action, server) {
+  const dialog = $('mcp-dialog');
+  $('mcp-note').textContent = action ? 'Working…' : '';
+  $('mcp-body').replaceChildren();
+  if (!dialog.open) dialog.showModal();
+  // One at a time: the agent refuses an action while another runs.
+  const run = async (params) => {
+    const buttons = [...dialog.querySelectorAll('#mcp-body button'), $('mcp-reconnect-all')];
+    for (const button of buttons) button.disabled = true;
+    let result;
+    try {
+      result = await rpc(EXT + 'mcp', {sessionId, ...params});
+    } catch (error) {
+      $('mcp-note').textContent = error.code === -32601 ?
+        'This needs Scramjet 2.236.0 or later on that machine.' : error.message;
+      return;
+    } finally {
+      for (const button of buttons) button.disabled = false;
+    }
+    $('mcp-note').textContent = '';
+    renderMcp(sessionId, result.servers || [], run);
+  };
+  $('mcp-reconnect-all').onclick = () => {
+    $('mcp-note').textContent = 'Reconnecting…';
+    run({action: 'reconnect'});
+  };
+  await run(action ? {action, ...(server && server !== 'all' ? {server} : {})} : {});
+}
+
+function renderMcp(sessionId, servers, run) {
+  const body = $('mcp-body');
+  body.replaceChildren();
+  $('mcp-reconnect-all').hidden = !servers.some((server) => server.state !== 'disabled');
+  if (!servers.length) {
+    body.append(el('p', 'reason', 'No MCP servers. They are listed in mcpServers in Scramjet\'s settings on that machine.'));
+    return;
+  }
+  for (const server of servers) {
+    const box = el('section', 'mcp-server');
+    let state = MCP_STATES[server.state] || server.state;
+    if (server.state === 'ready') state = server.tools.length === 1 ? '1 tool' : server.tools.length + ' tools';
+    const head = el('h3', '', server.name);
+    head.append(el('span', 'reason', ' · ' + state));
+    box.append(head, el('p', 'where', server.command || server.url || ''));
+    if (server.about) box.append(el('p', '', server.about));
+    if (server.tools && server.tools.length) {
+      box.append(el('p', '', 'Tools: ' + server.tools.join(', ')));
+      if (server.offered) {
+        box.append(el('p', 'reason', server.offered === 'direct' ?
+          'In the tool list, as mcp__' + server.name + '__TOOL' : 'Through mcp_search and mcp_call'));
+      }
+    }
+    if (server.error) box.append(el('pre', 'mcp-error', server.error));
+    const row = el('div', 'row');
+    const button = (label, params, working) => {
+      const node = el('button', '', label);
+      node.type = 'button';
+      node.onclick = () => {
+        $('mcp-note').textContent = working;
+        run({...params, server: server.name});
+      };
+      row.append(node);
+    };
+    if (server.state === 'disabled') {
+      button('Enable', {action: 'enable'}, 'Enabling ' + server.name + '…');
+    } else {
+      button('Reconnect', {action: 'reconnect'}, 'Reconnecting to ' + server.name + '…');
+      button('Disable', {action: 'disable'}, 'Disabling ' + server.name + '…');
+    }
+    box.append(row);
+    body.append(box);
+  }
+}
 
 // Images to send with the next prompt, each fitted to what a model takes and a request carries.
 let attached = [];
