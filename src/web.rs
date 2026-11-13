@@ -410,15 +410,17 @@ async fn rpc(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
                 return refused(StatusCode::BAD_REQUEST, "That session is not open here");
             }
             agent.running(&session, true);
+            // The agent names a prompt it queues by its request's id.
+            let id = agent.next_id();
             let started = match method.as_str() {
                 COMPACT => json!({"kind": "job", "sessionId": session, "job": "compact"}),
                 _ => json!({"kind": "prompt", "sessionId": session,
-                    "prompt": shown(&params["prompt"])}),
+                    "prompt": shown(&params["prompt"]), "promptId": id}),
             };
             agent.publish(started, false);
             let agent = agent.clone();
             tokio::spawn(async move {
-                let ended = agent.request(&method, params).await;
+                let ended = agent.request_numbered(id, &method, params).await;
                 let running = agent.running(&session, false);
                 let (key, value) = match ended {
                     Ok(result) => ("result", result),
@@ -426,8 +428,9 @@ async fn rpc(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
                 };
                 let mut turn = json!({"kind": "turn", "sessionId": session, key: value,
                     "running": running});
-                if method == COMPACT {
-                    turn["job"] = json!("compact");
+                match method == COMPACT {
+                    true => turn["job"] = json!("compact"),
+                    false => turn["promptId"] = json!(id),
                 }
                 agent.publish(turn, false);
             });

@@ -199,7 +199,7 @@ function session(id) {
   if (!s) {
     s = {id, cwd: '', title: null, running: false, configOptions: [], built: false, loading: false,
       pending: [], lastSeq: 0, view: el('div'), items: new Map(), status: '', usage: '', commands: [],
-      bash: false, question: null, tokens: null, rate: null};
+      bash: false, question: null, tokens: null, rate: null, queue: el('div', 'queue'), prompts: new Map()};
     sessions.set(id, s);
   }
   return s;
@@ -295,17 +295,23 @@ function apply(s, event) {
   switch (event.kind) {
     case 'opened':
       s.view.replaceChildren();
+      s.queue.replaceChildren();
       s.items.clear();
+      s.prompts.clear();
       if (event.configOptions) s.configOptions = event.configOptions;
       break;
     case 'loaded':
       if (event.configOptions) s.configOptions = event.configOptions;
       break;
-    case 'prompt':
-      s.view.append(el('div', 'item user', blocks(event.prompt)));
+    case 'prompt': {
+      const node = el('div', 'item user', blocks(event.prompt));
+      s.view.append(node);
+      if (event.promptId !== undefined) s.prompts.set(event.promptId, {node, prompt: event.prompt});
       break;
+    }
     case 'turn':
       s.status = '';
+      unqueued(s, event);
       if (event.job === 'compact') {
         // Cancelled (-32800): the compaction's own update says so.
         if (event.error && event.error.code !== -32800) s.view.append(failure(event.error));
@@ -325,8 +331,46 @@ function apply(s, event) {
   }
 }
 
+// A prompt sent during a turn waits below the conversation until the agent takes it
+// (`queued`, then a `user_message_chunk` naming it in `promptIds`).
+function queued(s, p) {
+  const sent = s.prompts.get(p.promptId);
+  if (!sent) return;
+  sent.node.classList.add('queued');
+  const when = p.queue === 'followUp' ? 'when the agent would stop' : 'at the agent\'s next step';
+  sent.node.prepend(el('div', 'queued-note', 'Queued: goes in ' + when));
+  s.queue.append(sent.node);
+}
+
+// The queued prompts `ids` that the agent took: moved into the conversation, where they went in.
+function taken(s, ids) {
+  let any = false;
+  for (const id of ids || []) {
+    const sent = s.prompts.get(id);
+    if (!sent || !sent.node.classList.contains('queued')) continue;
+    sent.node.classList.remove('queued');
+    sent.node.querySelector('.queued-note').remove();
+    s.view.append(sent.node);
+    any = true;
+  }
+  return any;
+}
+
+// A prompt's turn ended before the agent took it (the turn was stopped): back in the box.
+function unqueued(s, event) {
+  const sent = s.prompts.get(event.promptId);
+  if (!sent || !sent.node.classList.contains('queued')) return;
+  sent.node.remove();
+  s.view.append(el('div', 'item notice', 'Not sent: the turn stopped before the agent took it.'));
+  // Live only: a page replaying the history leaves the box as it is.
+  if (!s.loading && s.id === current && !$('prompt').value) {
+    $('prompt').value = blocks((sent.prompt || []).filter((block) => block.type === 'text'));
+  }
+}
+
 function message(s, m) {
   if (m.method === 'session/update') return update(s, m.params.update);
+  if (m.method === EXT + 'queued') return queued(s, m.params);
   if (m.method === EXT + 'status') s.status = m.params.text || '';
   if (m.method === EXT + 'user_command') {
     const p = m.params;
@@ -368,6 +412,7 @@ function update(s, u) {
     case 'user_message_chunk': {
       // What a command, a skill or an attachment sent in place of what was typed: folded.
       const meta = (u._meta || {})['io.github.leanandmean.scramjet'] || {};
+      if (meta.promptIds && taken(s, meta.promptIds)) break;
       if (meta.expands === undefined) {
         item(s, 'u' + u.messageId, () => el('div', 'item user')).append(chunkText(u.content));
         break;
@@ -689,7 +734,7 @@ async function select(id, keepList) {
   localStorage.setItem(keyed('current'), id);
   $('view').hidden = false;
   if (!keepList || window.innerWidth < 900) $('sessions').hidden = true;
-  $('transcript').replaceChildren(s.view);
+  $('transcript').replaceChildren(s.view, s.queue);
   renderList();
   renderControls();
   renderCommands();

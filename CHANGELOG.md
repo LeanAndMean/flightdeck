@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.13.0 — 2026-11-13
+
+### Changed
+
+- A message sent while the agent works waits below the conversation, marked as queued, and moves into the conversation where the agent takes it; if the turn is stopped first, its text comes back into the message box. Needs Scramjet 2.234.0 or later; with an earlier one it shows where it was sent, as before.
+
 ## 0.12.0 — 2026-11-13
 
 ### Changed

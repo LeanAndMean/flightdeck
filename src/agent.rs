@@ -209,7 +209,9 @@ impl Agent {
         });
         let params = json!({"protocolVersion": 1, "clientCapabilities": capabilities,
             "clientInfo": {"name": "flightdeck", "version": env!("CARGO_PKG_VERSION")}});
-        let initialized = self.send_request("initialize", params).await?;
+        let initialized = self
+            .send_request(self.next_id(), "initialize", params)
+            .await?;
         self.lock().auth_methods = initialized["authMethods"].clone();
         Ok(())
     }
@@ -222,15 +224,31 @@ impl Agent {
 
     /// Sends a request, starting the agent first if needed; its result or error.
     pub async fn request(self: &Arc<Self>, method: &str, params: Value) -> Result<Value, Failure> {
-        self.ensure().await?;
-        self.send_request(method, params).await
+        let id = self.next_id();
+        self.request_numbered(id, method, params).await
     }
 
-    async fn send_request(&self, method: &str, params: Value) -> Result<Value, Failure> {
+    /// An id for a request not sent yet, which the agent's messages about it may name.
+    pub fn next_id(&self) -> u64 {
+        let mut inner = self.lock();
+        inner.next_id += 1;
+        inner.next_id
+    }
+
+    /// `request`, under the id `next_id` gave.
+    pub async fn request_numbered(
+        self: &Arc<Self>,
+        id: u64,
+        method: &str,
+        params: Value,
+    ) -> Result<Value, Failure> {
+        self.ensure().await?;
+        self.send_request(id, method, params).await
+    }
+
+    async fn send_request(&self, id: u64, method: &str, params: Value) -> Result<Value, Failure> {
         let receiver = {
             let mut inner = self.lock();
-            inner.next_id += 1;
-            let id = inner.next_id;
             let (sender, receiver) = oneshot::channel();
             let opens =
                 (method == "session/new").then(|| params["cwd"].as_str().unwrap_or("").to_owned());

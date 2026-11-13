@@ -34,6 +34,7 @@ import scripted_provider  # noqa: E402
 SCRIPT = [
     [{'text': 'I will run it.'}, {'call': 'bash', 'arguments': {'command': 'echo hello from the agent'}}],
     [{'text': 'The command printed hello. ' + 'This answer streams slowly, word by word. ' * 6, 'pace': 0.15}],
+    [{'text': 'Goodbye.'}],
     [{'call': 'edit', 'arguments': {'path': 'notes.txt', 'edits': [{'oldText': 'two\nfour', 'newText': '2\nthree\nfour'}]}},
      {'call': 'write', 'arguments': {'path': 'new.txt', 'content': 'hello\nworld'}}],
     [{'text': 'Second answer.\n\n- **bold** and `code`\n- [the docs](https://example.com/docs)\n\n'
@@ -310,9 +311,25 @@ def browser(url, token, work, far):
         expect(page.locator('.item.user').first).to_contain_text('Run a command')
         expect(page.locator('.tool.completed')).to_be_visible()
         expect(page.locator('#cancel')).to_be_visible()
+        # A message sent meanwhile waits below the conversation, also after a reload, and goes
+        # in where the agent takes it, when it would have stopped.
+        page.fill('#prompt', 'Also say goodbye')
+        page.click('#send')
+        queued = page.locator('.queue .item.user.queued')
+        expect(queued).to_contain_text('Also say goodbye')
+        expect(queued.locator('.queued-note')).to_contain_text('Queued')
+        page.reload()
+        expect(queued).to_contain_text('Also say goodbye')
+        shot(page, 'queued')
         expect(page.locator('#cancel')).to_be_hidden(timeout=30000)
-        expect(page.locator('.item.agent').last).to_contain_text('word by word. This answer')
-        assert page.locator('.item.agent').count() == 2, page.locator('.item.agent').count()
+        expect(page.locator('.queue .item')).to_have_count(0)
+        expect(page.locator('.queued-note')).to_have_count(0)
+        expect(page.locator('.item.agent').nth(1)).to_contain_text('word by word. This answer')
+        expect(page.locator('.item.user').last).to_have_text('Also say goodbye')
+        expect(page.locator('.item.agent').last).to_have_text('Goodbye.')
+        order = page.locator('#transcript .item.user, #transcript .item.agent').all_text_contents()
+        assert order[-2:] == ['Also say goodbye', 'Goodbye.'], order
+        assert page.locator('.item.agent').count() == 3, page.locator('.item.agent').count()
         page.click('.tool summary')
         shot(page, 'turn-done')
         # A second browser, a desktop's, sees the same session.
@@ -433,7 +450,7 @@ def browser(url, token, work, far):
         other.click('#tree-go')
         expect(other.locator('#tree')).to_be_hidden()
         expect(other.locator('#prompt')).to_have_value(re.compile(r'What is in these\?'))
-        expect(other.locator('.item.user')).to_have_count(2)
+        expect(other.locator('.item.user')).to_have_count(3)
         expect(other.locator('.compaction')).to_have_count(0)
         other.fill('#prompt', 'What changed?')
         other.click('#send')
@@ -463,19 +480,19 @@ def browser(url, token, work, far):
         other.click('#tree-fork')
         expect(other.locator('#tree')).to_be_hidden()
         expect(other.locator('#prompt')).to_have_value('Again')
-        expect(other.locator('.item.user')).to_have_count(1)
+        expect(other.locator('.item.user')).to_have_count(2)
         expect(other.locator('#open li.session')).to_have_count(1)
         # Reloaded, the page shows the fork once, as it is now.
         other.reload()
         expect(other.locator('#open li.session')).to_have_count(1)
-        expect(other.locator('.item.user')).to_have_count(1)
-        expect(other.locator('.item.agent').last).to_contain_text('word by word. This answer')
+        expect(other.locator('.item.user')).to_have_count(2)
+        expect(other.locator('.item.agent').last).to_have_text('Goodbye.')
         shot(other, 'forked')
         # The fork goes on, then back to its first answer, the branch left summarized (the script
         # has run out: its reply is the summary).
         other.fill('#prompt', 'Again, in the fork')
         other.click('#send')
-        expect(other.locator('.item.user')).to_have_count(2)
+        expect(other.locator('.item.user')).to_have_count(3)
         expect(other.locator('.item.agent').last).to_contain_text('No more replies.')
         other.click('#tree-open')
         rows.filter(has_text='The command printed hello').click()
