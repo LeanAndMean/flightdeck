@@ -169,3 +169,9 @@ button.copy::after { content: attr(data-label); }
 #mcp-body p { margin: .2em 0; overflow-wrap: anywhere; }
 #mcp-body .reason, #mcp-body .where { color: var(--dim); font-size: .85em; }
 #mcp-body .mcp-error { color: var(--bad); background: var(--bg); padding: .5em; border-radius: 6px; max-height: 12em; overflow: auto; font-size: .85em; }
+#sandbox-body p { margin: .3em 0; overflow-wrap: anywhere; }
+#sandbox-body .reason, #sandbox-body .where { color: var(--dim); font-size: .85em; }
+#sandbox-body .granted { border-top: 1px solid var(--line); padding: .3em 0; }
+#sandbox-body input[type=text] { flex: 1; min-width: 0; }
+#sandbox-note { white-space: pre-line; }
+#sandbox-body label.row { justify-content: flex-start; margin: .3em 0; }

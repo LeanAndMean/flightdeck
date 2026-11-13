@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.20.0 — 2026-11-13
+
+### Added
+
+- `/sandbox` shows how the agent's tools are confined and changes it: the mode, whether commands reach the network, and directories made writable or read-only again. `/sandbox read-only`, `/sandbox network off`, `/sandbox add DIR` and `/add-dir DIR` typed in the message box do the same. Needs Scramjet 2.239.0 or later.
+
 ## 0.19.0 — 2026-11-13
 
 ### Added

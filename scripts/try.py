@@ -8,7 +8,7 @@ and Flightdeck in front of it on a free local port.
 permission, a reload in the middle of a turn, notifications, an edit's and a new file's diffs, images attached and sent, `!` commands, `/compact`, a saved
 session reopened, its tree: going back to edit a prompt, a label, a fork; a question answered,
 `/branch`, `/usage`, `/rename`, `/export`, `/reload`, `/status`, `/model`, `/autopilot`, `/new`,
-`/resume`, `/mcp`, the saved list paged, filtered and a session deleted) and saves screenshots
+`/resume`, `/mcp`, `/sandbox`, the saved list paged, filtered and a session deleted) and saves screenshots
 in the scratch directory, whose path is printed; it is removed only by hand. `FLIGHTDECK_CHROMIUM`
 names a Chromium other than Playwright's own. `markdown` renders the `MARKDOWN` cases in Chromium
 and needs no Scramjet.
@@ -707,6 +707,45 @@ def browser(url, token, work, far):
         other.fill('#prompt', '/mcp restart')
         other.click('#send')
         expect(other.locator('.item.failed-turn').last).to_contain_text('Usage: /mcp')
+        # /sandbox: turned on, a directory made writable and taken back, the network off, then none.
+        extra = os.path.realpath(os.path.join(work, 'extra'))
+        os.makedirs(extra, exist_ok=True)
+        note = other.locator('#sandbox-note')
+        mode = other.locator('#sandbox-body select')
+        granted = other.locator('#sandbox-body .granted')
+        other.fill('#prompt', '/sandbox workspace-write')
+        other.click('#send')
+        expect(other.locator('#sandbox-dialog')).to_be_visible()
+        expect(note).to_have_text('Sandbox: workspace-write')
+        expect(mode).to_have_value('workspace-write')
+        other.fill('#sandbox-body input[type=text]', extra)
+        other.get_by_role('button', name='Make writable').click()
+        expect(note).to_have_text(extra + ' is writable for this session')
+        expect(granted).to_contain_text(extra + ' · granted for this session')
+        other.uncheck('#sandbox-body input[type=checkbox]')
+        expect(note).to_have_text('Sandbox: no network')
+        mode.select_option('read-only')
+        expect(note).to_have_text('Sandbox: read-only')
+        expect(other.locator('#sandbox-body')).to_contain_text('Commands read every file but change none')
+        shot(other, 'sandbox')
+        granted.get_by_role('button', name='Make read-only').click()
+        expect(note).to_have_text(extra + ' is read-only again')
+        expect(granted).to_have_count(0)
+        other.click('#sandbox-dialog button[type=submit]')
+        other.fill('#prompt', '/add-dir ' + os.path.join(work, 'nowhere'))
+        other.click('#send')
+        expect(note).to_contain_text('No such file')
+        expect(mode).to_have_value('read-only')
+        other.click('#sandbox-dialog button[type=submit]')
+        other.fill('#prompt', '/sandbox off')
+        other.click('#send')
+        expect(note).to_have_text("No sandbox: the agent's tools run with your access")
+        expect(other.locator('#sandbox-body input[type=checkbox]')).to_have_count(0)
+        other.click('#sandbox-dialog button[type=submit]')
+        expect(other.locator('#sandbox-dialog')).to_be_hidden()
+        other.fill('#prompt', '/sandbox open')
+        other.click('#send')
+        expect(other.locator('.item.failed-turn').last).to_contain_text('Usage: /sandbox')
         # The saved list: a second page, a filter, a session deleted on a second press.
         first = min(glob.glob(os.path.join(work, 'home', 'state', 'scramjet', 'sessions', '*', '*.jsonl')),
                     key=os.path.getmtime)

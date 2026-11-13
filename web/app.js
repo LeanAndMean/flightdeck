@@ -1328,6 +1328,10 @@ const BUILTINS = [{name: 'branch', description: 'Go on in a new session with the
 {name: 'copy', description: "Copy the agent's last message"},
 {name: 'mcp', description: 'The MCP servers and their tools; reconnect, enable or disable them',
   input: {hint: '[reconnect|enable|disable [server|all]]'}},
+{name: 'sandbox', description: "How the agent's tools are confined: mode, network, directories it may change",
+  input: {hint: '[read-only|workspace-write|off | network on|off | add DIR | remove DIR]'}},
+{name: 'add-dir', description: 'Let the agent change another directory too, for this session',
+  input: {hint: '<directory>'}},
 {name: 'login', description: 'Sign in to a provider'},
 {name: 'logout', description: 'Sign out of a provider'}];
 
@@ -1375,6 +1379,11 @@ function typedAction(text) {
       return {what: '/mcp', run: () => Promise.reject(new Error('Usage: /mcp [reconnect|enable|disable [server|all]]'))};
     }
     return {what: '/mcp', run: (sessionId) => openMcp(sessionId, action, server)};
+  }
+  const sandbox = sandboxChange(text);
+  if (sandbox) {
+    if (sandbox.usage) return {what: sandbox.what, run: () => Promise.reject(new Error(sandbox.usage))};
+    return {what: sandbox.what, run: (sessionId) => openSandbox(sessionId, sandbox.change)};
   }
   if (/^\s*\/login\s*$/.test(text)) return {what: '/login', run: () => openSignIn(false)};
   if (/^\s*\/logout\s*$/.test(text)) return {what: '/logout', run: () => openSignIn(true)};
@@ -1821,6 +1830,122 @@ function renderMcp(sessionId, servers, run) {
       button('Disable', {action: 'disable'}, 'Disabling ' + server.name + '…');
     }
     box.append(row);
+    body.append(box);
+  }
+}
+
+const SANDBOX_USAGE = 'Usage: /sandbox [read-only|workspace-write|off | network on|off | add DIR | remove DIR], or /add-dir DIR';
+const SANDBOX_MODES = [
+  ['read-only', 'Read-only', 'Commands read every file but change none, and write and edit are refused.'],
+  ['workspace-write', 'Workspace write', 'Commands, write and edit change the project and the directories granted, except its .git, .scramjet and .agents.'],
+  ['danger-full-access', 'Off', "No sandbox: the agent's tools run with your access."],
+];
+
+// `/sandbox …` and `/add-dir DIR` as the change the agent's `sandbox` takes, as Scramjet's screen reads them.
+function sandboxChange(text) {
+  const addDir = /^\s*\/add-dir(?:\s+([\s\S]*))?$/.exec(text);
+  if (addDir) {
+    const directory = (addDir[1] || '').trim();
+    return directory ? {what: '/add-dir', change: {add: directory}} : {what: '/add-dir', usage: 'Usage: /add-dir DIR'};
+  }
+  const typed = /^\s*\/sandbox(?:\s+([\s\S]*))?$/.exec(text);
+  if (!typed) return null;
+  const argument = (typed[1] || '').trim();
+  const [word, ...words] = argument.split(/\s+/);
+  const rest = words.join(' ');
+  const what = '/sandbox';
+  if (!argument) return {what, change: {}};
+  if (!rest && ['read-only', 'workspace-write', 'off', 'danger-full-access'].includes(word)) return {what, change: {mode: word}};
+  if (word === 'network' && (rest === 'on' || rest === 'off')) return {what, change: {network: rest === 'on'}};
+  if ((word === 'add' || word === 'remove') && rest) return {what, change: {[word]: rest}};
+  return {what, usage: SANDBOX_USAGE};
+}
+
+// `/sandbox`: the session's sandbox, its mode, network and the directories granted, each changed
+// here; a change given first (`/sandbox read-only`, `/add-dir DIR`) is made before it is shown.
+async function openSandbox(sessionId, change) {
+  const dialog = $('sandbox-dialog');
+  $('sandbox-note').textContent = Object.keys(change).length ? 'Working…' : '';
+  $('sandbox-body').replaceChildren();
+  if (!dialog.open) dialog.showModal();
+  let shown = null;
+  const run = async (params) => {
+    for (const control of dialog.querySelectorAll('#sandbox-body button, #sandbox-body select, #sandbox-body input')) control.disabled = true;
+    try {
+      shown = await rpc(EXT + 'sandbox', {sessionId, ...params});
+    } catch (error) {
+      $('sandbox-note').textContent = error.code === -32601 ?
+        'This needs Scramjet 2.239.0 or later on that machine.' : error.message;
+      if (shown) renderSandbox(shown, run);
+      return;
+    }
+    $('sandbox-note').textContent = [shown.message, ...(shown.warnings || []).map((warning) => 'Warning: ' + warning)]
+      .filter(Boolean).join('\n');
+    renderSandbox(shown, run);
+  };
+  await run(change);
+  if (!shown) {
+    try {
+      shown = await rpc(EXT + 'sandbox', {sessionId});
+      renderSandbox(shown, run);
+    } catch {
+      // Said already by the change's failure.
+    }
+  }
+}
+
+function renderSandbox(shown, run) {
+  const body = $('sandbox-body');
+  body.replaceChildren();
+  const mode = el('select');
+  mode.setAttribute('aria-label', 'Mode');
+  for (const [value, label] of SANDBOX_MODES) {
+    const entry = el('option', '', label);
+    entry.value = value;
+    entry.selected = value === shown.mode;
+    mode.append(entry);
+  }
+  mode.onchange = () => run({mode: mode.value});
+  const modeRow = el('label', 'row', 'Mode ');
+  modeRow.append(mode);
+  body.append(modeRow);
+  const about = SANDBOX_MODES.find(([value]) => value === shown.mode);
+  body.append(el('p', 'reason', (about ? about[2] : '') + (shown.summary ? ' ' + shown.summary : '')));
+  if (shown.network !== null && shown.network !== undefined) {
+    const network = el('input');
+    network.type = 'checkbox';
+    network.checked = shown.network;
+    network.onchange = () => run({network: network.checked});
+    const networkRow = el('label', 'row');
+    networkRow.append(network, document.createTextNode(' Commands reach the network'));
+    body.append(networkRow);
+    const add = el('input');
+    add.type = 'text';
+    add.placeholder = 'A directory on that machine';
+    add.setAttribute('aria-label', 'Directory the agent may change');
+    const addButton = el('button', '', 'Make writable');
+    addButton.type = 'button';
+    const adding = () => add.value.trim() && run({add: add.value.trim()});
+    addButton.onclick = adding;
+    add.onkeydown = (event) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        adding();
+      }
+    };
+    const addRow = el('div', 'row');
+    addRow.append(add, addButton);
+    body.append(addRow);
+  }
+  for (const granted of shown.granted || []) {
+    const box = el('div', 'granted row');
+    const text = el('p', 'grow', granted.path);
+    const note = granted.always ? (granted.granted ? 'granted always in this project' : 'granted always in this project, not now') : 'granted for this session';
+    text.append(el('span', 'reason', ' · ' + note));
+    const button = el('button', '', granted.always ? 'Forget' : 'Make read-only');
+    button.type = 'button';
+    button.onclick = () => run({remove: granted.path});
+    box.append(text, button);
     body.append(box);
   }
 }
