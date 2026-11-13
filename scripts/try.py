@@ -122,8 +122,24 @@ def windows_path(path):
     return subprocess.run(['wslpath', '-w', path], capture_output=True, text=True, check=True).stdout.strip()
 
 
-def setup(scramjet, work, peers=(), port=None, windows=False):
+# A package's sign-in, scripted: its page opened, then signed in once `go` is made beside it.
+LOGIN = r"""#!/bin/sh
+read -r request
+case "$request" in
+*'"action":"login"'*) echo '{"say":"Enter the code ACME-1234 on the Acme page"}'
+  echo '{"open":"https://sign-in.example/device"}'
+  while [ ! -f go ]; do sleep 0.05; done; rm go
+  echo '{"credential":{"access":"acme-token","expires":99999999999999}}' ;;
+*'"action":"models"'*) cat provider.json ;;
+esac
+"""
+
+
+def setup(scramjet, work, peers=(), port=None, windows=False, signin=False):
     """A Flightdeck in its own scratch home under `work`, relaying to `peers` ((name, url, token)).
+
+    With `signin`, its model is Acme's, which a scripted package's sign-in (`LOGIN`, in
+    `work/acme`) gives.
 
     With `windows`, `work` is under /mnt/c and Flightdeck and `scramjet` (a scramjet.exe) run on
     Windows, given Windows paths; WSL's mirrored networking shares their loopback with WSL's."""
@@ -137,10 +153,26 @@ def setup(scramjet, work, peers=(), port=None, windows=False):
     project = os.path.join(work, 'project')
     os.makedirs(project, exist_ok=True)
     subprocess.run(['git', 'init', '-q'], cwd=project, check=True)
-    with open(os.path.join(config, 'scramjet/settings.json'), 'w') as file:
-        # Little kept, so /compact has something to summarize.
-        json.dump({'compaction': {'keepRecentTokens': 1}}, file)
+    # Little kept, so /compact has something to summarize.
+    settings = {'compaction': {'keepRecentTokens': 1}}
     models = [{'id': 'scripted', 'name': 'Scripted model', 'contextWindow': 200000, 'input': ['text', 'image']}]
+    model = 'scripted/scripted'
+    if signin:
+        acme = os.path.join(work, 'acme')
+        os.makedirs(acme, exist_ok=True)
+        provider = {'baseUrl': base, 'api': 'openai-completions', 'models': models}
+        with open(os.path.join(acme, 'provider.json'), 'w') as file:
+            json.dump({'provider': provider}, file)
+        with open(os.path.join(acme, 'models.json'), 'w') as file:
+            json.dump({'logins': {'acme': {'name': 'Acme', 'command': ['./login']}},
+                       'providers': {'acme': provider}}, file)
+        with open(os.path.join(acme, 'login'), 'w') as file:
+            file.write(LOGIN)
+        os.chmod(os.path.join(acme, 'login'), 0o755)
+        settings['commandSets'] = [acme]
+        model = 'acme/scripted'
+    with open(os.path.join(config, 'scramjet/settings.json'), 'w') as file:
+        json.dump(settings, file)
     with open(os.path.join(config, 'scramjet/models.json'), 'w') as file:
         json.dump({'providers': {'scripted': {'baseUrl': base, 'api': 'openai-completions', 'apiKey': 'x',
                                               'models': models}}}, file)
@@ -168,7 +200,7 @@ def setup(scramjet, work, peers=(), port=None, windows=False):
     logged = os.path.getsize(log_path) if os.path.exists(log_path) else 0
     log = open(log_path, 'a')
     process = subprocess.Popen([binary, '--listen', '127.0.0.1:%d' % port, '--scramjet', scramjet,
-                                '--project', project_given, '--', '--model', 'scripted/scripted', '--ask'],
+                                '--project', project_given, '--', '--model', model, '--ask'],
                                env=env, stderr=log, cwd=project)
     for _ in range(100 if not port else 0):
         found = re.search(r'http://127\.0\.0\.1:(\d+)/', open(log_path).read()[logged:])
@@ -187,10 +219,12 @@ def setup(scramjet, work, peers=(), port=None, windows=False):
 
 
 def peer(scramjet, where, windows):
-    """Another machine's Flightdeck: its process, then a way to start it again on its port."""
-    process, url, token, project = setup(scramjet, where, windows=windows)
+    """Another machine's Flightdeck: its process, then a way to start it again on its port. On
+    Linux its model needs a sign-in."""
+    signin = not windows
+    process, url, token, project = setup(scramjet, where, windows=windows, signin=signin)
     port = int(url.rstrip('/').rsplit(':', 1)[1])
-    return process, url, token, project, lambda: setup(scramjet, where, port=port, windows=windows)[0]
+    return process, url, token, project, lambda: setup(scramjet, where, port=port, windows=windows, signin=signin)[0]
 
 
 def windows_temp():
@@ -489,6 +523,31 @@ def browser(url, token, work, far):
         expect(other.locator('#open')).to_contain_text('None yet.')
         expect(other.locator('#cwd')).to_have_value(far['project'])
         other.click('#new-form button')
+        if far['acme']:
+            # Its model's login is not made: the page offers the sign-in, stopped once, then made.
+            expect(other.locator('#nav-note')).to_contain_text('not logged in to Acme')
+            other.click('#nav-note button')
+            expect(other.locator('#signin-list button')).to_have_count(3)
+            acme = other.locator('#signin-list button').filter(has_text='Acme')
+            shot(other, 'sign-in-methods')
+            acme.click()
+            expect(other.locator('#ask')).to_be_visible()
+            expect(other.locator('#ask-title')).to_have_text('Sign in')
+            expect(other.locator('#ask-body')).to_contain_text('Enter the code ACME-1234 on the Acme page')
+            expect(other.locator('#ask-body a')).to_have_attribute('href', 'https://sign-in.example/device')
+            other.locator('#ask-buttons button', has_text='Stop signing in').click()
+            expect(other.locator('#ask')).to_be_hidden()
+            expect(other.locator('#nav-note')).to_contain_text('Signing in to Acme was stopped.')
+            other.click('#new-form button')
+            other.click('#nav-note button')
+            acme.click()
+            expect(other.locator('#ask')).to_be_visible()
+            expect(other.locator('#ask-body')).to_contain_text('ACME-1234')
+            shot(other, 'sign-in-page')
+            open(os.path.join(far['acme'], 'go'), 'w').close()
+            expect(other.locator('#ask')).to_be_hidden()
+            expect(other.locator('#nav-note')).to_contain_text('Signed in to Acme.')
+            other.click('#new-form button')
         other.fill('#prompt', 'Run a command over there')
         other.click('#send')
         expect(other.locator('#ask-body')).to_contain_text('echo hello from the agent')
@@ -506,6 +565,17 @@ def browser(url, token, work, far):
         with open(downloaded.value.path(), encoding='utf-8') as file:
             assert 'over there' in file.read()
         shot(other, 'far-machine')
+        if far['acme']:
+            # Signed out, the next prompt is refused unsent, with the sign-in offered.
+            other.fill('#prompt', '/logout')
+            other.click('#send')
+            other.locator('#signin-list button', has_text='Sign out of Acme').click()
+            expect(other.locator('.item.notice').last).to_have_text('Signed out of Acme.')
+            other.fill('#prompt', 'Refused')
+            other.click('#send')
+            expect(other.locator('.item.failed-turn').last).to_contain_text('not logged in to Acme')
+            expect(other.locator('.item.failed-turn').last.locator('button')).to_have_text('Sign in')
+            shot(other, 'signed-out')
         # That machine goes away, and comes back: the page says so, then reconnects.
         far['process'].terminate()
         far['process'].wait()
@@ -544,7 +614,8 @@ def main():
     far, far_url, far_token, far_project, restart = far
     process, url, token, project = setup(arguments.scramjet, os.path.join(work, 'home'),
                                          peers=[('far', far_url, far_token)])
-    far = {'process': far, 'restart': restart, 'project': far_project}
+    acme = None if arguments.windows_peer else os.path.join(work, 'peer', 'acme')
+    far = {'process': far, 'restart': restart, 'project': far_project, 'acme': acme}
     try:
         if arguments.mode == 'serve':
             print('url:', url)

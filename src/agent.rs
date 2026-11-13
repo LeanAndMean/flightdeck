@@ -48,6 +48,8 @@ struct Inner {
     sessions: BTreeMap<String, Session>,
     /// Sessions that went on under another id (`session_changed`): old id to new.
     renamed: HashMap<String, String>,
+    /// The sign-ins `initialize` offered.
+    auth_methods: Value,
 }
 
 impl Inner {
@@ -201,13 +203,21 @@ impl Agent {
             agent.exited(status);
         });
         let capabilities = json!({
-            "elicitation": {"form": {}},
+            "elicitation": {"form": {}, "url": {}},
             "session": {"notices": {}, "compaction": {}, "configOptions": {"boolean": {}}},
             "_meta": {"io.github.leanandmean.scramjet": {}},
         });
         let params = json!({"protocolVersion": 1, "clientCapabilities": capabilities,
             "clientInfo": {"name": "flightdeck", "version": env!("CARGO_PKG_VERSION")}});
-        self.send_request("initialize", params).await.map(|_| ())
+        let initialized = self.send_request("initialize", params).await?;
+        self.lock().auth_methods = initialized["authMethods"].clone();
+        Ok(())
+    }
+
+    /// The sign-ins the agent offers, starting it first if needed.
+    pub async fn auth_methods(self: &Arc<Self>) -> Result<Value, Failure> {
+        self.ensure().await?;
+        Ok(self.lock().auth_methods.clone())
     }
 
     /// Sends a request, starting the agent first if needed; its result or error.
@@ -292,6 +302,10 @@ impl Agent {
             self.lock().asked.insert(id.to_string(), message.clone());
         } else if method == "$/cancel_request" {
             self.lock().asked.remove(&params["requestId"].to_string());
+        } else if method == "elicitation/complete" {
+            // A sign-in's page, done with: the agent no longer waits for its answer.
+            let done = &params["elicitationId"];
+            (self.lock().asked).retain(|_, asked| asked["params"]["elicitationId"] != *done);
         } else if params["update"]["sessionUpdate"] == "session_info_update"
             && let (Some(session), Some(title)) = (&session, params["update"]["title"].as_str())
             && let Some(known) = self.lock().known(session)
@@ -512,6 +526,16 @@ mod tests {
         assert!(agent.answer(&json!(7), result.clone()).is_ok());
         assert!(agent.answer(&json!(7), result).is_err());
         assert_eq!(agent.state()["asked"], json!([]));
+    }
+
+    #[test]
+    fn a_completed_page_is_no_longer_asked() {
+        let agent = agent();
+        agent.received(r#"{"jsonrpc":"2.0","id":3,"method":"elicitation/create","params":{"mode":"url","elicitationId":"sign-in-1","url":"https://x.example/"}}"#);
+        agent.received(r#"{"jsonrpc":"2.0","id":4,"method":"elicitation/create","params":{"mode":"url","elicitationId":"sign-in-2","url":"https://x.example/"}}"#);
+        agent.received(r#"{"jsonrpc":"2.0","method":"elicitation/complete","params":{"elicitationId":"sign-in-1"}}"#);
+        assert_eq!(agent.state()["asked"].as_array().unwrap().len(), 1);
+        assert_eq!(agent.state()["asked"][0]["id"], 4);
     }
 
     #[test]

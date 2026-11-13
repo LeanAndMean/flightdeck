@@ -18,6 +18,11 @@ header { display: flex; align-items: center; gap: .6em; padding: .5em .8em; bord
 #link.down { color: var(--bad); }
 button { font: inherit; padding: .4em .9em; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--fg); cursor: pointer; }
 button.primary, #send { background: var(--accent); border-color: var(--accent); color: #fff; }
+a.button { display: inline-block; padding: .4em .9em; border-radius: 8px; text-decoration: none; background: var(--accent); color: #fff; }
+#nav-note .item { margin-top: .8em; }
+#signin-list button { display: block; width: 100%; text-align: left; margin: .35em 0; }
+#signin-list .reason { display: block; color: var(--dim); font-size: .85em; }
+#ask-body .code { font-size: 1.1em; overflow-wrap: anywhere; }
 button.small { padding: .1em .5em; font-size: .8em; }
 input, textarea, select { font: inherit; color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: .45em .6em; }
 .error { color: var(--bad); white-space: pre-wrap; }

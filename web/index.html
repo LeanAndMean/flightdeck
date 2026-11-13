@@ -33,6 +33,7 @@
     <input id="cwd" spellcheck="false" aria-label="Project directory">
     <button type="submit">New session</button>
   </form>
+  <div id="nav-note"></div>
   <h2>Open here</h2>
   <ul id="open"></ul>
   <h2>Saved <button id="refresh" type="button" class="small">Refresh</button></h2>
@@ -83,6 +84,15 @@
   <form method="dialog">
     <h2>Usage</h2>
     <div id="usage-body"></div>
+    <div class="row"><button type="submit">Close</button></div>
+  </form>
+</dialog>
+
+<dialog id="signin">
+  <form method="dialog">
+    <h2 id="signin-title">Sign in</h2>
+    <p id="signin-note" class="reason"></p>
+    <div id="signin-list"></div>
     <div class="row"><button type="submit">Close</button></div>
   </form>
 </dialog>

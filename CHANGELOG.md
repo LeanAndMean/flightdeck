@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.10.0 — 2026-11-13
+
+### Added
+
+- Sign-in from the page: when a session cannot start, or a prompt is refused, because its model's provider needs a sign-in, a Sign in button lists the agent's sign-ins (ChatGPT, GitHub Copilot, a package's); the sign-in's page and code show in a dialog until it ends, which every page is told. `/login` opens the same list and `/logout` signs out of one or all.
+
 ## 0.9.0 — 2026-11-13
 
 ### Added

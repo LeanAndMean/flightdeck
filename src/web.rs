@@ -440,6 +440,30 @@ async fn rpc(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
             };
             return Json(answer).into_response();
         }
+        "authMethods" => {
+            let answer = match agent.auth_methods().await {
+                Ok(methods) => json!({"result": {"authMethods": methods}}),
+                Err(error) => json!({"error": error}),
+            };
+            return Json(answer).into_response();
+        }
+        // A sign-in takes as long as the person signing in: answered at once, its end told to
+        // every page as `signed_in`, its pages asked meanwhile as URL elicitations.
+        "authenticate" => {
+            let method = params["methodId"].clone();
+            let agent = agent.clone();
+            tokio::spawn(async move {
+                let (key, value) = match agent.request("authenticate", params).await {
+                    Ok(result) => ("result", result),
+                    Err(error) => ("error", error),
+                };
+                agent.publish(
+                    json!({"kind": "signed_in", "methodId": method, key: value}),
+                    false,
+                );
+            });
+            return Json(json!({"result": {}})).into_response();
+        }
         "session/cancel" => {
             agent.notify("session/cancel", params);
             return Json(json!({"result": null})).into_response();

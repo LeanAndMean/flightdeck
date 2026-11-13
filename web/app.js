@@ -2,7 +2,10 @@
 // Everything the agent says is shown as text (textContent), never as HTML.
 
 const $ = (id) => document.getElementById(id);
-const EXT = '_io.github.leanandmean.scramjet/';
+const META = 'io.github.leanandmean.scramjet';
+const EXT = '_' + META + '/';
+// ACP's "authentication required": the session's model needs a sign-in first.
+const AUTH_REQUIRED = -32000;
 const sessions = new Map();
 const asked = new Map();
 let current = null;
@@ -15,6 +18,7 @@ let machine = '';
 let base = '/api';
 let peers = [];
 let retry = null;
+let authMethods = [];
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -39,7 +43,11 @@ async function api(path, body) {
 
 async function rpc(method, params, extra) {
   const reply = await api('rpc', {method, params, ...extra});
-  if (reply.error) throw new Error(reply.error.message || JSON.stringify(reply.error));
+  if (reply.error) {
+    const error = new Error(reply.error.message || JSON.stringify(reply.error));
+    error.code = reply.error.code;
+    throw error;
+  }
   return reply.result;
 }
 
@@ -214,6 +222,10 @@ function live(event) {
     $('status').textContent = 'The agent exited. Saved sessions can be opened again.';
     return;
   }
+  if (event.kind === 'signed_in') {
+    signedIn(event);
+    return;
+  }
   if (event.kind === 'answered') {
     forget(JSON.stringify(event.id));
     return;
@@ -225,6 +237,10 @@ function live(event) {
       nextAsk();
     } else if (message.method === '$/cancel_request') {
       forget(JSON.stringify(message.params.requestId));
+    } else if (message.method === 'elicitation/complete') {
+      for (const [key, request] of asked) {
+        if (request.params.elicitationId === message.params.elicitationId) forget(key);
+      }
     } else if (message.method === EXT + 'session_changed') {
       const old = sessions.get(id);
       if (old) {
@@ -292,9 +308,9 @@ function apply(s, event) {
       s.status = '';
       if (event.job === 'compact') {
         // Cancelled (-32800): the compaction's own update says so.
-        if (event.error && event.error.code !== -32800) s.view.append(el('div', 'item failed-turn', event.error.message));
+        if (event.error && event.error.code !== -32800) s.view.append(failure(event.error));
         else if (event.result && !event.result.compacted) s.view.append(el('div', 'item notice', 'Nothing old enough to compact yet.'));
-      } else if (event.error) s.view.append(el('div', 'item failed-turn', event.error.message || 'The turn failed'));
+      } else if (event.error) s.view.append(failure({message: 'The turn failed', ...event.error}));
       else if (event.result && event.result.stopReason !== 'end_turn') {
         s.view.append(el('div', 'item notice', 'Stopped: ' + event.result.stopReason));
       }
@@ -642,13 +658,97 @@ function choiceOf(choice) {
   return node;
 }
 
+// A failure as the page shows it, with a way to sign in when that is what is missing.
+function failure(error) {
+  const node = el('div', 'item failed-turn', error.message);
+  if (error.code === AUTH_REQUIRED) {
+    const button = el('button', 'small', 'Sign in');
+    button.type = 'button';
+    button.onclick = () => openSignIn(false);
+    node.append(' ', button);
+  }
+  return node;
+}
+
 function report(error) {
   const s = sessions.get(current);
-  if (s) {
-    s.view.append(el('div', 'item failed-turn', error.message));
+  if (s && !$('view').hidden) {
+    s.view.append(failure(error));
     scrollDown();
   } else {
-    $('status').textContent = error.message;
+    $('nav-note').replaceChildren(failure(error));
+  }
+}
+
+// What a sign-in or sign-out came to: beside the sessions, and in the session shown.
+function note(text) {
+  $('nav-note').replaceChildren(el('div', 'item notice', text));
+  if (current) say(current, text);
+}
+
+function methodName(id) {
+  const method = authMethods.find((method) => method.id === id);
+  return method ? method.name : id;
+}
+
+// `/login` and `/logout`: the sign-ins the agent offers.
+async function openSignIn(out) {
+  $('signin-title').textContent = out ? 'Sign out' : 'Sign in';
+  $('signin-note').textContent = '';
+  const list = $('signin-list');
+  list.replaceChildren();
+  if (!$('signin').open) $('signin').showModal();
+  try {
+    authMethods = (await rpc('authMethods', {})).authMethods || [];
+  } catch (error) {
+    $('signin-note').textContent = error.message;
+    return;
+  }
+  if (!authMethods.length) $('signin-note').textContent = 'This agent offers no sign-in.';
+  const choice = (text, description, run) => {
+    const button = el('button', '', text);
+    button.type = 'button';
+    if (description) button.append(el('span', 'reason', description));
+    button.onclick = async () => {
+      $('signin').close();
+      try {
+        await run();
+      } catch (error) {
+        report(error);
+      }
+    };
+    list.append(button);
+  };
+  for (const method of authMethods) {
+    if (out) {
+      choice('Sign out of ' + method.name, '', async () => {
+        await rpc('logout', {_meta: {[META]: {methodId: method.id}}});
+        note('Signed out of ' + method.name + '.');
+      });
+    } else {
+      choice(method.name, method.description, async () => {
+        await rpc('authenticate', {methodId: method.id});
+        note('Signing in to ' + method.name + '…');
+      });
+    }
+  }
+  if (out && authMethods.length > 1) {
+    choice('Sign out of all', '', async () => {
+      await rpc('logout', {});
+      note('Signed out.');
+    });
+  }
+}
+
+function signedIn(event) {
+  const name = methodName(event.methodId);
+  if (event.result) {
+    const warning = ((event.result._meta || {})[META] || {}).warning;
+    note('Signed in to ' + name + '.' + (warning ? ' ' + warning : ''));
+  } else if (event.error.code === -32800) {
+    note('Signing in to ' + name + ' was stopped.');
+  } else {
+    report(event.error);
   }
 }
 
@@ -729,7 +829,23 @@ function permission(params, s, body, button) {
   }
 }
 
+// A sign-in's page: shown until the sign-in ends, which is the agent's to tell; declining stops it.
+function signInPage(params, body, button) {
+  $('ask-title').textContent = 'Sign in';
+  body.append(el('p', 'code', params.message));
+  if (/^https?:\/\//i.test(params.url)) {
+    const link = el('a', 'button', 'Open the page');
+    link.href = params.url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    body.append(link);
+  }
+  body.append(el('p', 'reason', params.url));
+  button('Stop signing in', {result: {action: 'decline'}});
+}
+
 function elicitation(params, body, button) {
+  if (params.mode === 'url') return signInPage(params, body, button);
   $('ask-title').textContent = params.message;
   const property = ((params.requestedSchema || {}).properties || {}).answer || {};
   if (property.type === 'boolean') {
@@ -800,10 +916,11 @@ $('new-form').onsubmit = async (event) => {
   localStorage.setItem(keyed('cwd'), cwd);
   try {
     const result = await rpc('session/new', {cwd, mcpServers: []});
+    $('nav-note').replaceChildren();
     session(result.sessionId).cwd = cwd;
     select(result.sessionId);
   } catch (error) {
-    report(error);
+    $('nav-note').replaceChildren(failure(error));
   }
 };
 
@@ -857,7 +974,9 @@ const BUILTINS = [{name: 'branch', description: 'Go on in a new session with the
 {name: 'rename', description: 'Rename the session', input: {hint: '<name>'}},
 {name: 'export', description: 'Download the conversation as a web page, or write it on the machine',
   input: {hint: '[path on the machine]'}},
-{name: 'reload', description: 'Read the settings, command sets and models again'}];
+{name: 'reload', description: 'Read the settings, command sets and models again'},
+{name: 'login', description: 'Sign in to a provider'},
+{name: 'logout', description: 'Sign out of a provider'}];
 
 function typedAction(text) {
   const bang = /^\s*(!!?)([\s\S]*)$/.exec(text);
@@ -888,6 +1007,8 @@ function typedAction(text) {
     const path = (exported[1] || '').trim();
     return {what: '/export', run: (sessionId) => exportSession(sessionId, path)};
   }
+  if (/^\s*\/login\s*$/.test(text)) return {what: '/login', run: () => openSignIn(false)};
+  if (/^\s*\/logout\s*$/.test(text)) return {what: '/logout', run: () => openSignIn(true)};
   if (/^\s*\/reload\s*$/.test(text)) {
     return {what: '/reload', run: async (sessionId) => {
       await rpc(EXT + 'reload', {});
