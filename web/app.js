@@ -555,18 +555,33 @@ function tool(s, u) {
     const details = el('details', 'item tool');
     const summary = el('summary');
     summary.append(el('span', 'name'), el('span', 'state'));
-    details.append(summary, el('pre', 'input'), el('pre', 'output'));
+    // The title already names what most calls do: their whole input waits behind its own toggle.
+    const input = el('details', 'input-box');
+    input.append(el('summary', '', 'Input'), el('pre', 'input'));
+    input.hidden = true;
+    details.append(summary, input, el('pre', 'output'));
     return details;
   });
   const [name, state] = node.firstChild.children;
+  const [input, output] = [node.children[1], node.children[2]];
   if (u.title) name.textContent = u.title;
   if (u.status) {
     node.classList.remove('pending', 'in_progress', 'completed', 'failed');
     node.classList.add(u.status);
     state.textContent = {pending: 'waiting', in_progress: 'running', completed: 'done', failed: 'failed'}[u.status] || u.status;
   }
-  if (u.rawInput !== undefined) node.children[1].textContent = JSON.stringify(u.rawInput, null, 2);
-  if (Array.isArray(u.content)) node.children[2].replaceChildren(...toolContent(u.content));
+  if (u.rawInput !== undefined) {
+    input.lastChild.textContent = JSON.stringify(u.rawInput, null, 2);
+    input.hidden = false;
+  }
+  if (Array.isArray(u.content)) {
+    output.replaceChildren(...toolContent(u.content));
+    // An edit's diff shows without a tap, as on Scramjet's screen; once, so a card closed stays closed.
+    if (!node.dataset.shownDiff && output.querySelector('.diff')) {
+      node.dataset.shownDiff = '1';
+      node.open = true;
+    }
+  }
 }
 
 // Scramjet's own diff of an edit, numbered with context, stands for ACP's diff blocks of it.

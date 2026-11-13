@@ -55,6 +55,8 @@ main[hidden] { display: none; }
 .tool { border: 1px solid var(--line); border-radius: 8px; padding: .35em .6em; background: var(--card); font-size: .9em; }
 .tool pre { margin: .4em 0 0; max-height: 24em; overflow: auto; font-size: .85em; }
 .tool .state { font-size: .8em; color: var(--dim); margin-left: .4em; }
+.tool .input-box { margin-top: .3em; }
+.tool .input-box > summary { font-size: .8em; color: var(--dim); }
 .tool.failed .state { color: var(--bad); }
 .tool.completed .state { color: var(--good); }
 .tool .diff .path { color: var(--dim); }

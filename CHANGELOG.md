@@ -4,6 +4,13 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.22.0 — 2026-11-13
+
+### Changed
+
+- A tool call's card shows its output, or its diff, without the call's raw JSON input, which now waits behind its own Input toggle; the command or file it names is in the card's title.
+- An edit's or a new file's card opens on its own when its diff arrives, as Scramjet's screen shows diffs inline; closed again, it stays closed.
+
 ## 0.21.0 — 2026-11-13
 
 ### Added

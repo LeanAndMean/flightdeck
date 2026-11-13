@@ -396,6 +396,9 @@ def browser(url, token, work, far):
         assert order[-2:] == ['Also say goodbye', 'Goodbye.'], order
         assert page.locator('.item.agent').count() == 3, page.locator('.item.agent').count()
         page.click('.tool summary')
+        # The command's card shows its output; its input waits behind its own toggle.
+        expect(page.locator('.tool .output').first).to_be_visible()
+        expect(page.locator('.tool pre.input').first).to_be_hidden()
         shot(page, 'turn-done')
         # A second browser, a desktop's, sees the same session.
         desk = chromium.new_context(viewport={'width': 1280, 'height': 800},
@@ -421,7 +424,11 @@ def browser(url, token, work, far):
         written = other.locator('.tool.completed').last
         expect(written.locator('.diff .path')).to_contain_text('new.txt')
         expect(written.locator('.diff .add')).to_have_text(['+hello', '+world'])
-        edit.locator('summary').click()
+        # Diffs show without a tap; the edit's input is a tap further.
+        expect(edit).to_have_attribute('open', '')
+        expect(edit.locator('pre.input')).to_be_hidden()
+        edit.locator('.input-box > summary').click()
+        expect(edit.locator('pre.input')).to_contain_text('"oldText": "two\\nfour"')
         shot(other, 'edit')
         expect(page.locator('.item.agent').last).to_contain_text('Second answer.')
         expect(other.locator('.item.agent').last).to_contain_text('Second answer.')
