@@ -718,6 +718,32 @@ function renderSaved() {
   }
   if (!shown.length) list.append(el('li', 'where', saved.rows.length ? 'None matches.' : 'None.'));
   $('saved-more').hidden = !saved.cursor;
+  renderProjects();
+}
+
+// The projects a new session could start in, so a phone need not type a path: the one used
+// last, the machine's own, then those of open and saved sessions, newest first.
+function renderProjects() {
+  const known = [localStorage.getItem(keyed('cwd')), project,
+    ...[...sessions.values()].map((s) => s.cwd), ...saved.rows.map((row) => row.cwd)];
+  const projects = [...new Set(known.filter(Boolean))].slice(0, 8);
+  const box = $('projects');
+  box.replaceChildren();
+  if (projects.length < 2) return;
+  const tail = (cwd, parts) => cwd.split(/[\\/]/).filter(Boolean).slice(-parts).join('/') || cwd;
+  for (const cwd of projects) {
+    const short = tail(cwd, 1);
+    const same = projects.filter((other) => tail(other, 1) === short).length > 1;
+    const button = el('button', 'small' + (cwd === $('cwd').value.trim() ? ' chosen' : ''),
+      same ? tail(cwd, 2) : short);
+    button.type = 'button';
+    button.title = cwd;
+    button.onclick = () => {
+      $('cwd').value = cwd;
+      renderProjects();
+    };
+    box.append(button);
+  }
 }
 
 // Deleted on a second press, so a stray tap deletes nothing.
@@ -1265,6 +1291,7 @@ $('new-form').onsubmit = async (event) => {
   }
 };
 
+$('cwd').oninput = renderProjects;
 $('refresh').onclick = refreshSaved;
 $('saved-more').onclick = () => refreshSaved(true);
 $('saved-filter').oninput = renderSaved;

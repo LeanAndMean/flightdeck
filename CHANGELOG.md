@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.21.0 — 2026-11-13
+
+### Added
+
+- Under the new session's project field, a button for each project known (the one used last, the machine's own, then those of open and saved sessions, newest first) puts its path in the field, so a phone need not type one.
+
 ## 0.20.0 — 2026-11-13
 
 ### Added
