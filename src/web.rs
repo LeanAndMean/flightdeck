@@ -347,6 +347,37 @@ fn shown(prompt: &Value) -> Value {
 const COMPACT: &str = "_io.github.leanandmean.scramjet/compact";
 const NAVIGATE: &str = "_io.github.leanandmean.scramjet/navigate_tree";
 const FORK: &str = "_io.github.leanandmean.scramjet/fork";
+const EXPORT: &str = "_io.github.leanandmean.scramjet/export_html";
+
+/// `/export` with no path: the agent writes the page into a directory of Flightdeck's own, which
+/// is read back for the browser to download and removed. `{html: null}` before any conversation.
+async fn export_page(agent: &Arc<Agent>, session: &str) -> Result<Value, Value> {
+    let failed =
+        |error: std::io::Error| json!({"code": -32603, "message": format!("Export: {error}")});
+    let mut bytes = [0u8; 16];
+    getrandom::getrandom(&mut bytes)
+        .map_err(|error| failed(std::io::Error::other(error.to_string())))?;
+    let name: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+    let dir = std::env::temp_dir().join(format!("flightdeck-export-{name}"));
+    #[cfg(unix)]
+    let created =
+        std::os::unix::fs::DirBuilderExt::mode(&mut std::fs::DirBuilder::new(), 0o700).create(&dir);
+    #[cfg(not(unix))]
+    let created = std::fs::create_dir(&dir);
+    created.map_err(failed)?;
+    let path = dir.join("session.html");
+    let params = json!({"sessionId": session, "path": path.to_string_lossy()});
+    let written = agent.request(EXPORT, params).await;
+    let page = match written {
+        Ok(result) if result["path"].is_null() => Ok(Value::Null),
+        Ok(_) => std::fs::read_to_string(&path)
+            .map(Value::String)
+            .map_err(failed),
+        Err(error) => Err(error),
+    };
+    let _ = std::fs::remove_dir_all(&dir);
+    Ok(json!({"html": page?, "name": format!("scramjet-session-{session}.html")}))
+}
 
 /// Shows session `id`'s current branch again from its start, as `session/load` replays it: after
 /// a move in its tree or a fork, what the pages show of it is another conversation.
@@ -401,6 +432,13 @@ async fn rpc(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
                 agent.publish(turn, false);
             });
             return Json(json!({"result": {}})).into_response();
+        }
+        EXPORT if params["path"].as_str().is_none_or(str::is_empty) => {
+            let answer = match export_page(agent, &session).await {
+                Ok(result) => json!({"result": result}),
+                Err(error) => json!({"error": error}),
+            };
+            return Json(answer).into_response();
         }
         "session/cancel" => {
             agent.notify("session/cancel", params);

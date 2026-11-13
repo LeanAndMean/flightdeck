@@ -853,7 +853,11 @@ const BUILTINS = [{name: 'branch', description: 'Go on in a new session with the
 {name: 'usage', description: 'Tokens and cost: this session, today, this week, the last 30 days'},
 {name: 'compact', description: 'Compact the conversation, keeping its recent messages',
   input: {hint: '[what the summary should keep]'}},
-{name: 'tree', description: 'Go back to an earlier message, or fork the conversation from it'}];
+{name: 'tree', description: 'Go back to an earlier message, or fork the conversation from it'},
+{name: 'rename', description: 'Rename the session', input: {hint: '<name>'}},
+{name: 'export', description: 'Download the conversation as a web page, or write it on the machine',
+  input: {hint: '[path on the machine]'}},
+{name: 'reload', description: 'Read the settings, command sets and models again'}];
 
 function typedAction(text) {
   const bang = /^\s*(!!?)([\s\S]*)$/.exec(text);
@@ -873,7 +877,51 @@ function typedAction(text) {
     const name = (branch[1] || '').trim();
     return {what: '/branch', run: (sessionId) => rpc(EXT + 'branch', {sessionId, ...(name ? {name} : {})})};
   }
+  const rename = /^\s*\/(?:rename|name)(?:\s+([\s\S]*))?$/.exec(text);
+  if (rename) {
+    const name = (rename[1] || '').trim();
+    if (!name) return {what: '/rename', run: () => Promise.reject(new Error('Give the new name: /rename <name>'))};
+    return {what: '/rename', run: (sessionId) => rpc(EXT + 'rename', {sessionId, name})};
+  }
+  const exported = /^\s*\/export(?:\s+([\s\S]*))?$/.exec(text);
+  if (exported) {
+    const path = (exported[1] || '').trim();
+    return {what: '/export', run: (sessionId) => exportSession(sessionId, path)};
+  }
+  if (/^\s*\/reload\s*$/.test(text)) {
+    return {what: '/reload', run: async (sessionId) => {
+      await rpc(EXT + 'reload', {});
+      say(sessionId, 'Settings, command sets and models read again.');
+    }};
+  }
   return null;
+}
+
+function say(sessionId, text) {
+  const s = sessions.get(sessionId);
+  if (!s) return;
+  s.view.append(el('div', 'item notice', text));
+  if (sessionId === current) scrollDown();
+}
+
+// `/export`: with no path the page comes back through Flightdeck and is downloaded; with one, the
+// agent writes it there on its machine (`.jsonl` for a session file).
+async function exportSession(sessionId, path) {
+  if (path) {
+    const result = await rpc(EXT + 'export_html', {sessionId, path});
+    return say(sessionId, result.path ? 'Exported to ' + result.path : 'Nothing to export yet.');
+  }
+  const result = await rpc(EXT + 'export_html', {sessionId});
+  if (result.html == null) return say(sessionId, 'Nothing to export yet.');
+  const url = URL.createObjectURL(new Blob([result.html], {type: 'text/html'}));
+  const link = el('a');
+  link.href = url;
+  link.download = result.name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  say(sessionId, 'Downloaded ' + result.name);
 }
 
 // The conversation's tree: its prompts and replies, a branch indented where it parts.

@@ -4,6 +4,14 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.9.0 — 2026-11-13
+
+### Added
+
+- `/rename <name>` (or `/name`) renames the session on every page.
+- `/export` downloads the conversation as a web page, from any machine through home; `/export <path>` writes it on the agent's machine instead, a session file for a path ending in `.jsonl`.
+- `/reload` reads the agent's settings, command sets and models again.
+
 ## 0.8.0 — 2026-11-13
 
 ### Added

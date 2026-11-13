@@ -7,12 +7,13 @@ and Flightdeck in front of it on a free local port.
 `browser` drives headless Chromium through a journey (sign in, a session, a turn with a
 permission, a reload in the middle of a turn, images attached and sent, `!` commands, `/compact`, a saved
 session reopened, its tree: going back to edit a prompt, a label, a fork; a question answered,
-`/branch`, `/usage`) and saves screenshots
+`/branch`, `/usage`, `/rename`, `/export`, `/reload`) and saves screenshots
 in the scratch directory, whose path is printed; it is removed only by hand. `FLIGHTDECK_CHROMIUM`
 names a Chromium other than Playwright's own. `markdown` renders the `MARKDOWN` cases in Chromium
 and needs no Scramjet.
 """
 import argparse
+import glob
 import json
 import os
 import re
@@ -455,6 +456,34 @@ def browser(url, token, work, far):
         shot(other, 'usage')
         other.click('#usage-dialog button')
         expect(other.locator('#usage-dialog')).to_be_hidden()
+        # /rename, /export as a download and as a file on the machine, /reload.
+        other.fill('#prompt', '/rename')
+        other.click('#send')
+        expect(other.locator('.item.failed-turn').last).to_contain_text('/rename <name>')
+        other.fill('#prompt', '/rename renamed copy')
+        other.click('#send')
+        expect(other.locator('#title')).to_have_text('renamed copy')
+        expect(other.locator('#open li.session').first).to_contain_text('renamed copy')
+        with other.expect_download() as downloaded:
+            other.fill('#prompt', '/export')
+            other.click('#send')
+        download = downloaded.value
+        assert download.suggested_filename.startswith('scramjet-session-'), download.suggested_filename
+        with open(download.path(), encoding='utf-8') as file:
+            html = file.read()
+        assert '<html' in html and 'Run a command' in html, html[:200]
+        assert not glob.glob(os.path.join(tempfile.gettempdir(), 'flightdeck-export-*'))
+        expect(other.locator('.item.notice').last).to_contain_text('Downloaded scramjet-session-')
+        other.fill('#prompt', '/export exported.html')
+        other.click('#send')
+        expect(other.locator('.item.notice').last).to_contain_text('exported.html')
+        written = other.locator('.item.notice').last.inner_text().removeprefix('Exported to ')
+        assert os.path.isfile(written), written
+        os.remove(written)
+        other.fill('#prompt', '/reload')
+        other.click('#send')
+        expect(other.locator('.item.notice').last).to_contain_text('read again')
+        shot(other, 'renamed-exported')
         # Another machine, through home: a session there, a turn with its permission, a reload.
         other.select_option('#machine', 'far')
         expect(other.locator('#open')).to_contain_text('None yet.')
@@ -471,6 +500,11 @@ def browser(url, token, work, far):
         expect(other.locator('.item.user').first).to_contain_text('over there')
         expect(other.locator('#cancel')).to_be_hidden(timeout=30000)
         expect(other.locator('.item.agent').last).to_contain_text('word by word. This answer')
+        with other.expect_download() as downloaded:
+            other.fill('#prompt', '/export')
+            other.click('#send')
+        with open(downloaded.value.path(), encoding='utf-8') as file:
+            assert 'over there' in file.read()
         shot(other, 'far-machine')
         # That machine goes away, and comes back: the page says so, then reconnects.
         far['process'].terminate()
