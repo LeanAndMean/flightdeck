@@ -332,10 +332,13 @@ function update(s, u) {
     case 'user_message_chunk':
       item(s, 'u' + u.messageId, () => el('div', 'item user')).append(chunkText(u.content));
       break;
-    case 'agent_message_chunk':
+    case 'agent_message_chunk': {
       s.status = '';
-      item(s, 'a' + u.messageId, () => el('div', 'item agent')).append(chunkText(u.content));
+      const node = item(s, 'a' + u.messageId, () => Object.assign(el('div', 'item agent md'), {raw: ''}));
+      node.raw += chunkText(u.content);
+      later(node);
       break;
+    }
     case 'agent_thought_chunk': {
       const node = item(s, 't' + u.messageId, () => {
         const details = el('details', 'item thought');
@@ -377,6 +380,22 @@ function update(s, u) {
       if (u.title) s.title = u.title;
       break;
   }
+}
+
+// Messages re-rendered at most once a frame, however many chunks came: a reopened session's
+// history arrives as thousands.
+const dirty = new Set();
+
+function later(node) {
+  if (!dirty.size) requestAnimationFrame(renderDirty);
+  dirty.add(node);
+}
+
+function renderDirty() {
+  const follow = nearBottom();
+  for (const node of dirty) node.replaceChildren(markdown.render(node.raw));
+  dirty.clear();
+  if (follow) scrollDown();
 }
 
 function tool(s, u) {

@@ -79,3 +79,27 @@ dialog h2 { text-transform: none; font-size: 1.05em; color: var(--fg); margin: 0
 #ask-buttons button.step { width: 100%; text-align: left; }
 #ask-buttons button.step .reason { display: block; }
 #ask-buttons button.step.primary .reason { color: #e6eefc; }
+.md { white-space: normal; }
+.md p, .md li, .md td, .md th { white-space: pre-line; }
+.md > :first-child { margin-top: 0; }
+.md > :last-child { margin-bottom: 0; }
+.md p { margin: .5em 0; }
+.md h1, .md h2, .md h3, .md h4, .md h5, .md h6 { text-transform: none; color: inherit; margin: .8em 0 .3em; line-height: 1.25; }
+.md h1 { font-size: 1.3em; } .md h2 { font-size: 1.18em; } .md h3 { font-size: 1.06em; }
+.md h4, .md h5, .md h6 { font-size: 1em; }
+.md ul { list-style: disc; } .md ol { list-style: decimal; }
+.md ul, .md ol { padding-left: 1.5em; margin: .4em 0; }
+.md ul ul { list-style: circle; }
+.md li.task { list-style: none; }
+.md li.task .check { margin-left: -1.2em; }
+.md .tight > li > p { margin: 0; }
+.md code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .88em; background: var(--line); padding: 0 .25em; border-radius: 4px; }
+.md pre { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: .5em .7em; overflow-x: auto; white-space: pre; font-size: .85em; }
+.md pre code { background: none; padding: 0; font-size: 1em; }
+.md blockquote { margin: .5em 0; padding-left: .8em; border-left: 3px solid var(--line); color: var(--dim); }
+.md hr { border: 0; border-top: 1px solid var(--line); margin: .8em 0; }
+.md a { color: var(--accent); }
+.md .target { color: var(--dim); font-size: .85em; overflow-wrap: anywhere; }
+.md .table { overflow-x: auto; margin: .5em 0; }
+.md table { border-collapse: collapse; font-size: .9em; }
+.md th, .md td { border: 1px solid var(--line); padding: .25em .5em; text-align: left; vertical-align: top; }

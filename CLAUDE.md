@@ -18,7 +18,7 @@ cargo build --offline
 uv run --offline --no-project --with playwright python scripts/try.py --scramjet PATH browser
 ```
 
-`FLIGHTDECK_CHROMIUM` points it at a Chromium of your own when Playwright's is not downloaded. Read its screenshots, then delete the scratch directory it prints. Extend the journey when a feature is added.
+For a change to `web/markdown.js`, `scripts/try.py markdown` renders its cases (`MARKDOWN` in that script) in Chromium alone, with no server; add a case with each fix. `FLIGHTDECK_CHROMIUM` points it at a Chromium of your own when Playwright's is not downloaded. Read its screenshots, then delete the scratch directory it prints. Extend the journey when a feature is added.
 
 ## Versioning
 

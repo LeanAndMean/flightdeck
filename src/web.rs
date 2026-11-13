@@ -43,6 +43,10 @@ pub fn router(app: Arc<App>) -> Router {
             get(|| async { page(include_str!("../web/app.js"), "text/javascript") }),
         )
         .route(
+            "/markdown.js",
+            get(|| async { page(include_str!("../web/markdown.js"), "text/javascript") }),
+        )
+        .route(
             "/app.css",
             get(|| async { page(include_str!("../web/app.css"), "text/css") }),
         )

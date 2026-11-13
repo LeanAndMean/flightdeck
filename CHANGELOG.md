@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.4.0 — 2026-11-13
+
+### Added
+
+- The agent's messages show as Markdown: headings, lists and task lists, code blocks, quotes, tables, emphasis and links. A link shows where it leads beside its text and opens in a new tab; an image is shown as a link to it and never loaded, and HTML in a message shows as written.
+
 ## 0.3.0 — 2026-11-13
 
 ### Added
