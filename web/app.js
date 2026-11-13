@@ -234,6 +234,10 @@ function live(event) {
     const message = event.message;
     if (message.id !== undefined && message.method) {
       asked.set(JSON.stringify(message.id), message);
+      const asking = sessions.get(id);
+      if (asking) {
+        notify(asking, message.method === 'session/request_permission' ? 'Waiting for your approval' : 'Waiting for your answer');
+      }
       nextAsk();
     } else if (message.method === '$/cancel_request') {
       forget(JSON.stringify(message.params.requestId));
@@ -267,7 +271,10 @@ function live(event) {
     s.question = null;
   }
   if (event.kind === 'acp' && event.message.method === EXT + 'question') s.question = event.message.params.question;
-  if (event.kind === 'turn') s.running = !!event.running;
+  if (event.kind === 'turn') {
+    s.running = !!event.running;
+    if (!s.running) turnEnded(s, event);
+  }
   if (event.kind === 'acp' && event.message.method === EXT + 'user_command') {
     s.bash = event.message.params.result === undefined;
   }
@@ -674,6 +681,7 @@ function renderList() {
   renderSaved();
   const s = sessions.get(current);
   $('title').textContent = s ? name(s) : $('title').dataset.machine || $('title').textContent;
+  badge();
 }
 
 // The saved sessions, a page of the agent's list at a time; the filter looks through those read.
@@ -996,8 +1004,99 @@ function signedIn(event) {
   }
 }
 
+// Notifications, opted into on this browser, only while the page is out of sight; they name
+// the session and what it waits for, never the agent's words, as a lock screen shows them.
+const unseen = new Set();
+
+function away() {
+  return document.hidden || !document.hasFocus();
+}
+
+function notifying() {
+  return 'Notification' in window && localStorage.getItem('notify') === 'on' &&
+    Notification.permission === 'granted';
+}
+
+function turnEnded(s, event) {
+  if (!away()) return;
+  unseen.add(s.id);
+  let text = 'Finished';
+  if (s.question) text = 'Waiting for your answer';
+  else if (event.error) text = event.job === 'compact' ? 'Compaction failed' : 'The turn failed';
+  else if (event.result && event.result.stopReason && event.result.stopReason !== 'end_turn') {
+    text = 'Stopped: ' + event.result.stopReason;
+  }
+  notify(s, text);
+}
+
+async function notify(s, text) {
+  badge();
+  if (!away() || !notifying()) return;
+  const options = {body: text, tag: machine + '/' + s.id, data: {machine, session: s.id}};
+  const worker = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
+  if (worker) return worker.showNotification(name(s), options).catch(() => {});
+  try {
+    const shown = new Notification(name(s), options);
+    shown.onclick = () => {
+      window.focus();
+      opened(options.data);
+      shown.close();
+    };
+  } catch {
+    // Where pages may not show one themselves (Android), only the worker can.
+  }
+}
+
+// A notification pressed: its session shown, on its machine.
+function opened(data) {
+  if (data.machine === machine) {
+    if (sessions.has(data.session)) select(data.session);
+    return;
+  }
+  if (!peers.some((peer) => peer.name === data.machine) && data.machine !== '') return;
+  localStorage.setItem(data.machine ? 'current@' + data.machine : 'current', data.session);
+  choose(data.machine);
+}
+
+// The tab's title counts what waits for the user: requests, questions, turns ended unseen.
+function badge() {
+  const waiting = new Set(unseen);
+  for (const s of sessions.values()) if (s.question && !s.running) waiting.add(s.id);
+  let count = waiting.size;
+  for (const request of asked.values()) {
+    if (!waiting.has(request.params.sessionId)) count++;
+  }
+  document.title = (count ? '(' + count + ') ' : '') + 'Flightdeck';
+}
+
+function seen() {
+  if (away()) return;
+  unseen.clear();
+  badge();
+}
+
+async function setNotify(on) {
+  $('notify-note').textContent = '';
+  if (on && Notification.permission !== 'granted') {
+    const answer = await Notification.requestPermission();
+    if (answer !== 'granted') {
+      $('notify').checked = false;
+      $('notify-note').textContent = 'The browser blocks notifications for this page; its site settings can allow them.';
+      return;
+    }
+  }
+  localStorage.setItem('notify', on ? 'on' : 'off');
+  if (!navigator.serviceWorker) return;
+  if (on) await navigator.serviceWorker.register('/sw.js').catch(() => {});
+  else {
+    const worker = await navigator.serviceWorker.getRegistration();
+    if (worker) await worker.unregister();
+  }
+}
+
 // The agent's requests, one at a time.
 function nextAsk() {
+  badge();
   const waiting = asked.size;
   $('menu').textContent = waiting ? '☰ ' + waiting : '☰';
   $('menu').classList.toggle('waiting', waiting > 0);
@@ -1826,5 +1925,19 @@ $('ask').oncancel = (event) => {
   event.preventDefault();
   closeAsk();
 };
+
+// Notifications need a secure page: `https://`, as through Tailscale Serve, or `127.0.0.1`.
+if ('Notification' in window && window.isSecureContext) {
+  $('notify-row').hidden = false;
+  $('notify').checked = notifying();
+  $('notify').onchange = () => setNotify($('notify').checked).catch(report);
+  if (navigator.serviceWorker) {
+    navigator.serviceWorker.addEventListener('message', (event) => {
+      if (event.data && event.data.session) opened(event.data);
+    });
+  }
+}
+document.addEventListener('visibilitychange', seen);
+window.addEventListener('focus', seen);
 
 boot();

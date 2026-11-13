@@ -5,7 +5,7 @@ and Flightdeck in front of it on a free local port.
     uv run --no-project --with playwright python scripts/try.py --scramjet PATH browser
 
 `browser` drives headless Chromium through a journey (sign in, a session, a turn with a
-permission, a reload in the middle of a turn, an edit's and a new file's diffs, images attached and sent, `!` commands, `/compact`, a saved
+permission, a reload in the middle of a turn, notifications, an edit's and a new file's diffs, images attached and sent, `!` commands, `/compact`, a saved
 session reopened, its tree: going back to edit a prompt, a label, a fork; a question answered,
 `/branch`, `/usage`, `/rename`, `/export`, `/reload`, `/status`, `/model`, `/autopilot`, `/new`,
 `/resume`, the saved list paged, filtered and a session deleted) and saves screenshots
@@ -45,6 +45,18 @@ SCRIPT = [
     [{'call': 'get_scramjet_user_input', 'arguments': {'type': 'freetext', 'message': 'Which change do you mean?'}}],
 ]
 
+
+# Notifications recorded, and the page told when it is out of sight (`window.outOfSight`).
+NOTIFY_SPY = '''
+window.outOfSight = false;
+window.notified = [];
+document.hasFocus = () => !window.outOfSight;
+const show = ServiceWorkerRegistration.prototype.showNotification;
+ServiceWorkerRegistration.prototype.showNotification = function (title, options) {
+  window.notified.push({title, body: options.body});
+  return show.call(this, title, options);
+};
+'''
 
 # Markdown and the HTML it renders to; what must never become markup is in the last ones.
 MARKDOWN = [
@@ -114,6 +126,14 @@ def markdown_only():
         print('FAIL', failure)
     print('FAIL' if failed else 'PASS', '%d of %d' % (len(MARKDOWN) - len(failed), len(MARKDOWN)))
     return not failed
+
+
+def until(page, expression, timeout=30):
+    """`wait_for_function` evaluates a string, which the page's CSP refuses."""
+    end = time.time() + timeout
+    while not page.evaluate(expression):
+        assert time.time() < end, 'timed out: ' + expression
+        time.sleep(0.1)
 
 
 def free_port():
@@ -335,14 +355,19 @@ def browser(url, token, work, far):
         shot(page, 'turn-done')
         # A second browser, a desktop's, sees the same session.
         desk = chromium.new_context(viewport={'width': 1280, 'height': 800},
-                                    permissions=['clipboard-read', 'clipboard-write'])
+                                    permissions=['clipboard-read', 'clipboard-write', 'notifications'])
         desk.add_cookies(phone.cookies())
+        desk.add_init_script(NOTIFY_SPY)
         other = desk.new_page()
         other.goto(url)
+        # Notifications on: one when a turn ends out of sight, and a count in the tab's title.
+        other.check('#notify')
+        assert other.evaluate("navigator.serviceWorker.ready.then((worker) => worker.active.scriptURL)").endswith('/sw.js')
         other.click('#open li.session')
         expect(other.locator('.item.user').first).to_contain_text('Run a command')
         other.fill('#prompt', 'Again')
         other.keyboard.press('Control+Enter')
+        other.evaluate('window.outOfSight = true')
         # An edit in the project, shown as its lines removed and added.
         edit = other.locator('.tool.completed').nth(1)
         expect(edit.locator('.diff .del')).to_have_text(['-2 two'])
@@ -356,6 +381,21 @@ def browser(url, token, work, far):
         shot(other, 'edit')
         expect(page.locator('.item.agent').last).to_contain_text('Second answer.')
         expect(other.locator('.item.agent').last).to_contain_text('Second answer.')
+        until(other, 'window.notified.length > 0')
+        assert other.evaluate('window.notified') == [{'title': 'Run a command', 'body': 'Finished'}], other.evaluate('window.notified')
+        expect(other).to_have_title('(1) Flightdeck')
+        other.evaluate("window.outOfSight = false; window.dispatchEvent(new Event('focus'))")
+        expect(other).to_have_title('Flightdeck')
+        # Pressed, a notification's worker brings the page back to its session.
+        worker = desk.service_workers[0]
+        assert worker.evaluate('self.registration.getNotifications().then((shown) => shown.length)') == 1
+        chosen = other.evaluate('current')
+        other.evaluate('showList()')
+        expect(other.locator('#view')).to_be_hidden()
+        worker.evaluate('''(session) => self.clients.matchAll({type: 'window', includeUncontrolled: true})
+            .then((pages) => pages[0].postMessage({machine: '', session}))''', chosen)
+        expect(other.locator('#view')).to_be_visible()
+        assert other.evaluate('current') == chosen
         # Rendered as Markdown, links showing their target, nothing loaded or run.
         answer = other.locator('.item.agent').last
         expect(answer.locator('li strong')).to_have_text('bold')
@@ -467,7 +507,11 @@ def browser(url, token, work, far):
         expect(other.locator('.item.user')).to_have_count(3)
         expect(other.locator('.compaction')).to_have_count(0)
         other.fill('#prompt', 'What changed?')
+        other.evaluate('window.notified = []; window.outOfSight = true')
         other.click('#send')
+        until(other, 'window.notified.length > 0')
+        assert other.evaluate('window.notified')[-1]['body'] == 'Waiting for your answer', other.evaluate('window.notified')
+        expect(other).to_have_title('(1) Flightdeck')
         # The turn ends on a question the next message answers, still known after a reload.
         expect(other.locator('#asked')).to_contain_text('Which change do you mean?')
         expect(other.locator('.item.agent').last).to_contain_text('Which change do you mean?')

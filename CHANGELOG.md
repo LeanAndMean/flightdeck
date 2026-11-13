@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.17.0 — 2026-11-13
+
+### Added
+
+- Notifications, turned on under the session list: while the page is out of sight, one says which session finished, stopped or waits for an approval or an answer, and pressing it brings back that session; the tab's title counts what waits, as `(2) Flightdeck`. They need an `https://` address, as through Tailscale Serve, or `127.0.0.1`.
+
 ## 0.16.0 — 2026-11-13
 
 ### Added

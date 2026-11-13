@@ -162,3 +162,5 @@ dialog h2 { text-transform: none; font-size: 1.05em; color: var(--fg); margin: 0
 .md .code-block button.copy { position: absolute; top: .3em; right: .3em; margin: 0; }
 .agent > button.copy { display: block; margin-top: .3em; color: var(--dim); }
 button.copy::after { content: attr(data-label); }
+#notify-row:not([hidden]) { display: flex; align-items: center; gap: .4em; font-size: .85em; margin: .6em 0; }
+#notify-note { color: var(--dim); font-size: .85em; }
