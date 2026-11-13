@@ -5,7 +5,7 @@ and Flightdeck in front of it on a free local port.
     uv run --no-project --with playwright python scripts/try.py --scramjet PATH browser
 
 `browser` drives headless Chromium through a journey (sign in, a session, a turn with a
-permission, a reload in the middle of a turn, a saved session reopened) and saves screenshots
+permission, a reload in the middle of a turn, images attached and sent, a saved session reopened) and saves screenshots
 in the scratch directory, whose path is printed; it is removed only by hand. `FLIGHTDECK_CHROMIUM`
 names a Chromium other than Playwright's own. `markdown` renders the `MARKDOWN` cases in Chromium
 and needs no Scramjet.
@@ -16,11 +16,13 @@ import os
 import re
 import shutil
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
 import time
 import urllib.request
+import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'scripts'))
@@ -31,6 +33,7 @@ SCRIPT = [
     [{'text': 'The command printed hello. ' + 'This answer streams slowly, word by word. ' * 6, 'pace': 0.15}],
     [{'text': 'Second answer.\n\n- **bold** and `code`\n- [the docs](https://example.com/docs)\n\n'
                '```html\n<b>not markup</b>\n```\n\n![leak](https://evil.example/pixel.png)', 'pace': 0.02}],
+    [{'text': 'I see two images.'}],
 ]
 
 
@@ -131,7 +134,7 @@ def setup(scramjet, work, peers=(), port=None, windows=False):
     subprocess.run(['git', 'init', '-q'], cwd=project, check=True)
     with open(os.path.join(config, 'scramjet/settings.json'), 'w') as file:
         json.dump({}, file)
-    models = [{'id': 'scripted', 'name': 'Scripted model', 'contextWindow': 200000}]
+    models = [{'id': 'scripted', 'name': 'Scripted model', 'contextWindow': 200000, 'input': ['text', 'image']}]
     with open(os.path.join(config, 'scramjet/models.json'), 'w') as file:
         json.dump({'providers': {'scripted': {'baseUrl': base, 'api': 'openai-completions', 'apiKey': 'x',
                                               'models': models}}}, file)
@@ -187,6 +190,28 @@ def peer(scramjet, where, windows):
 def windows_temp():
     temp = subprocess.run(['cmd.exe', '/c', 'echo %TEMP%'], capture_output=True, text=True, cwd='/mnt/c')
     return subprocess.run(['wslpath', '-u', temp.stdout.strip()], capture_output=True, text=True, check=True).stdout.strip()
+
+
+def noise_png(width, height):
+    """A PNG too large to send as it is: random pixels, which do not compress."""
+    def chunk(kind, data):
+        return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
+    rows = b''.join(b'\0' + os.urandom(width * 3) for _ in range(height))
+    header = struct.pack('>IIBBBBB', width, height, 8, 2, 0, 0, 0)
+    return b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', header) + chunk(b'IDAT', zlib.compress(rows, 1)) + chunk(b'IEND', b'')
+
+
+# Pastes a small PNG drawn in the page into the message box, as a screenshot is pasted.
+PASTE = """async () => {
+  const canvas = document.createElement('canvas');
+  canvas.width = 120;
+  canvas.height = 80;
+  canvas.getContext('2d').fillRect(10, 10, 50, 30);
+  const blob = await new Promise((done) => canvas.toBlob(done, 'image/png'));
+  const data = new DataTransfer();
+  data.items.add(new File([blob], 'screenshot.png', {type: 'image/png'}));
+  document.getElementById('prompt').dispatchEvent(new ClipboardEvent('paste', {clipboardData: data, bubbles: true, cancelable: true}));
+}"""
 
 
 def browser(url, token, work, far):
@@ -268,13 +293,44 @@ def browser(url, token, work, far):
         failed = markdown_cases(other)
         assert not failed, '\n'.join(failed)
         shot(other, 'desktop')
+        # Images: a photo too large to send as it is, chosen as a file, and a pasted screenshot.
+        big = noise_png(2400, 1500)
+        other.set_input_files('#attach-file', files=[{'name': 'photo.png', 'mimeType': 'image/png', 'buffer': big}])
+        expect(other.locator('#attached li')).to_have_count(1)
+        other.evaluate(PASTE)
+        other.evaluate(PASTE)
+        expect(other.locator('#attached li')).to_have_count(3)
+        other.click('#attached li:nth-child(3) button')
+        expect(other.locator('#attached li')).to_have_count(2)
+        expect(other.locator('#attached li').first).to_contain_text('photo.png')
+        shot(other, 'images-attached')
+        sent = []
+        other.on('request', lambda request: request.url.endswith('/api/rpc') and sent.append(request.post_data_json))
+        other.fill('#prompt', 'What is in these?')
+        other.click('#send')
+        expect(other.locator('.item.agent').last).to_contain_text('I see two images.')
+        expect(other.locator('#attached')).to_be_hidden()
+        expect(other.locator('.item.user').last).to_contain_text('[image]')
+        prompt = next(body['params']['prompt'] for body in sent if body['method'] == 'session/prompt')
+        kinds = [(block['type'], block.get('mimeType')) for block in prompt]
+        assert kinds == [('text', None), ('image', 'image/jpeg'), ('image', 'image/png')], kinds
+        assert len(prompt[1]['data']) * 3 / 4 <= 1500000, len(prompt[1]['data'])
+        asked = scripted_provider.BODIES[-1].decode()
+        assert asked.count('data:image/') == 2, asked[:200]
+        shot(other, 'images-sent')
         # Closed, then reopened from the saved list: the replay shows the conversation.
         other.click('#open li.session button')
         expect(other.locator('#open')).to_contain_text('None yet.')
         other.click('#refresh')
         other.click('#saved li.session')
-        expect(other.locator('.item.agent').last).to_contain_text('Second answer.')
+        expect(other.locator('.item.agent').last).to_contain_text('I see two images.')
         expect(other.locator('.item.user').first).to_contain_text('Run a command')
+        # The images' prompt as typed, and what it sent folded under it.
+        expect(other.locator('.item.user').last).to_contain_text('What is in these?')
+        expect(other.locator('.item.sent')).to_have_count(1)
+        expect(other.locator('.item.sent div')).to_be_hidden()
+        other.click('.item.sent summary')
+        expect(other.locator('.item.sent div')).to_contain_text('Image #1')
         shot(other, 'reopened')
         # Another machine, through home: a session there, a turn with its permission, a reload.
         other.select_option('#machine', 'far')

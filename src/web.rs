@@ -3,7 +3,7 @@
 use crate::agent::{Agent, Event};
 use crate::peers::Peers;
 use axum::Router;
-use axum::extract::{Path, Query, Request, State};
+use axum::extract::{DefaultBodyLimit, Path, Query, Request, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::sse::{Event as Sse, KeepAlive};
@@ -18,6 +18,8 @@ use std::time::Duration;
 use tokio::sync::{broadcast, mpsc};
 
 const COOKIE: &str = "flightdeck";
+/// A prompt's images come base64 in its request; the page fits each to about 1.5 MB.
+const PROMPT_BYTES: usize = 16 << 20;
 const SECURITY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; \
     connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
@@ -54,7 +56,10 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/state", get(state))
         .route("/api/history", get(history))
         .route("/api/stream", get(stream))
-        .route("/api/rpc", post(rpc))
+        .route(
+            "/api/rpc",
+            post(rpc).layer(DefaultBodyLimit::max(PROMPT_BYTES)),
+        )
         .route("/api/answer", post(answer))
         .route("/m/{name}/api/{*rest}", get(relay).post(relay))
         .layer(middleware::from_fn_with_state(app.clone(), guard))
@@ -328,6 +333,17 @@ fn sse(event: &Event) -> Sse {
     Sse::default().id(event.seq.to_string()).data(&event.text)
 }
 
+/// A prompt as pages are shown it and catch up on it: an image's type without its data, which
+/// would fill the held events.
+fn shown(prompt: &Value) -> Value {
+    let blocks = prompt.as_array().map(Vec::as_slice).unwrap_or_default();
+    let blocks = blocks.iter().map(|block| match block["type"].as_str() {
+        Some("image") => json!({"type": "image", "mimeType": block["mimeType"]}),
+        _ => block.clone(),
+    });
+    Value::Array(blocks.collect())
+}
+
 /// A request to the agent. `session/prompt` is answered at once and its turn's end comes as a
 /// `turn` event, so a browser that sleeps through the turn still learns how it ended.
 async fn rpc(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
@@ -343,7 +359,7 @@ async fn rpc(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
             }
             agent.running(&session, true);
             agent.publish(
-                json!({"kind": "prompt", "sessionId": session, "prompt": params["prompt"]}),
+                json!({"kind": "prompt", "sessionId": session, "prompt": shown(&params["prompt"])}),
                 false,
             );
             let agent = agent.clone();
@@ -628,6 +644,41 @@ mod tests {
         assert_eq!(far.status(), StatusCode::BAD_GATEWAY);
         let message = body(far).await["error"]["message"].to_string();
         assert!(message.contains("refuses the token"), "{message}");
+    }
+
+    #[tokio::test]
+    async fn a_prompt_may_carry_images() {
+        let image = "A".repeat(8 << 20);
+        let body = json!({"method": "", "params": {"prompt": [{"type": "image", "data": image}]}});
+        let response = send(post(
+            "/api/rpc",
+            Some("http://127.0.0.1:7717"),
+            &body.to_string(),
+        ))
+        .await;
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let image = "A".repeat(PROMPT_BYTES);
+        let body = json!({"method": "", "params": {"prompt": [{"type": "image", "data": image}]}});
+        let response = send(post(
+            "/api/rpc",
+            Some("http://127.0.0.1:7717"),
+            &body.to_string(),
+        ))
+        .await;
+        assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    }
+
+    #[test]
+    fn pages_are_shown_an_images_type_not_its_data() {
+        let prompt = json!([
+            {"type": "text", "text": "Look"},
+            {"type": "image", "mimeType": "image/png", "data": "iVBORw0KGgo="}
+        ]);
+        let expected = json!([
+            {"type": "text", "text": "Look"},
+            {"type": "image", "mimeType": "image/png"}
+        ]);
+        assert_eq!(shown(&prompt), expected);
     }
 
     #[test]

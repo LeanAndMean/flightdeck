@@ -10,6 +10,9 @@ import socket
 import threading
 import time
 
+# Every request's body, in the order they came.
+BODIES = []
+
 
 def _chunk(delta, finish=None):
     return {'id': 'chatcmpl-1', 'object': 'chat.completion.chunk',
@@ -41,7 +44,7 @@ def _receive(connection):
     while b'\r\n\r\n' not in data:
         chunk = connection.recv(65536)
         if not chunk:
-            return data
+            return data, b''
         data += chunk
     head, _, body = data.partition(b'\r\n\r\n')
     length = re.search(rb'(?i)\r\ncontent-length: *(\d+)', head)
@@ -50,7 +53,7 @@ def _receive(connection):
         if not chunk:
             break
         body += chunk
-    return head
+    return head, body
 
 
 def serve(replies):
@@ -74,10 +77,12 @@ def serve(replies):
     def accept():
         while True:
             connection, _ = listener.accept()
-            if _receive(connection).startswith(b'GET '):
+            head, body = _receive(connection)
+            if head.startswith(b'GET '):
                 connection.sendall(b'HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\nconnection: close\r\n\r\n')
                 connection.close()
                 continue
+            BODIES.append(body)
             number, reply = next(script, (len(replies), [{'text': 'No more replies.'}]))
             threading.Thread(target=answer, args=(connection, number, reply), daemon=True).start()
 

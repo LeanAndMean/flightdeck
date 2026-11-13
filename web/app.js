@@ -329,9 +329,21 @@ function chunkText(content) {
 
 function update(s, u) {
   switch (u.sessionUpdate) {
-    case 'user_message_chunk':
-      item(s, 'u' + u.messageId, () => el('div', 'item user')).append(chunkText(u.content));
+    case 'user_message_chunk': {
+      // What a command, a skill or an attachment sent in place of what was typed: folded.
+      const meta = (u._meta || {})['io.github.leanandmean.scramjet'] || {};
+      if (meta.expands === undefined) {
+        item(s, 'u' + u.messageId, () => el('div', 'item user')).append(chunkText(u.content));
+        break;
+      }
+      const node = item(s, 'u' + u.messageId, () => {
+        const details = el('details', 'item sent');
+        details.append(el('summary', '', 'Sent to the model'), el('div'));
+        return details;
+      });
+      node.lastChild.append(chunkText(u.content));
       break;
+    }
     case 'agent_message_chunk': {
       s.status = '';
       const node = item(s, 'a' + u.messageId, () => Object.assign(el('div', 'item agent md'), {raw: ''}));
@@ -770,15 +782,131 @@ $('menu').onclick = () => {
 $('prompt-form').onsubmit = async (event) => {
   event.preventDefault();
   const text = $('prompt').value;
-  if (!current || !text.trim()) return;
+  const images = attached;
+  if (!current || (!text.trim() && !images.length)) return;
   $('prompt').value = '';
+  attached = [];
   renderCommands();
+  renderAttached();
+  const prompt = text.trim() ? [{type: 'text', text}] : [];
+  for (const image of images) prompt.push({type: 'image', mimeType: image.mimeType, data: image.data});
   try {
-    await rpc('session/prompt', {sessionId: current, prompt: [{type: 'text', text}]});
+    await rpc('session/prompt', {sessionId: current, prompt});
   } catch (error) {
     $('prompt').value = text;
+    attached = images.concat(attached);
+    renderAttached();
     report(error);
   }
+};
+
+// Images to send with the next prompt, each fitted to what a model takes and a request carries.
+let attached = [];
+const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+const IMAGE_BYTES = 1500000;
+const IMAGE_SIDE = 2048;
+
+async function attach(files) {
+  for (const file of files) {
+    if (!file.type.startsWith('image/')) continue;
+    try {
+      attached.push(await fitted(file));
+    } catch (error) {
+      report(new Error('Cannot attach ' + (file.name || 'the image') + ': ' + (error.message || 'not an image this browser reads')));
+    }
+    renderAttached();
+  }
+}
+
+// Drawn again as JPEG when too large or of a type models do not take; the thumbnail is a
+// canvas, so the page's policy still loads no image.
+async function fitted(file) {
+  const bitmap = await createImageBitmap(file);
+  try {
+    let blob = file;
+    const scale = Math.min(1, IMAGE_SIDE / Math.max(bitmap.width, bitmap.height));
+    if (scale < 1 || file.size > IMAGE_BYTES || !IMAGE_TYPES.includes(file.type)) {
+      const canvas = drawn(bitmap, Math.round(bitmap.width * scale), Math.round(bitmap.height * scale));
+      for (const quality of [0.85, 0.7, 0.5]) {
+        blob = await new Promise((done) => canvas.toBlob(done, 'image/jpeg', quality));
+        if (!blob) throw new Error('this browser cannot encode it');
+        if (blob.size <= IMAGE_BYTES) break;
+      }
+    }
+    const side = 40 / Math.max(bitmap.width, bitmap.height);
+    const thumb = drawn(bitmap, Math.max(1, Math.round(bitmap.width * side)), Math.max(1, Math.round(bitmap.height * side)));
+    return {name: file.name || 'Pasted image', mimeType: blob.type, data: await base64(blob), thumb};
+  } finally {
+    bitmap.close();
+  }
+}
+
+function drawn(bitmap, width, height) {
+  const canvas = el('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d');
+  context.fillStyle = '#fff';
+  context.fillRect(0, 0, width, height);
+  context.drawImage(bitmap, 0, 0, width, height);
+  return canvas;
+}
+
+function base64(blob) {
+  return new Promise((done, failed) => {
+    const reader = new FileReader();
+    reader.onload = () => done(reader.result.slice(reader.result.indexOf(',') + 1));
+    reader.onerror = () => failed(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
+
+function renderAttached() {
+  const list = $('attached');
+  list.hidden = !attached.length;
+  list.replaceChildren(...attached.map((image) => {
+    const row = el('li');
+    const size = Math.round(image.data.length * 3 / 4 / 1024);
+    const remove = el('button', 'small', '\u00d7');
+    remove.type = 'button';
+    remove.setAttribute('aria-label', 'Remove ' + image.name);
+    remove.onclick = () => {
+      attached = attached.filter((other) => other !== image);
+      renderAttached();
+    };
+    row.append(image.thumb, el('span', 'name', image.name), el('span', 'size', size + ' KB'), remove);
+    return row;
+  }));
+}
+
+$('attach').onclick = () => $('attach-file').click();
+
+$('attach-file').onchange = () => {
+  const files = [...$('attach-file').files];
+  $('attach-file').value = '';
+  attach(files);
+};
+
+$('prompt').onpaste = (event) => {
+  const files = [...event.clipboardData.files].filter((file) => file.type.startsWith('image/'));
+  if (!files.length) return;
+  event.preventDefault();
+  attach(files);
+};
+
+$('prompt-form').ondragover = (event) => {
+  if (![...event.dataTransfer.types].includes('Files')) return;
+  event.preventDefault();
+  $('prompt-form').classList.add('dropping');
+};
+
+$('prompt-form').ondragleave = () => $('prompt-form').classList.remove('dropping');
+
+$('prompt-form').ondrop = (event) => {
+  $('prompt-form').classList.remove('dropping');
+  if (!event.dataTransfer.files.length) return;
+  event.preventDefault();
+  attach([...event.dataTransfer.files]);
 };
 
 // The session's commands matching what is typed while it is `/` and a name: names starting

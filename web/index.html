@@ -46,7 +46,10 @@
     <div id="options"></div>
     <ul id="commands" role="listbox" aria-label="Commands" hidden></ul>
     <textarea id="prompt" rows="2" placeholder="Message (Ctrl+Enter sends)" aria-label="Message"></textarea>
+    <ul id="attached" aria-label="Images to send" hidden></ul>
     <div class="row">
+      <button id="attach" type="button" aria-label="Attach images">Image</button>
+      <input id="attach-file" type="file" accept="image/*" multiple hidden>
       <span id="usage"></span>
       <button id="cancel" type="button" hidden>Stop</button>
       <button id="send" type="submit">Send</button>

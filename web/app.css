@@ -34,8 +34,8 @@ main[hidden] { display: none; }
 #transcript { flex: 1; overflow-y: auto; padding: .8em; }
 .item { margin: .5em 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .user { background: var(--user); padding: .5em .7em; border-radius: 10px; }
-.thought { color: var(--dim); font-size: .9em; }
-.thought summary, .tool summary { cursor: pointer; }
+.thought, .sent { color: var(--dim); font-size: .9em; }
+.thought summary, .tool summary, .sent summary { cursor: pointer; }
 .tool { border: 1px solid var(--line); border-radius: 8px; padding: .35em .6em; background: var(--card); font-size: .9em; }
 .tool pre { margin: .4em 0 0; max-height: 24em; overflow: auto; font-size: .85em; }
 .tool .state { font-size: .8em; color: var(--dim); margin-left: .4em; }
@@ -60,6 +60,11 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace,
 #commands .hint { margin-left: .5em; }
 #commands .description { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row { display: flex; gap: .5em; align-items: center; justify-content: flex-end; }
+#attached { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .4em; }
+#attached li { display: flex; align-items: center; gap: .4em; border: 1px solid var(--line); border-radius: 8px; padding: .2em .2em .2em .3em; font-size: .8em; max-width: 100%; }
+#attached canvas { border-radius: 4px; flex: none; }
+#attached .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 12em; }
+#prompt-form.dropping { outline: 2px dashed var(--accent); outline-offset: -4px; }
 #usage { flex: 1; color: var(--dim); font-size: .8em; }
 dialog { border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--fg); width: min(40em, 94vw); max-height: 90dvh; padding: 1em; }
 dialog::backdrop { background: rgb(0 0 0 / .45); }

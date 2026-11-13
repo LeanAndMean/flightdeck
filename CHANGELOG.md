@@ -4,9 +4,16 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.5.0 — 2026-11-13
+
 ### Added
 
+- Images in prompts: the Image button, a pasted screenshot or files dropped on the message box attach images, shown as thumbnails until sent; a large photo is made smaller first, so one from a phone's camera goes through.
 - Windows: `scripts/build-windows.sh` builds `flightdeck.exe`, tried as another machine relayed to from WSL.
+
+### Changed
+
+- What a command, a skill or an attached image sent to the model in place of what was typed is folded under the prompt, as Scramjet's own screen shows it.
 
 ## 0.4.0 — 2026-11-13
 
