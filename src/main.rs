@@ -1,4 +1,5 @@
 mod agent;
+mod peers;
 mod web;
 
 use std::net::SocketAddr;
@@ -21,6 +22,10 @@ Options:
   -V, --version      the version
 
 Options after `--` go to `scramjet acp`, e.g. `-- --ask --sandbox workspace-write`.
+
+Other machines' Flightdecks are listed in ~/.config/flightdeck/peers.json, which only you
+should read: {\"peers\": [{\"name\": \"laptop\", \"url\": \"http://HOST:7717\", \"token\": \"…\"}]}.
+The page then offers them, and this Flightdeck relays to each with its token.
 ";
 
 struct Options {
@@ -154,12 +159,16 @@ async fn main() {
     if !listen.ip().is_loopback() {
         eprintln!("flightdeck: listening on {listen}, beyond this machine, over plain HTTP");
     }
+    let peers = config_dir().map(|dir| dir.join("peers.json"));
+    let peers = peers.map_or(Ok(peers::Peers::none()), |path| peers::Peers::read(&path));
+    let peers = peers.unwrap_or_else(|error| fail(&error));
     let app = Arc::new(web::App {
         agent: agent::Agent::new(options.scramjet, options.acp),
         token,
         hosts,
         machine: machine(),
         project: options.project,
+        peers,
     });
     eprintln!(
         "flightdeck {}: http://{listen}/ (sign in with `flightdeck token`)",

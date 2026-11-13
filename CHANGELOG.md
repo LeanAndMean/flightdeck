@@ -4,6 +4,16 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.2.0 — 2026-11-13
+
+### Added
+
+- Several machines from one page: the machines listed in `~/.config/flightdeck/peers.json` are offered in the page's header, and this Flightdeck relays to each with its token, over HTTP or HTTPS. A machine that cannot be reached says why and is tried again.
+
+### Fixed
+
+- On a wide screen, the message box no longer shows before a session is opened.
+
 ## 0.1.0 — 2026-11-13
 
 ### Added

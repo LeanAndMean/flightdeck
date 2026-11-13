@@ -10,6 +10,11 @@ let seq = 0;
 let source = null;
 let showing = null;
 let project = '';
+// The machine shown: '' for this one, else a peer's name, whose API home relays under base.
+let machine = '';
+let base = '/api';
+let peers = [];
+let retry = null;
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -18,7 +23,9 @@ function el(tag, className, text) {
   return node;
 }
 
+// A path starting with '/' is home's own; others are the shown machine's API.
 async function api(path, body) {
+  if (!path.startsWith('/')) path = base + '/' + path;
   const options = body === undefined ? {} : {
     method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body),
   };
@@ -31,7 +38,7 @@ async function api(path, body) {
 }
 
 async function rpc(method, params, extra) {
-  const reply = await api('/api/rpc', {method, params, ...extra});
+  const reply = await api('rpc', {method, params, ...extra});
   if (reply.error) throw new Error(reply.error.message || JSON.stringify(reply.error));
   return reply.result;
 }
@@ -60,13 +67,64 @@ async function boot() {
     history.replaceState(null, '', location.pathname);
     await login(token);
   }
-  let state;
+  let home;
   try {
-    state = await api('/api/state');
+    home = await api('/api/state');
   } catch {
     return;
   }
+  peers = home.peers || [];
+  const picker = $('machine');
+  picker.replaceChildren(choiceOf({value: '', name: home.machine}));
+  for (const peer of peers) picker.append(choiceOf({value: peer.name, name: peer.name}));
+  picker.hidden = !peers.length;
+  const wanted = localStorage.getItem('machine') || '';
+  if (wanted && peers.some((peer) => peer.name === wanted)) choose(wanted);
+  else start(home);
+}
+
+function keyed(key) {
+  return machine ? key + '@' + machine : key;
+}
+
+// Another machine: this one's sessions, requests and stream are dropped, that one's read.
+async function choose(name) {
+  clearTimeout(retry);
+  if (source) source.close();
+  closeAsk();
+  sessions.clear();
+  asked.clear();
+  current = null;
+  seq = 0;
+  machine = name;
+  base = name ? '/m/' + encodeURIComponent(name) + '/api' : '/api';
+  localStorage.setItem('machine', name);
+  $('machine').value = name;
+  $('cwd').value = '';
+  $('transcript').replaceChildren();
+  let state;
+  try {
+    state = await api('state');
+  } catch {
+    return;
+  }
+  if (machine !== name) return;
+  if (state.error) return unreachable(state.error.message);
   start(state);
+}
+
+function unreachable(message) {
+  document.body.classList.add('in');
+  $('login').hidden = true;
+  $('view').hidden = true;
+  $('sessions').hidden = false;
+  $('link').className = 'down';
+  $('open').replaceChildren(el('li', 'error', message));
+  $('saved').replaceChildren();
+  nextAsk();
+  const name = machine;
+  clearTimeout(retry);
+  retry = setTimeout(() => { if (machine === name) choose(name); }, 5000);
 }
 
 function start(state) {
@@ -75,7 +133,7 @@ function start(state) {
   $('title').textContent = state.machine;
   $('title').dataset.machine = state.machine;
   project = state.project;
-  if (!$('cwd').value) $('cwd').value = localStorage.getItem('cwd') || project;
+  if (!$('cwd').value) $('cwd').value = localStorage.getItem(keyed('cwd')) || project;
   const open = new Set(state.sessions.map((s) => s.sessionId));
   for (const id of [...sessions.keys()]) if (!open.has(id)) sessions.delete(id);
   for (const s of state.sessions) {
@@ -88,7 +146,7 @@ function start(state) {
   connect();
   renderList();
   refreshSaved();
-  const wanted = current || localStorage.getItem('current');
+  const wanted = current || localStorage.getItem(keyed('current'));
   if (wanted && sessions.has(wanted)) select(wanted, true);
   else showList();
   nextAsk();
@@ -97,7 +155,9 @@ function start(state) {
 async function resync() {
   for (const s of sessions.values()) s.built = false;
   try {
-    start(await api('/api/state'));
+    const state = await api('state');
+    if (state.error) unreachable(state.error.message);
+    else start(state);
   } catch {
     // Signed out: the login shows.
   }
@@ -105,9 +165,16 @@ async function resync() {
 
 function connect() {
   if (source) source.close();
-  source = new EventSource('/api/stream?since=' + seq);
+  source = new EventSource(base + '/stream?since=' + seq);
   source.onopen = () => { $('link').className = 'up'; };
-  source.onerror = () => { $('link').className = 'down'; };
+  source.onerror = () => {
+    $('link').className = 'down';
+    // Refused rather than dropped (a relayed machine gone): EventSource does not try again.
+    if (source.readyState === EventSource.CLOSED) {
+      clearTimeout(retry);
+      retry = setTimeout(resync, 3000);
+    }
+  };
   source.onmessage = (message) => {
     const event = JSON.parse(message.data);
     seq = event.seq;
@@ -412,7 +479,7 @@ async function reopen(saved) {
 
 function showList() {
   current = null;
-  localStorage.removeItem('current');
+  localStorage.removeItem(keyed('current'));
   $('view').hidden = true;
   $('sessions').hidden = false;
   renderList();
@@ -422,7 +489,7 @@ async function select(id, keepList) {
   const s = sessions.get(id);
   if (!s) return;
   current = id;
-  localStorage.setItem('current', id);
+  localStorage.setItem(keyed('current'), id);
   $('view').hidden = false;
   if (!keepList || window.innerWidth < 900) $('sessions').hidden = true;
   $('transcript').replaceChildren(s.view);
@@ -439,7 +506,7 @@ async function build(s) {
   if (s.loading) return s.loading;
   s.loading = (async () => {
     try {
-      const history = await api('/api/history?session=' + encodeURIComponent(s.id));
+      const history = await api('history?session=' + encodeURIComponent(s.id));
       if (!history.complete) s.view.append(el('div', 'item notice', 'Earlier messages of this session are no longer held here.'));
       for (const event of history.events) apply(s, event);
     } finally {
@@ -533,7 +600,7 @@ function show(key, request, s) {
   buttons.replaceChildren();
   if (s && s.id !== current) body.append(el('p', 'reason', 'In ' + name(s)));
   const answer = (reply) => {
-    api('/api/answer', {id: request.id, ...reply}).catch(report);
+    api('answer', {id: request.id, ...reply}).catch(report);
     forget(key);
   };
   const button = (text, reply, primary) => {
@@ -605,7 +672,7 @@ function elicitation(params, body, button) {
     body.append(input);
     const node = button('Send', {}, true);
     node.onclick = () => {
-      api('/api/answer', {id: asked.get(showing).id, result: {action: 'accept', content: {answer: input.value}}}).catch(report);
+      api('answer', {id: asked.get(showing).id, result: {action: 'accept', content: {answer: input.value}}}).catch(report);
       forget(showing);
     };
   }
@@ -654,7 +721,7 @@ $('login-form').onsubmit = async (event) => {
 $('new-form').onsubmit = async (event) => {
   event.preventDefault();
   const cwd = $('cwd').value.trim() || project;
-  localStorage.setItem('cwd', cwd);
+  localStorage.setItem(keyed('cwd'), cwd);
   try {
     const result = await rpc('session/new', {cwd, mcpServers: []});
     session(result.sessionId).cwd = cwd;
@@ -665,6 +732,7 @@ $('new-form').onsubmit = async (event) => {
 };
 
 $('refresh').onclick = refreshSaved;
+$('machine').onchange = () => choose($('machine').value);
 $('menu').onclick = () => {
   if ($('sessions').hidden) {
     $('sessions').hidden = false;

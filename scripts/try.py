@@ -36,12 +36,14 @@ def free_port():
         return probe.getsockname()[1]
 
 
-def setup(scramjet, work):
+def setup(scramjet, work, peers=(), port=None):
+    """A Flightdeck in its own scratch home under `work`, relaying to `peers` ((name, url, token))."""
+    os.makedirs(work, exist_ok=True)
     base = scripted_provider.serve(SCRIPT)
     config = os.path.join(work, 'config')
-    os.makedirs(os.path.join(config, 'scramjet'))
+    os.makedirs(os.path.join(config, 'scramjet'), exist_ok=True)
     project = os.path.join(work, 'project')
-    os.makedirs(project)
+    os.makedirs(project, exist_ok=True)
     subprocess.run(['git', 'init', '-q'], cwd=project, check=True)
     with open(os.path.join(config, 'scramjet/settings.json'), 'w') as file:
         json.dump({}, file)
@@ -51,9 +53,14 @@ def setup(scramjet, work):
                                               'models': models}}}, file)
     env = dict(os.environ, XDG_STATE_HOME=os.path.join(work, 'state'), XDG_CONFIG_HOME=config,
                XDG_DATA_HOME=os.path.join(work, 'data'), SCRAMJET_OFFLINE='1')
-    port = free_port()
+    port = port or free_port()
     binary = os.path.join(ROOT, 'target/debug/flightdeck')
-    log = open(os.path.join(work, 'flightdeck.log'), 'w')
+    token = subprocess.run([binary, 'token'], env=env, capture_output=True, text=True, check=True).stdout.strip()
+    if peers:
+        listed = [{'name': name, 'url': url, 'token': secret} for name, url, secret in peers]
+        with open(os.path.join(config, 'flightdeck/peers.json'), 'w') as file:
+            json.dump({'peers': listed}, file)
+    log = open(os.path.join(work, 'flightdeck.log'), 'a')
     process = subprocess.Popen([binary, '--listen', '127.0.0.1:%d' % port, '--scramjet', scramjet,
                                 '--project', project, '--', '--model', 'scripted/scripted', '--ask'],
                                env=env, stderr=log, cwd=project)
@@ -64,11 +71,18 @@ def setup(scramjet, work):
             break
         except OSError:
             time.sleep(0.1)
-    token = subprocess.run([binary, 'token'], env=env, capture_output=True, text=True, check=True).stdout.strip()
     return process, url, token, project
 
 
-def browser(url, token, work):
+def peer(scramjet, work):
+    """Another machine's Flightdeck: its process, then a way to start it again on its port."""
+    where = os.path.join(work, 'peer')
+    process, url, token, _ = setup(scramjet, where)
+    port = int(url.rstrip('/').rsplit(':', 1)[1])
+    return process, url, token, lambda: setup(scramjet, where, port=port)[0]
+
+
+def browser(url, token, work, far):
     from playwright.sync_api import expect, sync_playwright
     shots = []
 
@@ -137,6 +151,35 @@ def browser(url, token, work):
         expect(other.locator('.item.agent').last).to_contain_text('Second answer.')
         expect(other.locator('.item.user').first).to_contain_text('Run a command')
         shot(other, 'reopened')
+        # Another machine, through home: a session there, a turn with its permission, a reload.
+        other.select_option('#machine', 'far')
+        expect(other.locator('#open')).to_contain_text('None yet.')
+        expect(other.locator('#cwd')).to_have_value(far['project'])
+        other.click('#new-form button')
+        other.fill('#prompt', 'Run a command over there')
+        other.click('#send')
+        expect(other.locator('#ask-body')).to_contain_text('echo hello from the agent')
+        other.click('#ask-buttons button.primary')
+        expect(other.locator('.tool.completed')).to_be_visible()
+        expect(other.locator('.item.agent').last).to_contain_text('streams slowly')
+        other.reload()
+        expect(other.locator('#machine')).to_have_value('far')
+        expect(other.locator('.item.user').first).to_contain_text('over there')
+        expect(other.locator('#cancel')).to_be_hidden(timeout=30000)
+        expect(other.locator('.item.agent').last).to_contain_text('word by word. This answer')
+        shot(other, 'far-machine')
+        # That machine goes away, and comes back: the page says so, then reconnects.
+        far['process'].terminate()
+        far['process'].wait()
+        other.reload()
+        expect(other.locator('#open .error')).to_contain_text('Cannot reach far')
+        shot(other, 'far-unreachable')
+        far['process'] = far['restart']()
+        expect(other.locator('#open')).to_contain_text('None yet.', timeout=15000)
+        expect(other.locator('#link')).to_have_class('up')
+        # Home's sessions are where they were.
+        other.select_option('#machine', '')
+        expect(other.locator('#open li.session')).to_have_count(1)
         assert not errors, errors
         chromium.close()
     return shots
@@ -148,8 +191,11 @@ def main():
     parser.add_argument('mode', choices=['serve', 'browser'])
     arguments = parser.parse_args()
     work = tempfile.mkdtemp(prefix='flightdeck-try-')
-    process, url, token, project = setup(arguments.scramjet, work)
+    far, far_url, far_token, restart = peer(arguments.scramjet, work)
+    process, url, token, project = setup(arguments.scramjet, os.path.join(work, 'home'),
+                                         peers=[('far', far_url, far_token)])
     print('scratch:', work)
+    far = {'process': far, 'restart': restart, 'project': os.path.join(work, 'peer/project')}
     try:
         if arguments.mode == 'serve':
             print('url:', url)
@@ -157,12 +203,13 @@ def main():
             print('project:', project)
             process.wait()
         else:
-            for path in browser(url, token, work):
+            for path in browser(url, token, work, far):
                 print('shot:', path)
             print('PASS')
     finally:
-        process.terminate()
-        process.wait()
+        for running in (process, far['process']):
+            running.terminate()
+            running.wait()
 
 
 if __name__ == '__main__':

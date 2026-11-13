@@ -1,8 +1,9 @@
 //! The HTTP side: the page, the API, and the checks every request passes.
 
 use crate::agent::{Agent, Event};
+use crate::peers::Peers;
 use axum::Router;
-use axum::extract::{Query, Request, State};
+use axum::extract::{Path, Query, Request, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::sse::{Event as Sse, KeepAlive};
@@ -28,6 +29,7 @@ pub struct App {
     pub hosts: Vec<String>,
     pub machine: String,
     pub project: String,
+    pub peers: Peers,
 }
 
 pub fn router(app: Arc<App>) -> Router {
@@ -50,6 +52,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/stream", get(stream))
         .route("/api/rpc", post(rpc))
         .route("/api/answer", post(answer))
+        .route("/m/{name}/api/{*rest}", get(relay).post(relay))
         .layer(middleware::from_fn_with_state(app.clone(), guard))
         .with_state(app)
 }
@@ -66,9 +69,10 @@ fn refused(status: StatusCode, message: &str) -> Response {
     (status, Json(json!({"error": {"message": message}}))).into_response()
 }
 
-/// Every request: a `Host` this server answers to; a POST from this page's own origin; the API,
-/// but the login, only with the token's cookie. Every response: no framing, no sniffing, no
-/// referrer, and the page's sources limited to this server.
+/// Every request: a `Host` this server answers to; a POST from this page's own origin, or from
+/// another Flightdeck with this one's token as a bearer header; the API, but the login, only
+/// with the token. Every response: no framing, no sniffing, no referrer, and the page's sources
+/// limited to this server.
 async fn guard(State(app): State<Arc<App>>, request: Request, next: Next) -> Response {
     let headers = request.headers();
     let host = headers
@@ -82,7 +86,8 @@ async fn guard(State(app): State<Arc<App>>, request: Request, next: Next) -> Res
             "This server does not answer to that host",
         );
     }
-    if request.method() != Method::GET {
+    let bearer = bearer(headers, &app.token);
+    if request.method() != Method::GET && !bearer {
         let origin = headers
             .get(header::ORIGIN)
             .and_then(|origin| origin.to_str().ok());
@@ -95,7 +100,8 @@ async fn guard(State(app): State<Arc<App>>, request: Request, next: Next) -> Res
         }
     }
     let path = request.uri().path().to_owned();
-    if path.starts_with("/api/") && path != "/api/login" && !signed_in(headers, &app.token) {
+    let api = path.starts_with("/api/") || path.starts_with("/m/");
+    if api && path != "/api/login" && !bearer && !signed_in(headers, &app.token) {
         return refused(
             StatusCode::UNAUTHORIZED,
             "Sign in with this machine's token",
@@ -116,7 +122,7 @@ async fn guard(State(app): State<Arc<App>>, request: Request, next: Next) -> Res
         HeaderValue::from_static("no-referrer"),
     );
     headers.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
-    if path.starts_with("/api/") {
+    if api {
         headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     }
     response
@@ -134,6 +140,17 @@ fn signed_in(headers: &HeaderMap, token: &str) -> bool {
         pair.strip_prefix("flightdeck=")
             .is_some_and(|given| same(given, token))
     })
+}
+
+/// A request from another Flightdeck relaying for its page. A browser never sends this header
+/// across sites: no cross-origin access is granted.
+fn bearer(headers: &HeaderMap, token: &str) -> bool {
+    let given = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok());
+    given
+        .and_then(|given| given.strip_prefix("Bearer "))
+        .is_some_and(|given| same(given.trim(), token))
 }
 
 /// Compares in time that does not depend on where they differ.
@@ -176,7 +193,63 @@ async fn state(State(app): State<Arc<App>>) -> Json<Value> {
     state["machine"] = json!(app.machine);
     state["project"] = json!(app.project);
     state["version"] = json!(env!("CARGO_PKG_VERSION"));
+    let peers = app.peers.list.iter().map(|peer| json!({"name": peer.name}));
+    state["peers"] = peers.collect();
     Json(state)
+}
+
+/// The page's API request for a peer, `/m/NAME/api/…`, sent on to that peer as `/api/…` and its
+/// answer streamed back. A peer refusing this machine's token is told as home's failure, not the
+/// page's: the page's own sign-in still holds.
+async fn relay(
+    State(app): State<Arc<App>>,
+    Path((name, _)): Path<(String, String)>,
+    request: Request,
+) -> Response {
+    let Some(peer) = app.peers.get(&name) else {
+        return refused(StatusCode::NOT_FOUND, "No such machine here");
+    };
+    let raw = request.uri().path();
+    let path = &raw[format!("/m/{name}").len()..];
+    if path == "/api/login" || path.split('/').any(|part| part == "..") {
+        return refused(StatusCode::NOT_FOUND, "Not relayed");
+    }
+    let path = match request.uri().query() {
+        Some(query) => format!("{path}?{query}"),
+        None => path.to_owned(),
+    };
+    let (parts, body) = request.into_parts();
+    let sent = app
+        .peers
+        .send(peer, parts.method, &path, &parts.headers, body)
+        .await;
+    let answer = match sent {
+        Ok(answer) => answer,
+        Err(error) => {
+            let message = format!("Cannot reach {name}: {error}");
+            return refused(StatusCode::BAD_GATEWAY, &message);
+        }
+    };
+    let failed = match answer.status() {
+        StatusCode::UNAUTHORIZED => Some("refuses the token this machine has for it"),
+        StatusCode::MISDIRECTED_REQUEST => {
+            Some("does not answer to the host in its URL (start it with --allow-host)")
+        }
+        StatusCode::FORBIDDEN => Some("refuses this machine's requests"),
+        _ => None,
+    };
+    if let Some(failed) = failed {
+        return refused(StatusCode::BAD_GATEWAY, &format!("{name} {failed}"));
+    }
+    let (parts, body) = answer.into_parts();
+    let mut response = Response::new(axum::body::Body::new(body));
+    *response.status_mut() = parts.status;
+    if let Some(kind) = parts.headers.get(header::CONTENT_TYPE) {
+        response
+            .headers_mut()
+            .insert(header::CONTENT_TYPE, kind.clone());
+    }
+    response
 }
 
 fn texts(events: &[Arc<Event>]) -> Vec<Value> {
@@ -363,6 +436,7 @@ mod tests {
             hosts: vec!["127.0.0.1:7717".into(), "box.tail.ts.net".into()],
             machine: "box".into(),
             project: "/tmp".into(),
+            peers: Peers::none(),
         }))
     }
 
@@ -454,6 +528,110 @@ mod tests {
             cookie.contains("HttpOnly") && cookie.contains("SameSite=Strict"),
             "{cookie}"
         );
+    }
+
+    #[tokio::test]
+    async fn another_flightdeck_signs_in_with_a_bearer_token() {
+        let request = |bearer: &str| {
+            HttpRequest::post("/api/rpc")
+                .header(header::HOST, "127.0.0.1:7717")
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::AUTHORIZATION, format!("Bearer {bearer}"))
+                .body(axum::body::Body::from(r#"{"method":"initialize"}"#))
+                .unwrap()
+        };
+        assert_eq!(send(request("wrong")).await.status(), StatusCode::FORBIDDEN);
+        assert_eq!(send(request(TOKEN)).await.status(), StatusCode::BAD_REQUEST);
+    }
+
+    /// Home with one peer, `peer`, served on a free local port with `token`.
+    async fn home_and_peer(token: &str) -> Router {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let peer = router(Arc::new(App {
+            agent: Agent::new("/nonexistent/scramjet".into(), Vec::new()),
+            token: TOKEN.into(),
+            hosts: vec![address.to_string()],
+            machine: "far".into(),
+            project: "/far".into(),
+            peers: Peers::none(),
+        }));
+        tokio::spawn(async move { axum::serve(listener, peer).await });
+        let dir =
+            std::env::temp_dir().join(format!("flightdeck-home-{}-{token}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("peers.json");
+        let entry = json!({"peers": [{"name": "peer", "url": format!("http://{address}"), "token": token}]});
+        std::fs::write(&file, entry.to_string()).unwrap();
+        let peers = Peers::read(&file).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        router(Arc::new(App {
+            agent: Agent::new("/nonexistent/scramjet".into(), Vec::new()),
+            token: TOKEN.into(),
+            hosts: vec!["127.0.0.1:7717".into()],
+            machine: "home".into(),
+            project: "/home".into(),
+            peers,
+        }))
+    }
+
+    async fn body(response: Response) -> Value {
+        let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
+            .await
+            .unwrap();
+        serde_json::from_slice(&bytes).unwrap()
+    }
+
+    #[tokio::test]
+    async fn home_relays_to_its_peers() {
+        let home = home_and_peer(TOKEN).await;
+        let cookie = format!("flightdeck={TOKEN}");
+        let state = home
+            .clone()
+            .oneshot(get("/api/state", "127.0.0.1:7717", Some(&cookie)))
+            .await
+            .unwrap();
+        assert_eq!(body(state).await["peers"], json!([{"name": "peer"}]));
+        let far = home
+            .clone()
+            .oneshot(get("/m/peer/api/state", "127.0.0.1:7717", Some(&cookie)))
+            .await
+            .unwrap();
+        assert_eq!(far.status(), StatusCode::OK);
+        assert_eq!(far.headers()[header::CACHE_CONTROL], "no-store");
+        assert_eq!(body(far).await["project"], "/far");
+        for (path, cookie, status) in [
+            ("/m/peer/api/state", None, StatusCode::UNAUTHORIZED),
+            (
+                "/m/other/api/state",
+                Some(cookie.as_str()),
+                StatusCode::NOT_FOUND,
+            ),
+            (
+                "/m/peer/api/login",
+                Some(cookie.as_str()),
+                StatusCode::NOT_FOUND,
+            ),
+        ] {
+            let response = home
+                .clone()
+                .oneshot(get(path, "127.0.0.1:7717", cookie))
+                .await;
+            assert_eq!(response.unwrap().status(), status, "{path}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_peer_refusing_homes_token_is_homes_failure() {
+        let home = home_and_peer("ffffffffffffffffffffffffffffffff").await;
+        let cookie = format!("flightdeck={TOKEN}");
+        let far = home
+            .oneshot(get("/m/peer/api/state", "127.0.0.1:7717", Some(&cookie)))
+            .await
+            .unwrap();
+        assert_eq!(far.status(), StatusCode::BAD_GATEWAY);
+        let message = body(far).await["error"]["message"].to_string();
+        assert!(message.contains("refuses the token"), "{message}");
     }
 
     #[test]
