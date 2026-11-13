@@ -3,6 +3,8 @@ gets the next reply of a script, streamed. Standard library only.
 
 A reply is a list of parts: {"text": "...", "pace": seconds per word} or
 {"call": "bash", "arguments": {...}}. After the script, every reply says `No more replies.`
+`keyed` holds other scripts, each taken by the requests whose body has all of its markers, first
+match first, before the main script; one run out gives way to the next match.
 """
 import json
 import re
@@ -56,12 +58,20 @@ def _receive(connection):
     return head, body
 
 
-def serve(replies):
-    """Serves `replies` on a free local port, from a thread; the base URL."""
+def serve(replies, keyed=()):
+    """Serves `replies` on a free local port, from a thread; the base URL. `keyed`:
+    (markers, replies) pairs."""
     listener = socket.socket()
     listener.bind(('127.0.0.1', 0))
     listener.listen(8)
     script = iter(enumerate(replies))
+    keyed = [(tuple(marker.encode() for marker in markers), list(queue)) for markers, queue in keyed]
+
+    def take(body):
+        for markers, queue in keyed:
+            if queue and all(marker in body for marker in markers):
+                return 1000 + len(BODIES), queue.pop(0)
+        return next(script, (len(replies), [{'text': 'No more replies.'}]))
 
     def answer(connection, number, reply):
         head = b'HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n'
@@ -83,7 +93,7 @@ def serve(replies):
                 connection.close()
                 continue
             BODIES.append(body)
-            number, reply = next(script, (len(replies), [{'text': 'No more replies.'}]))
+            number, reply = take(body)
             threading.Thread(target=answer, args=(connection, number, reply), daemon=True).start()
 
     threading.Thread(target=accept, daemon=True).start()

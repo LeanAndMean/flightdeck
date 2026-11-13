@@ -8,7 +8,7 @@ and Flightdeck in front of it on a free local port.
 permission, a reload in the middle of a turn, notifications, an edit's and a new file's diffs, images attached and sent, `!` commands, `/compact`, a saved
 session reopened, its tree: going back to edit a prompt, a label, a fork; a question answered,
 `/branch`, `/usage`, `/rename`, `/export`, `/reload`, `/status`, `/model`, `/autopilot`, `/new`,
-`/resume`, `/mcp`, `/sandbox`, the saved list paged, filtered and a session deleted) and saves screenshots
+`/resume`, `/mcp`, `/sandbox`, a subagent call's children, the saved list paged, filtered and a session deleted) and saves screenshots
 in the scratch directory, whose path is printed; it is removed only by hand. `FLIGHTDECK_CHROMIUM`
 names a Chromium other than Playwright's own. `markdown` renders the `MARKDOWN` cases in Chromium
 and needs no Scramjet.
@@ -48,6 +48,19 @@ SCRIPT = [
     [{'call': 'get_scramjet_user_input', 'arguments': {'type': 'freetext', 'message': 'Which change do you mean?'}}],
 ]
 
+# Replies taken by marker (scripted_provider's `keyed`): a parallel subagent call, its two
+# children's replies (the agent's instructions carry JOURNEY-REVIEWER), and the answer after.
+REVIEWER = '---\nname: reviewer\ndescription: Reviews for the journey\ntools: ls\n---\n\nJOURNEY-REVIEWER: you review.\n'
+KEYED = [
+    (('JOURNEY-REVIEWER', 'TASK-A'), [[{'call': 'ls', 'arguments': {'path': '.'}}],
+                                      [{'text': 'Two files: **notes.txt** and docs.'}]]),
+    (('JOURNEY-REVIEWER', 'TASK-B'), [[{'text': 'Nothing to report in the notes, said slowly word by word.', 'pace': 0.4}]]),
+    (('Delegate to the reviewers',), [
+        [{'call': 'subagent', 'arguments': {'tasks': [
+            {'agent': 'reviewer', 'task': 'Look at the files (TASK-A)\nand say what is there.'},
+            {'agent': 'reviewer', 'task': 'Read the notes (TASK-B)'}]}}],
+        [{'text': 'Both reviewers are done.'}]]),
+]
 
 # Notifications recorded, and the page told when it is out of sight (`window.outOfSight`).
 NOTIFY_SPY = '''
@@ -195,9 +208,11 @@ def setup(scramjet, work, peers=(), port=None, windows=False, signin=False):
     # Without Git Bash on its PATH, Scramjet on Windows runs commands in PowerShell.
     shell = 'powershell' if windows else 'bash'
     base = scripted_provider.serve([[dict(part, call=shell) if part.get('call') == 'bash' else part for part in reply]
-                                    for reply in SCRIPT])
+                                    for reply in SCRIPT], keyed=KEYED)
     config = os.path.join(work, 'config')
-    os.makedirs(os.path.join(config, 'scramjet'), exist_ok=True)
+    os.makedirs(os.path.join(config, 'scramjet', 'agents'), exist_ok=True)
+    with open(os.path.join(config, 'scramjet', 'agents', 'reviewer.md'), 'w') as file:
+        file.write(REVIEWER)
     project = os.path.join(work, 'project')
     os.makedirs(project, exist_ok=True)
     subprocess.run(['git', 'init', '-q'], cwd=project, check=True)
@@ -822,6 +837,26 @@ def browser(url, token, work, far):
         expect(other.locator('#cwd')).to_have_value(home_project)
         expect(chips.nth(1)).to_have_class('small chosen')
         other.click('#open li.session')
+        # A subagent call: a row per child, one opened while the other runs staying open.
+        other.fill('#prompt', 'Delegate to the reviewers')
+        other.click('#send')
+        card = other.locator('.item.tool').last
+        kids = card.locator('.child')
+        expect(kids).to_have_count(2)
+        expect(card.locator('.output')).to_be_hidden()
+        expect(kids.locator('.agent')).to_have_text(['reviewer', 'reviewer'])
+        expect(kids.nth(0).locator('.task')).to_have_text('Look at the files (TASK-A)')
+        expect(kids.nth(0).locator('.state')).to_have_text('done')
+        expect(kids.nth(1).locator('.state')).to_have_text('running')
+        kids.nth(0).locator('summary').click()
+        expect(kids.nth(0).locator('.call')).to_contain_text('ls')
+        expect(kids.nth(0).locator('.md strong')).to_have_text('notes.txt')
+        expect(kids.nth(0).locator('.usage')).to_contain_text('2 responses')
+        expect(kids.nth(1).locator('.state')).to_have_text('done', timeout=30000)
+        expect(kids.nth(0)).to_have_attribute('open', '')
+        expect(other.locator('.item.agent').last).to_have_text('Both reviewers are done.')
+        kids.nth(1).scroll_into_view_if_needed()
+        shot(other, 'subagents')
         # Another machine, through home: a session there, a turn with its permission, a reload.
         other.select_option('#machine', 'far')
         expect(other.locator('#open')).to_contain_text('None yet.')

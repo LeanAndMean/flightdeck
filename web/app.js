@@ -559,11 +559,13 @@ function tool(s, u) {
     const input = el('details', 'input-box');
     input.append(el('summary', '', 'Input'), el('pre', 'input'));
     input.hidden = true;
-    details.append(summary, input, el('pre', 'output'));
+    const children = el('div', 'children');
+    children.hidden = true;
+    details.append(summary, input, el('pre', 'output'), children);
     return details;
   });
   const [name, state] = node.firstChild.children;
-  const [input, output] = [node.children[1], node.children[2]];
+  const [input, output, children] = [node.children[1], node.children[2], node.children[3]];
   if (u.title) name.textContent = u.title;
   if (u.status) {
     node.classList.remove('pending', 'in_progress', 'completed', 'failed');
@@ -574,7 +576,17 @@ function tool(s, u) {
     input.lastChild.textContent = JSON.stringify(u.rawInput, null, 2);
     input.hidden = false;
   }
-  if (Array.isArray(u.content)) {
+  const runs = ((((u._meta || {})[META] || {}).children) || {}).runs;
+  if (Array.isArray(runs)) {
+    subagents(children, runs);
+    children.hidden = false;
+    output.hidden = true;
+    // Each child's row shows without a tap, once, as a diff does.
+    if (!node.dataset.shownChildren) {
+      node.dataset.shownChildren = '1';
+      node.open = true;
+    }
+  } else if (Array.isArray(u.content) && children.hidden) {
     output.replaceChildren(...toolContent(u.content));
     // An edit's diff shows without a tap, as on Scramjet's screen; once, so a card closed stays closed.
     if (!node.dataset.shownDiff && output.querySelector('.diff')) {
@@ -582,6 +594,51 @@ function tool(s, u) {
       node.open = true;
     }
   }
+}
+
+// A subagent call's children, a row each: agent, task, state and usage; opened, what it did.
+// Rows are kept across updates, so one the user opened stays open while the child runs.
+function subagents(list, runs) {
+  while (list.children.length > runs.length) list.lastChild.remove();
+  runs.forEach((run, index) => {
+    let row = list.children[index];
+    if (!row) {
+      row = el('details', 'child');
+      const summary = el('summary');
+      summary.append(el('span', 'agent'), el('span', 'task'), el('span', 'state'));
+      row.append(summary, el('div', 'usage'), el('div', 'body'));
+      list.append(row);
+    }
+    const [agent, task, state] = row.firstChild.children;
+    const failed = run.state && typeof run.state === 'object' ? run.state.failed || {} : null;
+    const status = failed ? 'failed' : run.state === 'done' ? 'completed' : 'in_progress';
+    row.classList.remove('in_progress', 'completed', 'failed');
+    row.classList.add(status);
+    agent.textContent = run.agent;
+    task.textContent = (run.task || '').split('\n')[0];
+    state.textContent = {in_progress: 'running', completed: 'done', failed: 'failed'}[status];
+    const usage = run.usage || {};
+    const used = [];
+    if (usage.turns) used.push(usage.turns + (usage.turns === 1 ? ' response' : ' responses'));
+    if (usage.input_tokens) used.push(tokens(usage.input_tokens) + ' in');
+    if (usage.output_tokens) used.push(tokens(usage.output_tokens) + ' out');
+    if (typeof usage.cost === 'number') used.push('$' + usage.cost.toFixed(2));
+    if (run.model) used.push(run.model);
+    row.children[1].textContent = used.join(' \u00b7 ');
+    const body = [el('div', 'task-text', run.task || '')];
+    for (const warning of run.warnings || []) body.push(el('div', 'warning', warning));
+    for (const entry of run.items || []) {
+      if (entry.call) {
+        body.push(el('div', 'call', entry.call.name + (entry.call.summary ? ' ' + entry.call.summary : '')));
+      } else if (typeof entry.text === 'string') {
+        const text = el('div', 'md');
+        text.append(markdown.render(entry.text));
+        body.push(text);
+      }
+    }
+    if (failed) body.push(el('div', 'error', failed.message || failed.reason || 'Failed'));
+    row.children[2].replaceChildren(...body);
+  });
 }
 
 // Scramjet's own diff of an edit, numbered with context, stands for ACP's diff blocks of it.

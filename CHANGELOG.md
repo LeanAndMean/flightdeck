@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.23.0 — 2026-11-13
+
+### Added
+
+- A subagent call shows a row per child as it runs: its agent, the first line of its task, running, done or failed, and its responses, tokens, cost and model. Opened, a row shows the whole task, the child's tool calls and its replies as Markdown, and stays open while the others run.
+
 ## 0.22.1 — 2026-11-13
 
 ### Fixed

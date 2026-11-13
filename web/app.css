@@ -54,7 +54,7 @@ main[hidden] { display: none; }
 .thought summary, .tool summary, .sent summary { cursor: pointer; }
 .tool { border: 1px solid var(--line); border-radius: 8px; padding: .35em .6em; background: var(--card); font-size: .9em; }
 .tool pre { margin: .4em 0 0; max-height: 24em; overflow: auto; font-size: .85em; }
-.tool .state { font-size: .8em; color: var(--dim); flex: none; }
+.tool .state { font-size: .8em; color: var(--dim); flex: none; margin-left: auto; }
 /* A long title (a command line) takes two lines until the card is opened; its state stays in sight. */
 .tool > summary { display: flex; align-items: baseline; gap: .4em; list-style: none; }
 .tool > summary::-webkit-details-marker { display: none; }
@@ -65,8 +65,23 @@ main[hidden] { display: none; }
 .tool[open] > summary .name { display: block; -webkit-line-clamp: none; line-clamp: none; }
 .tool .input-box { margin-top: .3em; }
 .tool .input-box > summary { font-size: .8em; color: var(--dim); }
-.tool.failed .state { color: var(--bad); }
-.tool.completed .state { color: var(--good); }
+.tool.failed > summary .state, .child.failed > summary .state { color: var(--bad); }
+.tool.completed > summary .state, .child.completed > summary .state { color: var(--good); }
+/* A subagent call's children: a row each, its task on one line until opened. */
+.tool .children { margin-top: .3em; display: grid; gap: .25em; }
+.child { border-top: 1px solid var(--line); padding-top: .25em; }
+.child > summary { display: flex; align-items: baseline; gap: .4em; cursor: pointer; list-style: none; }
+.child > summary::-webkit-details-marker { display: none; }
+.child > summary::before { content: '\25B6'; font-size: .6em; flex: none; }
+.child[open] > summary::before { content: '\25BC'; }
+.child .agent { font-weight: 600; flex: none; }
+.child .task { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); }
+.child .usage { font-size: .8em; color: var(--dim); padding-left: 1.1em; }
+.child .body { padding-left: 1.1em; }
+.child .task-text { white-space: pre-wrap; color: var(--dim); margin: .3em 0; }
+.child .call { font-family: ui-monospace, monospace; font-size: .85em; overflow-wrap: anywhere; }
+.child .call::before { content: '\2192  '; color: var(--dim); }
+.child .warning, .child .error { color: var(--warn); font-size: .85em; }
 .tool .diff .path { color: var(--dim); }
 .tool .diff .del { color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, transparent); }
 .tool .diff .add { color: var(--good); background: color-mix(in srgb, var(--good) 12%, transparent); }
