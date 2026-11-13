@@ -4,6 +4,17 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.6.0 — 2026-11-13
+
+### Added
+
+- `!command` in the message box runs it in the session's project, its output shown and given to the model with the next prompt; `!!command` keeps it from the model. Stop ends one still running.
+- `/compact [what to keep]` compacts the conversation, offered as `/` is typed; the summary the model wrote folds under its notice.
+
+### Fixed
+
+- A session with a second prompt or a compaction queued behind a turn no longer shows as idle when the first ends.
+
 ## 0.5.0 — 2026-11-13
 
 ### Added

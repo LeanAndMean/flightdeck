@@ -344,8 +344,11 @@ fn shown(prompt: &Value) -> Value {
     Value::Array(blocks.collect())
 }
 
-/// A request to the agent. `session/prompt` is answered at once and its turn's end comes as a
-/// `turn` event, so a browser that sleeps through the turn still learns how it ended.
+const COMPACT: &str = "_io.github.leanandmean.scramjet/compact";
+
+/// A request to the agent. `session/prompt` and `compact` are answered at once and their turn's
+/// end comes as a `turn` event, so a browser that sleeps through the turn still learns how it
+/// ended.
 async fn rpc(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
     let method = body["method"].as_str().unwrap_or("").to_owned();
     let params = body["params"].clone();
@@ -353,27 +356,31 @@ async fn rpc(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
     let agent = &app.agent;
     match method.as_str() {
         "" | "initialize" => return refused(StatusCode::BAD_REQUEST, "Not a method for the page"),
-        "session/prompt" => {
+        "session/prompt" | COMPACT => {
             if agent.session(&session).is_none() {
                 return refused(StatusCode::BAD_REQUEST, "That session is not open here");
             }
             agent.running(&session, true);
-            agent.publish(
-                json!({"kind": "prompt", "sessionId": session, "prompt": shown(&params["prompt"])}),
-                false,
-            );
+            let started = match method.as_str() {
+                COMPACT => json!({"kind": "job", "sessionId": session, "job": "compact"}),
+                _ => json!({"kind": "prompt", "sessionId": session,
+                    "prompt": shown(&params["prompt"])}),
+            };
+            agent.publish(started, false);
             let agent = agent.clone();
             tokio::spawn(async move {
-                let ended = agent.request("session/prompt", params).await;
-                agent.running(&session, false);
+                let ended = agent.request(&method, params).await;
+                let running = agent.running(&session, false);
                 let (key, value) = match ended {
                     Ok(result) => ("result", result),
                     Err(error) => ("error", error),
                 };
-                agent.publish(
-                    json!({"kind": "turn", "sessionId": session, key: value}),
-                    false,
-                );
+                let mut turn = json!({"kind": "turn", "sessionId": session, key: value,
+                    "running": running});
+                if method == COMPACT {
+                    turn["job"] = json!("compact");
+                }
+                agent.publish(turn, false);
             });
             return Json(json!({"result": {}})).into_response();
         }

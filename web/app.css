@@ -43,7 +43,13 @@ main[hidden] { display: none; }
 .tool.completed .state { color: var(--good); }
 .notice { color: var(--dim); font-size: .85em; }
 .notice.warning, .notice.error { color: var(--warn); }
+.compaction summary { cursor: pointer; }
+.compaction.empty summary { list-style: none; cursor: auto; }
+.compaction .md { color: var(--fg); font-size: 1.1em; }
 .failed-turn { color: var(--bad); }
+.shell .command { font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 600; }
+.shell .reason { color: var(--dim); font-size: .85em; }
+.shell-output { border-left: 3px solid var(--line); padding-left: .6em; font-size: .85em; max-height: 24em; overflow: auto; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace, Menlo, Consolas, monospace; }
 #status { padding: 0 .8em; color: var(--dim); font-size: .85em; min-height: 1.2em; }
 #prompt-form { border-top: 1px solid var(--line); padding: .5em .8em calc(.5em + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: .4em; }

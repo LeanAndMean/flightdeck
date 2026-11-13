@@ -190,7 +190,8 @@ function session(id) {
   let s = sessions.get(id);
   if (!s) {
     s = {id, cwd: '', title: null, running: false, configOptions: [], built: false, loading: false,
-      pending: [], lastSeq: 0, view: el('div'), items: new Map(), status: '', usage: '', commands: []};
+      pending: [], lastSeq: 0, view: el('div'), items: new Map(), status: '', usage: '', commands: [],
+      bash: false};
     sessions.set(id, s);
   }
   return s;
@@ -245,8 +246,11 @@ function live(event) {
   if (!id) return;
   const s = session(id);
   if (event.kind === 'opened') renderList();
-  if (event.kind === 'prompt') s.running = true;
-  if (event.kind === 'turn') s.running = false;
+  if (event.kind === 'prompt' || event.kind === 'job') s.running = true;
+  if (event.kind === 'turn') s.running = !!event.running;
+  if (event.kind === 'acp' && event.message.method === EXT + 'user_command') {
+    s.bash = event.message.params.result === undefined;
+  }
   if (event.kind === 'acp' && event.message.params && event.message.params.update) {
     const update = event.message.params.update;
     if (update.sessionUpdate === 'session_info_update' && update.title) s.title = update.title;
@@ -283,7 +287,11 @@ function apply(s, event) {
       break;
     case 'turn':
       s.status = '';
-      if (event.error) s.view.append(el('div', 'item failed-turn', event.error.message || 'The turn failed'));
+      if (event.job === 'compact') {
+        // Cancelled (-32800): the compaction's own update says so.
+        if (event.error && event.error.code !== -32800) s.view.append(el('div', 'item failed-turn', event.error.message));
+        else if (event.result && !event.result.compacted) s.view.append(el('div', 'item notice', 'Nothing old enough to compact yet.'));
+      } else if (event.error) s.view.append(el('div', 'item failed-turn', event.error.message || 'The turn failed'));
       else if (event.result && event.result.stopReason !== 'end_turn') {
         s.view.append(el('div', 'item notice', 'Stopped: ' + event.result.stopReason));
       }
@@ -303,8 +311,17 @@ function message(s, m) {
   if (m.method === EXT + 'status') s.status = m.params.text || '';
   if (m.method === EXT + 'user_command') {
     const p = m.params;
-    if (p.result === undefined) s.view.append(el('div', 'item notice', '! ' + p.command));
-    else s.view.append(el('pre', 'item', p.result.output || ''));
+    if (p.result === undefined) {
+      const node = el('div', 'item shell');
+      node.append(el('span', 'command', (p.include ? '! ' : '!! ') + p.command));
+      if (!p.include) node.append(el('span', 'reason', ' not sent to the model'));
+      s.view.append(node);
+      return;
+    }
+    const r = p.result;
+    const ended = r.cancelled ? 'Stopped' : r.error ? r.error : r.exitCode ? 'Exit code ' + r.exitCode : '';
+    if (r.output) s.view.append(el('pre', 'item shell-output', r.output));
+    if (ended) s.view.append(el('div', 'item notice', ended));
   }
 }
 
@@ -367,10 +384,19 @@ function update(s, u) {
       tool(s, u);
       break;
     case 'compaction_update': {
-      const node = item(s, 'k' + u.compactionId, () => el('div', 'item notice'));
+      const node = item(s, 'k' + u.compactionId, () => {
+        const details = el('details', 'item notice compaction');
+        details.append(el('summary'), el('div', 'md'));
+        return details;
+      });
       const words = {in_progress: 'Compacting the conversation…', completed: 'Compacted the conversation',
         failed: 'Compaction failed', cancelled: 'Compaction cancelled'};
-      node.textContent = (words[u.status] || u.status) + (u.error ? ': ' + u.error : '');
+      node.firstChild.textContent = (words[u.status] || u.status) + (u.error ? ': ' + u.error : '');
+      // What the model keeps of the conversation before it, as Markdown.
+      if (Array.isArray(u.summary)) {
+        node.lastChild.replaceChildren(markdown.render(u.summary.map(chunkText).join('\n')));
+      }
+      node.classList.toggle('empty', !node.lastChild.childNodes.length);
       break;
     }
     case 'notice':
@@ -558,8 +584,8 @@ function renderControls() {
   const s = sessions.get(current);
   if (!s) return;
   $('send').hidden = false;
-  $('cancel').hidden = !s.running;
-  $('status').textContent = s.running ? (s.status || 'Working…') : '';
+  $('cancel').hidden = !s.running && !s.bash;
+  $('status').textContent = s.running ? (s.status || 'Working…') : s.bash ? 'Running a ! command…' : '';
   $('usage').textContent = s.usage;
   const box = $('options');
   if (box.dataset.for === s.id && box.dataset.options === JSON.stringify(s.configOptions)) return;
@@ -784,6 +810,8 @@ $('prompt-form').onsubmit = async (event) => {
   const text = $('prompt').value;
   const images = attached;
   if (!current || (!text.trim() && !images.length)) return;
+  const typed = typedAction(text);
+  if (typed && images.length) return report(new Error('Images go with a message, not with ' + typed.what + '.'));
   $('prompt').value = '';
   attached = [];
   renderCommands();
@@ -791,14 +819,35 @@ $('prompt-form').onsubmit = async (event) => {
   const prompt = text.trim() ? [{type: 'text', text}] : [];
   for (const image of images) prompt.push({type: 'image', mimeType: image.mimeType, data: image.data});
   try {
-    await rpc('session/prompt', {sessionId: current, prompt});
+    if (typed) await typed.run(current);
+    else await rpc('session/prompt', {sessionId: current, prompt});
   } catch (error) {
+    if ($('prompt').value) return report(error);
     $('prompt').value = text;
     attached = images.concat(attached);
     renderAttached();
     report(error);
   }
 };
+
+// What the box sends other than a prompt: `!command` runs it in the project and the model sees
+// its output with the next prompt, `!!command` keeps it from the model; `/compact [focus]`.
+const BUILTINS = [{name: 'compact', description: 'Compact the conversation, keeping its recent messages',
+  input: {hint: '[what the summary should keep]'}}];
+
+function typedAction(text) {
+  const bang = /^\s*(!!?)([\s\S]*)$/.exec(text);
+  if (bang && bang[2].trim()) {
+    return {what: 'a ! command',
+      run: (sessionId) => rpc(EXT + 'bash', {sessionId, command: bang[2].trim(), exclude: bang[1] === '!!'})};
+  }
+  const compact = /^\s*\/compact(?:\s+([\s\S]*))?$/.exec(text);
+  if (compact) {
+    const instructions = (compact[1] || '').trim();
+    return {what: '/compact', run: (sessionId) => rpc(EXT + 'compact', {sessionId, ...(instructions ? {instructions} : {})})};
+  }
+  return null;
+}
 
 // Images to send with the next prompt, each fitted to what a model takes and a request carries.
 let attached = [];
@@ -919,7 +968,7 @@ function matching() {
   if (!s || !typed) return [];
   const word = typed[1].toLowerCase();
   const starts = [], contains = [];
-  for (const command of s.commands) {
+  for (const command of BUILTINS.concat(s.commands)) {
     const name = command.name.toLowerCase();
     if (name.startsWith(word) || name.split(':').pop().startsWith(word)) starts.push(command);
     else if (name.includes(word)) contains.push(command);
@@ -978,7 +1027,10 @@ $('prompt').onkeydown = (event) => {
 };
 
 $('cancel').onclick = () => {
-  if (current) rpc('session/cancel', {sessionId: current}).catch(report);
+  const s = sessions.get(current);
+  if (!s) return;
+  if (s.bash) rpc(EXT + 'abort_bash', {sessionId: s.id}).catch(report);
+  if (s.running) rpc('session/cancel', {sessionId: s.id}).catch(report);
 };
 
 $('ask').oncancel = (event) => {

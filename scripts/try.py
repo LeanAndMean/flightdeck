@@ -5,7 +5,8 @@ and Flightdeck in front of it on a free local port.
     uv run --no-project --with playwright python scripts/try.py --scramjet PATH browser
 
 `browser` drives headless Chromium through a journey (sign in, a session, a turn with a
-permission, a reload in the middle of a turn, images attached and sent, a saved session reopened) and saves screenshots
+permission, a reload in the middle of a turn, images attached and sent, `!` commands, `/compact`, a saved
+session reopened) and saves screenshots
 in the scratch directory, whose path is printed; it is removed only by hand. `FLIGHTDECK_CHROMIUM`
 names a Chromium other than Playwright's own. `markdown` renders the `MARKDOWN` cases in Chromium
 and needs no Scramjet.
@@ -34,6 +35,7 @@ SCRIPT = [
     [{'text': 'Second answer.\n\n- **bold** and `code`\n- [the docs](https://example.com/docs)\n\n'
                '```html\n<b>not markup</b>\n```\n\n![leak](https://evil.example/pixel.png)', 'pace': 0.02}],
     [{'text': 'I see two images.'}],
+    [{'text': 'Summary of the conversation so far.'}],
 ]
 
 
@@ -133,7 +135,8 @@ def setup(scramjet, work, peers=(), port=None, windows=False):
     os.makedirs(project, exist_ok=True)
     subprocess.run(['git', 'init', '-q'], cwd=project, check=True)
     with open(os.path.join(config, 'scramjet/settings.json'), 'w') as file:
-        json.dump({}, file)
+        # Little kept, so /compact has something to summarize.
+        json.dump({'compaction': {'keepRecentTokens': 1}}, file)
     models = [{'id': 'scripted', 'name': 'Scripted model', 'contextWindow': 200000, 'input': ['text', 'image']}]
     with open(os.path.join(config, 'scramjet/models.json'), 'w') as file:
         json.dump({'providers': {'scripted': {'baseUrl': base, 'api': 'openai-completions', 'apiKey': 'x',
@@ -332,6 +335,40 @@ def browser(url, token, work, far):
         other.click('.item.sent summary')
         expect(other.locator('.item.sent div')).to_contain_text('Image #1')
         shot(other, 'reopened')
+        # `!` commands: one the model sees, one it does not, one stopped; then /compact.
+        other.fill('#prompt', '!echo from the page')
+        other.click('#send')
+        expect(other.locator('.item.shell-output').last).to_contain_text('from the page')
+        other.fill('#prompt', '!!echo kept from the model')
+        other.click('#send')
+        expect(other.locator('.item.shell .reason').last).to_contain_text('not sent to the model')
+        expect(other.locator('.item.shell-output').last).to_contain_text('kept from the model')
+        other.fill('#prompt', '!sleep 30')
+        other.click('#send')
+        expect(other.locator('#cancel')).to_be_visible()
+        expect(other.locator('#status')).to_contain_text('! command')
+        shot(other, 'bang-running')
+        other.click('#cancel')
+        expect(other.locator('.item.notice').last).to_have_text('Stopped')
+        expect(other.locator('#cancel')).to_be_hidden()
+        other.type('#prompt', '/comp')
+        expect(other.locator('#commands li').first).to_contain_text('/compact')
+        other.fill('#prompt', '/compact keep the images')
+        other.click('#send')
+        expect(other.locator('.item.notice').last).to_contain_text('Compacted the conversation')
+        expect(other.locator('#cancel')).to_be_hidden()
+        asked = scripted_provider.BODIES[-1].decode()
+        assert 'from the page' in asked and 'kept from the model' not in asked, asked[-2000:]
+        assert 'keep the images' in asked, asked[-2000:]
+        shot(other, 'compacted')
+        # Opened again from the saved list, it starts at the compaction, as the terminal shows it.
+        other.click('#open li.session button')
+        other.click('#refresh')
+        other.click('#saved li.session')
+        expect(other.locator('.item.notice').first).to_contain_text('Compacted the conversation')
+        expect(other.locator('.item.user')).to_have_count(0)
+        other.click('.compaction summary')
+        expect(other.locator('.compaction .md')).to_contain_text('Summary of the conversation so far.')
         # Another machine, through home: a session there, a turn with its permission, a reload.
         other.select_option('#machine', 'far')
         expect(other.locator('#open')).to_contain_text('None yet.')

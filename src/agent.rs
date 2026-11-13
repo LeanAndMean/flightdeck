@@ -28,7 +28,8 @@ pub struct Event {
 pub struct Session {
     pub cwd: String,
     pub title: Option<String>,
-    pub running: bool,
+    /// Its turns not yet ended: prompts, and compactions, which run as turns.
+    pub running: usize,
 }
 
 #[derive(Default)]
@@ -112,7 +113,7 @@ impl Agent {
         let sessions: Vec<Value> = (inner.sessions.iter())
             .map(|(id, session)| {
                 json!({"sessionId": id, "cwd": session.cwd, "title": session.title,
-                    "running": session.running})
+                    "running": session.running > 0})
             })
             .collect();
         let asked: Vec<&Value> = inner.asked.values().collect();
@@ -313,7 +314,7 @@ impl Agent {
         let session = Session {
             cwd: cwd.to_owned(),
             title,
-            running: false,
+            running: 0,
         };
         self.lock().sessions.insert(id.to_owned(), session);
     }
@@ -322,10 +323,17 @@ impl Agent {
         self.lock().sessions.remove(id);
     }
 
-    pub fn running(&self, id: &str, running: bool) {
-        if let Some(session) = self.lock().sessions.get_mut(id) {
-            session.running = running;
+    /// Counts a turn of the session in (`true`) or out; whether any is left running.
+    pub fn running(&self, id: &str, running: bool) -> bool {
+        let mut inner = self.lock();
+        let Some(session) = inner.sessions.get_mut(id) else {
+            return false;
+        };
+        match running {
+            true => session.running += 1,
+            false => session.running = session.running.saturating_sub(1),
         }
+        session.running > 0
     }
 
     pub fn session(&self, id: &str) -> Option<Session> {
@@ -421,6 +429,19 @@ mod tests {
         assert_eq!(held.first().map(|event| event.seq), Some(3));
         assert!(!complete);
         assert!(agent.since(2).1);
+    }
+
+    #[test]
+    fn a_session_runs_until_its_last_turn_ends() {
+        let agent = agent();
+        agent.opened("a", "/p", None);
+        assert!(agent.running("a", true));
+        assert!(agent.running("a", true));
+        assert!(agent.running("a", false));
+        assert_eq!(agent.state()["sessions"][0]["running"], true);
+        assert!(!agent.running("a", false));
+        assert!(!agent.running("a", false));
+        assert_eq!(agent.state()["sessions"][0]["running"], false);
     }
 
     #[test]
