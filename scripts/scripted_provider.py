@@ -1,0 +1,85 @@
+"""A scripted Chat Completions provider for trying Flightdeck without a real model: each request
+gets the next reply of a script, streamed. Standard library only.
+
+A reply is a list of parts: {"text": "...", "pace": seconds per word} or
+{"call": "bash", "arguments": {...}}. After the script, every reply says `No more replies.`
+"""
+import json
+import re
+import socket
+import threading
+import time
+
+
+def _chunk(delta, finish=None):
+    return {'id': 'chatcmpl-1', 'object': 'chat.completion.chunk',
+            'choices': [{'index': 0, 'delta': delta, 'finish_reason': finish}]}
+
+
+def _pieces(reply, number):
+    pieces = [(0, _chunk({'role': 'assistant'}))]
+    calls = 0
+    for part in reply:
+        if 'text' in part:
+            pace = part.get('pace', 0)
+            words = re.findall(r'\S+\s*', part['text']) if pace else [part['text']]
+            pieces += [(pace, _chunk({'content': word})) for word in words]
+        else:
+            call = {'index': calls, 'id': 'call_%d_%d' % (number, calls), 'type': 'function',
+                    'function': {'name': part['call'], 'arguments': json.dumps(part.get('arguments', {}))}}
+            pieces.append((0, _chunk({'tool_calls': [call]})))
+            calls += 1
+    pieces.append((0, _chunk({}, 'tool_calls' if calls else 'stop')))
+    usage = {'id': 'chatcmpl-1', 'object': 'chat.completion.chunk', 'choices': [],
+             'usage': {'prompt_tokens': 5200, 'completion_tokens': 310, 'total_tokens': 5510}}
+    pieces.append((0, usage))
+    return [(wait, b'data: %s\n\n' % json.dumps(piece).encode()) for wait, piece in pieces] + [(0, b'data: [DONE]\n\n')]
+
+
+def _receive(connection):
+    data = b''
+    while b'\r\n\r\n' not in data:
+        chunk = connection.recv(65536)
+        if not chunk:
+            return data
+        data += chunk
+    head, _, body = data.partition(b'\r\n\r\n')
+    length = re.search(rb'(?i)\r\ncontent-length: *(\d+)', head)
+    while length and len(body) < int(length.group(1)):
+        chunk = connection.recv(65536)
+        if not chunk:
+            break
+        body += chunk
+    return head
+
+
+def serve(replies):
+    """Serves `replies` on a free local port, from a thread; the base URL."""
+    listener = socket.socket()
+    listener.bind(('127.0.0.1', 0))
+    listener.listen(8)
+    script = iter(enumerate(replies))
+
+    def answer(connection, number, reply):
+        head = b'HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n'
+        try:
+            connection.sendall(head)
+            for wait, piece in _pieces(reply, number):
+                time.sleep(wait)
+                connection.sendall(piece)
+        except OSError:
+            pass
+        connection.close()
+
+    def accept():
+        while True:
+            connection, _ = listener.accept()
+            if _receive(connection).startswith(b'GET '):
+                connection.sendall(b'HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\nconnection: close\r\n\r\n')
+                connection.close()
+                continue
+            number, reply = next(script, (len(replies), [{'text': 'No more replies.'}]))
+            threading.Thread(target=answer, args=(connection, number, reply), daemon=True).start()
+
+    threading.Thread(target=accept, daemon=True).start()
+    return 'http://127.0.0.1:%d/v1' % listener.getsockname()[1]

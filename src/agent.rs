@@ -1,0 +1,418 @@
+//! The `scramjet acp` process this machine runs, and what it said.
+//!
+//! One process serves every browser: its requests go out with ids of the relay's own, its
+//! answers come back to whoever asked, and everything else it sends is numbered into a log that
+//! a browser coming back catches up from.
+
+use serde_json::{Value, json};
+use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::process::Stdio;
+use std::sync::{Arc, Mutex, MutexGuard};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::process::Command;
+use tokio::sync::{broadcast, mpsc, oneshot};
+
+/// At most this many bytes of messages are held; the oldest go first.
+const HELD: usize = 64 << 20;
+
+/// A message for the browsers, numbered.
+pub struct Event {
+    pub seq: u64,
+    pub session: Option<String>,
+    /// Whether it starts its session's history (opened, or reloaded and replayed from here).
+    pub starts: bool,
+    pub text: String,
+}
+
+#[derive(Clone)]
+pub struct Session {
+    pub cwd: String,
+    pub title: Option<String>,
+    pub running: bool,
+}
+
+#[derive(Default)]
+struct Inner {
+    stdin: Option<mpsc::UnboundedSender<String>>,
+    next_id: u64,
+    waiting: HashMap<u64, oneshot::Sender<Value>>,
+    /// The agent's requests not yet answered, by their id as JSON text.
+    asked: BTreeMap<String, Value>,
+    log: VecDeque<Arc<Event>>,
+    bytes: usize,
+    seq: u64,
+    sessions: BTreeMap<String, Session>,
+}
+
+pub struct Agent {
+    program: String,
+    arguments: Vec<String>,
+    inner: Mutex<Inner>,
+    starting: tokio::sync::Mutex<()>,
+    events: broadcast::Sender<Arc<Event>>,
+}
+
+pub type Failure = Value;
+
+fn failure(message: &str) -> Failure {
+    json!({"code": -32603, "message": message})
+}
+
+impl Agent {
+    pub fn new(program: String, arguments: Vec<String>) -> Arc<Agent> {
+        Arc::new(Agent {
+            program,
+            arguments,
+            inner: Mutex::default(),
+            starting: tokio::sync::Mutex::new(()),
+            events: broadcast::channel(4096).0,
+        })
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Inner> {
+        self.inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    pub fn subscribe(&self) -> broadcast::Receiver<Arc<Event>> {
+        self.events.subscribe()
+    }
+
+    /// The held events after `since`, and whether none after it were dropped.
+    pub fn since(&self, since: u64) -> (Vec<Arc<Event>>, bool) {
+        let inner = self.lock();
+        let first = inner.log.front().map_or(inner.seq + 1, |event| event.seq);
+        let held = inner.log.iter().filter(|event| event.seq > since).cloned();
+        (held.collect(), since + 1 >= first)
+    }
+
+    /// `session`'s held events from its last start, and whether that start is still held.
+    pub fn history(&self, session: &str) -> (Vec<Arc<Event>>, bool) {
+        let inner = self.lock();
+        let own = inner
+            .log
+            .iter()
+            .filter(|event| event.session.as_deref() == Some(session));
+        let mut events: Vec<Arc<Event>> = Vec::new();
+        let mut complete = false;
+        for event in own {
+            if event.starts {
+                events.clear();
+                complete = true;
+            }
+            events.push(event.clone());
+        }
+        (events, complete)
+    }
+
+    pub fn state(&self) -> Value {
+        let inner = self.lock();
+        let sessions: Vec<Value> = (inner.sessions.iter())
+            .map(|(id, session)| {
+                json!({"sessionId": id, "cwd": session.cwd, "title": session.title,
+                    "running": session.running})
+            })
+            .collect();
+        let asked: Vec<&Value> = inner.asked.values().collect();
+        json!({"seq": inner.seq, "sessions": sessions, "asked": asked})
+    }
+
+    /// Numbers `message` into the log and sends it to the browsers.
+    pub fn publish(&self, message: Value, starts: bool) {
+        let session = message["sessionId"]
+            .as_str()
+            .or(message["message"]["params"]["sessionId"].as_str())
+            .map(str::to_owned);
+        let mut inner = self.lock();
+        inner.seq += 1;
+        let mut message = message;
+        message["seq"] = json!(inner.seq);
+        let text = message.to_string();
+        inner.bytes += text.len();
+        let event = Arc::new(Event {
+            seq: inner.seq,
+            session,
+            starts,
+            text,
+        });
+        inner.log.push_back(event.clone());
+        while inner.bytes > HELD {
+            let Some(old) = inner.log.pop_front() else {
+                break;
+            };
+            inner.bytes -= old.text.len();
+        }
+        // Sent under the lock, so browsers receive events in the order they are numbered.
+        let _ = self.events.send(event);
+    }
+
+    /// Starts the process if none runs, and initializes it.
+    async fn ensure(self: &Arc<Self>) -> Result<(), Failure> {
+        let _starting = self.starting.lock().await;
+        if self.lock().stdin.is_some() {
+            return Ok(());
+        }
+        let mut child = Command::new(&self.program)
+            .arg("acp")
+            .args(&self.arguments)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::inherit())
+            .kill_on_drop(true)
+            .spawn()
+            .map_err(|error| failure(&format!("Could not start {}: {error}", self.program)))?;
+        let (Some(mut stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
+            return Err(failure("The agent's pipes were not opened"));
+        };
+        let (sender, mut lines) = mpsc::unbounded_channel::<String>();
+        self.lock().stdin = Some(sender);
+        tokio::spawn(async move {
+            while let Some(line) = lines.recv().await {
+                if stdin.write_all(line.as_bytes()).await.is_err() || stdin.flush().await.is_err() {
+                    break;
+                }
+            }
+        });
+        let agent = self.clone();
+        tokio::spawn(async move {
+            let mut reader = BufReader::new(stdout).lines();
+            while let Ok(Some(line)) = reader.next_line().await {
+                agent.received(&line);
+            }
+            let status = child.wait().await.ok().and_then(|status| status.code());
+            agent.exited(status);
+        });
+        let capabilities = json!({
+            "elicitation": {"form": {}},
+            "session": {"notices": {}, "compaction": {}, "configOptions": {"boolean": {}}},
+            "_meta": {"io.github.leanandmean.scramjet": {}},
+        });
+        let params = json!({"protocolVersion": 1, "clientCapabilities": capabilities,
+            "clientInfo": {"name": "flightdeck", "version": env!("CARGO_PKG_VERSION")}});
+        self.send_request("initialize", params).await.map(|_| ())
+    }
+
+    /// Sends a request, starting the agent first if needed; its result or error.
+    pub async fn request(self: &Arc<Self>, method: &str, params: Value) -> Result<Value, Failure> {
+        self.ensure().await?;
+        self.send_request(method, params).await
+    }
+
+    async fn send_request(&self, method: &str, params: Value) -> Result<Value, Failure> {
+        let receiver = {
+            let mut inner = self.lock();
+            inner.next_id += 1;
+            let id = inner.next_id;
+            let (sender, receiver) = oneshot::channel();
+            inner.waiting.insert(id, sender);
+            let message = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params});
+            if !write(&inner, &message) {
+                inner.waiting.remove(&id);
+                return Err(failure("The agent is not running"));
+            }
+            receiver
+        };
+        let mut response = receiver.await.map_err(|_| failure("The agent exited"))?;
+        match response.get_mut("error") {
+            Some(error) => Err(error.take()),
+            None => Ok(response["result"].take()),
+        }
+    }
+
+    pub fn notify(&self, method: &str, params: Value) -> bool {
+        let message = json!({"jsonrpc": "2.0", "method": method, "params": params});
+        write(&self.lock(), &message)
+    }
+
+    /// Answers the agent's request `id` with `answer` (`result` or `error`), unless another
+    /// browser has.
+    pub fn answer(&self, id: &Value, answer: Value) -> Result<(), Failure> {
+        {
+            let mut inner = self.lock();
+            if inner.asked.remove(&id.to_string()).is_none() {
+                return Err(failure("That request was already answered or withdrawn"));
+            }
+            let mut message = json!({"jsonrpc": "2.0", "id": id});
+            if let (Some(message), Some(answer)) = (message.as_object_mut(), answer.as_object()) {
+                message.extend(answer.clone());
+            }
+            write(&inner, &message);
+        }
+        self.publish(json!({"kind": "answered", "id": id}), false);
+        Ok(())
+    }
+
+    fn received(&self, line: &str) {
+        let Ok(mut message) = serde_json::from_str::<Value>(line) else {
+            return eprintln!("flightdeck: the agent wrote a line that is not JSON");
+        };
+        let method = message["method"].as_str().map(str::to_owned);
+        let Some(method) = method else {
+            let sender = message["id"]
+                .as_u64()
+                .and_then(|id| self.lock().waiting.remove(&id));
+            if let Some(sender) = sender {
+                let _ = sender.send(message);
+            }
+            return;
+        };
+        let params = &message["params"];
+        let session = params["sessionId"].as_str().map(str::to_owned);
+        if let Some(id) = message.get("id") {
+            self.lock().asked.insert(id.to_string(), message.clone());
+        } else if method == "$/cancel_request" {
+            self.lock().asked.remove(&params["requestId"].to_string());
+        } else if params["update"]["sessionUpdate"] == "session_info_update"
+            && let (Some(session), Some(title)) = (&session, params["update"]["title"].as_str())
+            && let Some(known) = self.lock().sessions.get_mut(session)
+        {
+            known.title = Some(title.to_owned());
+        }
+        if method == "_io.github.leanandmean.scramjet/session_changed"
+            && let Some(new) = params["newSessionId"].as_str()
+        {
+            let mut inner = self.lock();
+            if let Some(old) = session
+                .as_ref()
+                .and_then(|old| inner.sessions.get(old).cloned())
+            {
+                inner.sessions.insert(new.to_owned(), old);
+            }
+        }
+        let message = json!({"kind": "acp", "message": message.take()});
+        self.publish(message, false);
+    }
+
+    fn exited(&self, status: Option<i32>) {
+        {
+            let mut inner = self.lock();
+            inner.stdin = None;
+            inner.waiting.clear();
+            inner.asked.clear();
+            inner.sessions.clear();
+        }
+        eprintln!("flightdeck: the agent exited ({status:?})");
+        self.publish(json!({"kind": "exited", "code": status}), false);
+    }
+
+    pub fn opened(&self, id: &str, cwd: &str, title: Option<String>) {
+        let session = Session {
+            cwd: cwd.to_owned(),
+            title,
+            running: false,
+        };
+        self.lock().sessions.insert(id.to_owned(), session);
+    }
+
+    pub fn closed(&self, id: &str) {
+        self.lock().sessions.remove(id);
+    }
+
+    pub fn running(&self, id: &str, running: bool) {
+        if let Some(session) = self.lock().sessions.get_mut(id) {
+            session.running = running;
+        }
+    }
+
+    pub fn session(&self, id: &str) -> Option<Session> {
+        self.lock().sessions.get(id).cloned()
+    }
+}
+
+fn write(inner: &Inner, message: &Value) -> bool {
+    let Some(stdin) = &inner.stdin else {
+        return false;
+    };
+    // ACP's stdio framing: one message per line, with U+2028 and U+2029 escaped.
+    let line = message
+        .to_string()
+        .replace('\u{2028}', "\\u2028")
+        .replace('\u{2029}', "\\u2029");
+    stdin.send(line + "\n").is_ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn agent() -> Arc<Agent> {
+        Agent::new("/nonexistent/scramjet".into(), Vec::new())
+    }
+
+    fn update(session: &str) -> Value {
+        json!({"kind": "acp", "message": {"method": "session/update", "params": {"sessionId": session}}})
+    }
+
+    #[test]
+    fn catching_up_gives_what_came_after() {
+        let agent = agent();
+        let mut live = agent.subscribe();
+        for _ in 0..3 {
+            agent.publish(update("a"), false);
+        }
+        let (held, complete) = agent.since(1);
+        assert_eq!(
+            held.iter().map(|event| event.seq).collect::<Vec<_>>(),
+            [2, 3]
+        );
+        assert!(complete);
+        assert_eq!(live.try_recv().unwrap().seq, 1);
+        let text: Value = serde_json::from_str(&held[0].text).unwrap();
+        assert_eq!(text["seq"], 2);
+    }
+
+    #[test]
+    fn a_session_history_starts_at_its_last_opening() {
+        let agent = agent();
+        agent.publish(update("a"), false);
+        agent.publish(json!({"kind": "opened", "sessionId": "a"}), true);
+        agent.publish(update("b"), false);
+        agent.publish(update("a"), false);
+        agent.publish(json!({"kind": "opened", "sessionId": "a"}), true);
+        agent.publish(update("a"), false);
+        let (events, complete) = agent.history("a");
+        assert_eq!(
+            events.iter().map(|event| event.seq).collect::<Vec<_>>(),
+            [5, 6]
+        );
+        assert!(complete);
+        let (events, complete) = agent.history("b");
+        assert_eq!(events.len(), 1);
+        assert!(!complete);
+    }
+
+    #[test]
+    fn the_oldest_go_when_too_much_is_held() {
+        let agent = agent();
+        let big = "x".repeat(HELD / 3);
+        for _ in 0..4 {
+            agent.publish(json!({"kind": "acp", "sessionId": "a", "text": big}), false);
+        }
+        let (held, complete) = agent.since(0);
+        assert_eq!(held.first().map(|event| event.seq), Some(3));
+        assert!(!complete);
+        assert!(agent.since(2).1);
+    }
+
+    #[test]
+    fn an_answer_goes_once() {
+        let agent = agent();
+        agent.received(r#"{"jsonrpc":"2.0","id":7,"method":"session/request_permission","params":{"sessionId":"a"}}"#);
+        assert_eq!(agent.state()["asked"][0]["id"], 7);
+        let result = json!({"result": {"outcome": {"outcome": "cancelled"}}});
+        assert!(agent.answer(&json!(7), result.clone()).is_ok());
+        assert!(agent.answer(&json!(7), result).is_err());
+        assert_eq!(agent.state()["asked"], json!([]));
+    }
+
+    #[test]
+    fn a_withdrawn_request_is_forgotten() {
+        let agent = agent();
+        agent.received(r#"{"jsonrpc":"2.0","id":"x","method":"elicitation/create","params":{"sessionId":"a"}}"#);
+        agent.received(
+            r#"{"jsonrpc":"2.0","method":"$/cancel_request","params":{"requestId":"x"}}"#,
+        );
+        assert_eq!(agent.state()["asked"], json!([]));
+    }
+}

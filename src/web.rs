@@ -1,0 +1,466 @@
+//! The HTTP side: the page, the API, and the checks every request passes.
+
+use crate::agent::{Agent, Event};
+use axum::Router;
+use axum::extract::{Query, Request, State};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
+use axum::middleware::{self, Next};
+use axum::response::sse::{Event as Sse, KeepAlive};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::{Json, response::sse::Sse as SseResponse};
+use serde_json::{Value, json};
+use std::collections::HashMap;
+use std::convert::Infallible;
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::sync::{broadcast, mpsc};
+
+const COOKIE: &str = "flightdeck";
+const SECURITY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; \
+    connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+pub struct App {
+    pub agent: Arc<Agent>,
+    pub token: String,
+    /// The `Host` values this server answers to, lowercased: its own addresses and the names
+    /// it was given. Anything else is refused, against DNS rebinding.
+    pub hosts: Vec<String>,
+    pub machine: String,
+    pub project: String,
+}
+
+pub fn router(app: Arc<App>) -> Router {
+    Router::new()
+        .route(
+            "/",
+            get(|| async { page(include_str!("../web/index.html"), "text/html") }),
+        )
+        .route(
+            "/app.js",
+            get(|| async { page(include_str!("../web/app.js"), "text/javascript") }),
+        )
+        .route(
+            "/app.css",
+            get(|| async { page(include_str!("../web/app.css"), "text/css") }),
+        )
+        .route("/api/login", post(login))
+        .route("/api/state", get(state))
+        .route("/api/history", get(history))
+        .route("/api/stream", get(stream))
+        .route("/api/rpc", post(rpc))
+        .route("/api/answer", post(answer))
+        .layer(middleware::from_fn_with_state(app.clone(), guard))
+        .with_state(app)
+}
+
+fn page(text: &'static str, kind: &'static str) -> Response {
+    let mut response = text.into_response();
+    let headers = response.headers_mut();
+    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(kind));
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+    response
+}
+
+fn refused(status: StatusCode, message: &str) -> Response {
+    (status, Json(json!({"error": {"message": message}}))).into_response()
+}
+
+/// Every request: a `Host` this server answers to; a POST from this page's own origin; the API,
+/// but the login, only with the token's cookie. Every response: no framing, no sniffing, no
+/// referrer, and the page's sources limited to this server.
+async fn guard(State(app): State<Arc<App>>, request: Request, next: Next) -> Response {
+    let headers = request.headers();
+    let host = headers
+        .get(header::HOST)
+        .and_then(|host| host.to_str().ok())
+        .unwrap_or("");
+    let host = host.to_ascii_lowercase();
+    if !app.hosts.contains(&host) {
+        return refused(
+            StatusCode::MISDIRECTED_REQUEST,
+            "This server does not answer to that host",
+        );
+    }
+    if request.method() != Method::GET {
+        let origin = headers
+            .get(header::ORIGIN)
+            .and_then(|origin| origin.to_str().ok());
+        let own = [format!("http://{host}"), format!("https://{host}")];
+        if !origin.is_some_and(|origin| own.iter().any(|own| own == origin)) {
+            return refused(
+                StatusCode::FORBIDDEN,
+                "Requests come only from this server's page",
+            );
+        }
+    }
+    let path = request.uri().path().to_owned();
+    if path.starts_with("/api/") && path != "/api/login" && !signed_in(headers, &app.token) {
+        return refused(
+            StatusCode::UNAUTHORIZED,
+            "Sign in with this machine's token",
+        );
+    }
+    let mut response = next.run(request).await;
+    let headers = response.headers_mut();
+    headers.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static(SECURITY),
+    );
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    headers.insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("no-referrer"),
+    );
+    headers.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
+    if path.starts_with("/api/") {
+        headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    }
+    response
+}
+
+fn signed_in(headers: &HeaderMap, token: &str) -> bool {
+    let cookies = headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok());
+    let mut pairs = cookies
+        .flat_map(|cookies| cookies.split(';'))
+        .map(str::trim);
+    pairs.any(|pair| {
+        pair.strip_prefix("flightdeck=")
+            .is_some_and(|given| same(given, token))
+    })
+}
+
+/// Compares in time that does not depend on where they differ.
+fn same(given: &str, token: &str) -> bool {
+    let (given, token) = (given.as_bytes(), token.as_bytes());
+    let differ = given
+        .iter()
+        .zip(token)
+        .fold(0, |differ, (a, b)| differ | (a ^ b));
+    given.len() == token.len() && differ == 0
+}
+
+async fn login(
+    State(app): State<Arc<App>>,
+    headers: HeaderMap,
+    Json(body): Json<Value>,
+) -> Response {
+    let given = body["token"].as_str().unwrap_or("");
+    if !same(given, &app.token) {
+        return refused(StatusCode::UNAUTHORIZED, "That is not this machine's token");
+    }
+    let https = (headers
+        .get(header::ORIGIN)
+        .and_then(|origin| origin.to_str().ok()))
+    .is_some_and(|origin| origin.starts_with("https://"));
+    let secure = if https { "; Secure" } else { "" };
+    let cookie = format!(
+        "{COOKIE}={}; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000{secure}",
+        app.token
+    );
+    let mut response = Json(json!({})).into_response();
+    if let Ok(cookie) = HeaderValue::from_str(&cookie) {
+        response.headers_mut().insert(header::SET_COOKIE, cookie);
+    }
+    response
+}
+
+async fn state(State(app): State<Arc<App>>) -> Json<Value> {
+    let mut state = app.agent.state();
+    state["machine"] = json!(app.machine);
+    state["project"] = json!(app.project);
+    state["version"] = json!(env!("CARGO_PKG_VERSION"));
+    Json(state)
+}
+
+fn texts(events: &[Arc<Event>]) -> Vec<Value> {
+    let parsed = events.iter().map(|event| serde_json::from_str(&event.text));
+    parsed.map(|value| value.unwrap_or(Value::Null)).collect()
+}
+
+async fn history(
+    State(app): State<Arc<App>>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Json<Value> {
+    let session = query.get("session").map_or("", String::as_str);
+    let (events, complete) = app.agent.history(session);
+    Json(json!({"events": texts(&events), "complete": complete}))
+}
+
+/// Server-sent events: those held after `Last-Event-ID` (or `since`), then each as it comes; a
+/// `reset` first when some after it are no longer held, and last when this stream fell behind.
+async fn stream(
+    State(app): State<Arc<App>>,
+    headers: HeaderMap,
+    Query(query): Query<HashMap<String, String>>,
+) -> impl IntoResponse {
+    let last = headers.get("last-event-id").and_then(|id| id.to_str().ok());
+    let since = last.or(query.get("since").map(String::as_str));
+    let since: u64 = since.and_then(|since| since.parse().ok()).unwrap_or(0);
+    let mut live = app.agent.subscribe();
+    let (held, complete) = app.agent.since(since);
+    let (sender, mut receiver) = mpsc::channel::<Sse>(64);
+    tokio::spawn(async move {
+        if !complete
+            && sender
+                .send(Sse::default().event("reset").data("{}"))
+                .await
+                .is_err()
+        {
+            return;
+        }
+        let mut sent = since;
+        for event in held {
+            sent = event.seq;
+            if sender.send(sse(&event)).await.is_err() {
+                return;
+            }
+        }
+        loop {
+            match live.recv().await {
+                Ok(event) if event.seq <= sent => {}
+                Ok(event) => {
+                    sent = event.seq;
+                    if sender.send(sse(&event)).await.is_err() {
+                        return;
+                    }
+                }
+                Err(broadcast::error::RecvError::Lagged(_)) => {
+                    let _ = sender.send(Sse::default().event("reset").data("{}")).await;
+                    return;
+                }
+                Err(broadcast::error::RecvError::Closed) => return,
+            }
+        }
+    });
+    let events = futures_util::stream::poll_fn(move |context| {
+        receiver
+            .poll_recv(context)
+            .map(|event| event.map(Ok::<_, Infallible>))
+    });
+    SseResponse::new(events).keep_alive(KeepAlive::new().interval(Duration::from_secs(15)))
+}
+
+fn sse(event: &Event) -> Sse {
+    Sse::default().id(event.seq.to_string()).data(&event.text)
+}
+
+/// A request to the agent. `session/prompt` is answered at once and its turn's end comes as a
+/// `turn` event, so a browser that sleeps through the turn still learns how it ended.
+async fn rpc(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
+    let method = body["method"].as_str().unwrap_or("").to_owned();
+    let params = body["params"].clone();
+    let session = params["sessionId"].as_str().unwrap_or("").to_owned();
+    let agent = &app.agent;
+    match method.as_str() {
+        "" | "initialize" => return refused(StatusCode::BAD_REQUEST, "Not a method for the page"),
+        "session/prompt" => {
+            if agent.session(&session).is_none() {
+                return refused(StatusCode::BAD_REQUEST, "That session is not open here");
+            }
+            agent.running(&session, true);
+            agent.publish(
+                json!({"kind": "prompt", "sessionId": session, "prompt": params["prompt"]}),
+                false,
+            );
+            let agent = agent.clone();
+            tokio::spawn(async move {
+                let ended = agent.request("session/prompt", params).await;
+                agent.running(&session, false);
+                let (key, value) = match ended {
+                    Ok(result) => ("result", result),
+                    Err(error) => ("error", error),
+                };
+                agent.publish(
+                    json!({"kind": "turn", "sessionId": session, key: value}),
+                    false,
+                );
+            });
+            return Json(json!({"result": {}})).into_response();
+        }
+        "session/cancel" => {
+            agent.notify("session/cancel", params);
+            return Json(json!({"result": null})).into_response();
+        }
+        "session/load" => {
+            agent.publish(
+                json!({"kind": "opened", "sessionId": session, "cwd": params["cwd"]}),
+                true,
+            );
+        }
+        _ => {}
+    }
+    let result = agent.request(&method, params.clone()).await;
+    if let Ok(result) = &result {
+        match method.as_str() {
+            "session/new" => {
+                let id = result["sessionId"].as_str().unwrap_or("");
+                let cwd = params["cwd"].as_str().unwrap_or("");
+                agent.opened(id, cwd, None);
+                let opened = json!({"kind": "opened", "sessionId": id, "cwd": cwd,
+                    "configOptions": result["configOptions"]});
+                agent.publish(opened, true);
+            }
+            "session/load" | "session/resume" => {
+                let cwd = params["cwd"].as_str().unwrap_or("");
+                agent.opened(&session, cwd, body["title"].as_str().map(str::to_owned));
+                let loaded = json!({"kind": "loaded", "sessionId": session,
+                    "configOptions": result["configOptions"]});
+                agent.publish(loaded, false);
+            }
+            "session/close" => {
+                agent.closed(&session);
+                agent.publish(json!({"kind": "closed", "sessionId": session}), false);
+            }
+            "session/set_config_option" => {
+                let update = json!({"sessionUpdate": "config_option_update",
+                    "configOptions": result["configOptions"]});
+                let message = json!({"method": "session/update",
+                    "params": {"sessionId": session, "update": update}});
+                agent.publish(json!({"kind": "acp", "message": message}), false);
+            }
+            _ => {}
+        }
+    }
+    let answer = match result {
+        Ok(result) => json!({"result": result}),
+        Err(error) => json!({"error": error}),
+    };
+    Json(answer).into_response()
+}
+
+async fn answer(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
+    let mut reply = json!({});
+    for key in ["result", "error"] {
+        if let Some(value) = body.get(key) {
+            reply[key] = value.clone();
+        }
+    }
+    match app.agent.answer(&body["id"], reply) {
+        Ok(()) => Json(json!({"result": {}})).into_response(),
+        Err(error) => (StatusCode::CONFLICT, Json(json!({"error": error}))).into_response(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::http::Request as HttpRequest;
+    use tower::ServiceExt;
+
+    const TOKEN: &str = "0123456789abcdef0123456789abcdef";
+
+    fn app() -> Router {
+        router(Arc::new(App {
+            agent: Agent::new("/nonexistent/scramjet".into(), Vec::new()),
+            token: TOKEN.into(),
+            hosts: vec!["127.0.0.1:7717".into(), "box.tail.ts.net".into()],
+            machine: "box".into(),
+            project: "/tmp".into(),
+        }))
+    }
+
+    async fn send(request: HttpRequest<axum::body::Body>) -> Response {
+        app().oneshot(request).await.unwrap()
+    }
+
+    fn get(path: &str, host: &str, cookie: Option<&str>) -> HttpRequest<axum::body::Body> {
+        let mut request = HttpRequest::get(path).header(header::HOST, host);
+        if let Some(cookie) = cookie {
+            request = request.header(header::COOKIE, cookie);
+        }
+        request.body(axum::body::Body::empty()).unwrap()
+    }
+
+    fn post(path: &str, origin: Option<&str>, body: &str) -> HttpRequest<axum::body::Body> {
+        let mut request = HttpRequest::post(path)
+            .header(header::HOST, "127.0.0.1:7717")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::COOKIE, format!("flightdeck={TOKEN}"));
+        if let Some(origin) = origin {
+            request = request.header(header::ORIGIN, origin);
+        }
+        request
+            .body(axum::body::Body::from(body.to_owned()))
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn other_hosts_are_refused() {
+        let response = send(get("/", "attacker.example:7717", None)).await;
+        assert_eq!(response.status(), StatusCode::MISDIRECTED_REQUEST);
+        let response = send(get("/", "BOX.tail.ts.net", None)).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let policy = &response.headers()[header::CONTENT_SECURITY_POLICY];
+        assert!(policy.to_str().unwrap().starts_with("default-src 'none'"));
+    }
+
+    #[tokio::test]
+    async fn the_api_needs_the_token() {
+        let cookies = [
+            None,
+            Some("flightdeck=wrong"),
+            Some("other=1; flightdeck=0123"),
+        ];
+        for cookie in cookies {
+            let response = send(get("/api/state", "127.0.0.1:7717", cookie)).await;
+            assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "{cookie:?}");
+        }
+        let cookie = format!("other=1; flightdeck={TOKEN}");
+        let response = send(get("/api/state", "127.0.0.1:7717", Some(&cookie))).await;
+        assert_eq!(response.status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn posts_come_only_from_the_page() {
+        let body = r#"{"method":"session/list","params":{}}"#;
+        for origin in [
+            None,
+            Some("http://attacker.example"),
+            Some("http://127.0.0.1:7718"),
+        ] {
+            let response = send(post("/api/rpc", origin, body)).await;
+            assert_eq!(response.status(), StatusCode::FORBIDDEN, "{origin:?}");
+        }
+        let response = send(post(
+            "/api/rpc",
+            Some("http://127.0.0.1:7717"),
+            r#"{"method":"initialize"}"#,
+        ))
+        .await;
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test]
+    async fn signing_in_sets_a_strict_cookie() {
+        let origin = Some("http://127.0.0.1:7717");
+        let response = send(post("/api/login", origin, r#"{"token":"nope"}"#)).await;
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        assert!(response.headers().get(header::SET_COOKIE).is_none());
+        let response = send(post(
+            "/api/login",
+            origin,
+            &format!(r#"{{"token":"{TOKEN}"}}"#),
+        ))
+        .await;
+        let cookie = response.headers()[header::SET_COOKIE].to_str().unwrap();
+        assert!(
+            cookie.contains("HttpOnly") && cookie.contains("SameSite=Strict"),
+            "{cookie}"
+        );
+    }
+
+    #[test]
+    fn tokens_compare_whole() {
+        assert!(same(TOKEN, TOKEN));
+        assert!(!same(&TOKEN[..31], TOKEN));
+        assert!(!same(&format!("{TOKEN}0"), TOKEN));
+        assert!(!same("", TOKEN));
+    }
+}

@@ -1,0 +1,705 @@
+'use strict';
+// Everything the agent says is shown as text (textContent), never as HTML.
+
+const $ = (id) => document.getElementById(id);
+const EXT = '_io.github.leanandmean.scramjet/';
+const sessions = new Map();
+const asked = new Map();
+let current = null;
+let seq = 0;
+let source = null;
+let showing = null;
+let project = '';
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+async function api(path, body) {
+  const options = body === undefined ? {} : {
+    method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body),
+  };
+  const response = await fetch(path, options);
+  if (response.status === 401 && path !== '/api/login') {
+    showLogin();
+    throw new Error('Signed out');
+  }
+  return response.json();
+}
+
+async function rpc(method, params, extra) {
+  const reply = await api('/api/rpc', {method, params, ...extra});
+  if (reply.error) throw new Error(reply.error.message || JSON.stringify(reply.error));
+  return reply.result;
+}
+
+function showLogin() {
+  document.body.classList.remove('in');
+  $('login').hidden = false;
+  $('sessions').hidden = true;
+  $('view').hidden = true;
+  if (source) source.close();
+  $('token').focus();
+}
+
+async function login(token) {
+  const reply = await api('/api/login', {token});
+  if (reply.error) {
+    $('login-error').textContent = reply.error.message;
+    return false;
+  }
+  return true;
+}
+
+async function boot() {
+  const token = new URLSearchParams(location.hash.slice(1)).get('token');
+  if (token) {
+    history.replaceState(null, '', location.pathname);
+    await login(token);
+  }
+  let state;
+  try {
+    state = await api('/api/state');
+  } catch {
+    return;
+  }
+  start(state);
+}
+
+function start(state) {
+  document.body.classList.add('in');
+  $('login').hidden = true;
+  $('title').textContent = state.machine;
+  $('title').dataset.machine = state.machine;
+  project = state.project;
+  if (!$('cwd').value) $('cwd').value = localStorage.getItem('cwd') || project;
+  const open = new Set(state.sessions.map((s) => s.sessionId));
+  for (const id of [...sessions.keys()]) if (!open.has(id)) sessions.delete(id);
+  for (const s of state.sessions) {
+    const known = session(s.sessionId);
+    Object.assign(known, {cwd: s.cwd, title: s.title, running: s.running});
+  }
+  asked.clear();
+  for (const message of state.asked) asked.set(JSON.stringify(message.id), message);
+  seq = state.seq;
+  connect();
+  renderList();
+  refreshSaved();
+  const wanted = current || localStorage.getItem('current');
+  if (wanted && sessions.has(wanted)) select(wanted, true);
+  else showList();
+  nextAsk();
+}
+
+async function resync() {
+  for (const s of sessions.values()) s.built = false;
+  try {
+    start(await api('/api/state'));
+  } catch {
+    // Signed out: the login shows.
+  }
+}
+
+function connect() {
+  if (source) source.close();
+  source = new EventSource('/api/stream?since=' + seq);
+  source.onopen = () => { $('link').className = 'up'; };
+  source.onerror = () => { $('link').className = 'down'; };
+  source.onmessage = (message) => {
+    const event = JSON.parse(message.data);
+    seq = event.seq;
+    live(event);
+  };
+  source.addEventListener('reset', () => {
+    source.close();
+    resync();
+  });
+}
+
+function session(id) {
+  let s = sessions.get(id);
+  if (!s) {
+    s = {id, cwd: '', title: null, running: false, configOptions: [], built: false, loading: false,
+      pending: [], lastSeq: 0, view: el('div'), items: new Map(), status: '', usage: ''};
+    sessions.set(id, s);
+  }
+  return s;
+}
+
+function idOf(event) {
+  return event.sessionId || (event.message && event.message.params && event.message.params.sessionId);
+}
+
+// An event as it arrives: what every view shares, then the session's own view.
+function live(event) {
+  const id = idOf(event);
+  if (event.kind === 'exited') {
+    sessions.clear();
+    asked.clear();
+    closeAsk();
+    current = null;
+    renderList();
+    showList();
+    $('status').textContent = 'The agent exited. Saved sessions can be opened again.';
+    return;
+  }
+  if (event.kind === 'answered') {
+    forget(JSON.stringify(event.id));
+    return;
+  }
+  if (event.kind === 'acp') {
+    const message = event.message;
+    if (message.id !== undefined && message.method) {
+      asked.set(JSON.stringify(message.id), message);
+      nextAsk();
+    } else if (message.method === '$/cancel_request') {
+      forget(JSON.stringify(message.params.requestId));
+    } else if (message.method === EXT + 'session_changed') {
+      const old = sessions.get(id);
+      if (old) {
+        sessions.delete(id);
+        old.id = message.params.newSessionId;
+        sessions.set(old.id, old);
+        if (current === id) current = old.id;
+      }
+      renderList();
+      return;
+    }
+  }
+  if (event.kind === 'closed') {
+    sessions.delete(id);
+    if (current === id) showList();
+    renderList();
+    return;
+  }
+  if (!id) return;
+  const s = session(id);
+  if (event.kind === 'opened') renderList();
+  if (event.kind === 'prompt') s.running = true;
+  if (event.kind === 'turn') s.running = false;
+  if (event.kind === 'acp' && event.message.params && event.message.params.update) {
+    const update = event.message.params.update;
+    if (update.sessionUpdate === 'session_info_update' && update.title) s.title = update.title;
+  }
+  if (s.loading) s.pending.push(event);
+  else if (s.built) apply(s, event);
+  renderList();
+  if (s.id === current) renderControls();
+}
+
+function forget(key) {
+  asked.delete(key);
+  if (showing === key) closeAsk();
+  nextAsk();
+}
+
+// An event into the session's own view, live or from its history.
+function apply(s, event) {
+  if (event.seq <= s.lastSeq) return;
+  s.lastSeq = event.seq;
+  const follow = s.id === current && nearBottom();
+  switch (event.kind) {
+    case 'opened':
+      s.view.replaceChildren();
+      s.items.clear();
+      s.usage = '';
+      if (event.configOptions) s.configOptions = event.configOptions;
+      break;
+    case 'loaded':
+      if (event.configOptions) s.configOptions = event.configOptions;
+      break;
+    case 'prompt':
+      s.view.append(el('div', 'item user', blocks(event.prompt)));
+      break;
+    case 'turn':
+      s.status = '';
+      if (event.error) s.view.append(el('div', 'item failed-turn', event.error.message || 'The turn failed'));
+      else if (event.result && event.result.stopReason !== 'end_turn') {
+        s.view.append(el('div', 'item notice', 'Stopped: ' + event.result.stopReason));
+      }
+      break;
+    case 'acp':
+      message(s, event.message);
+      break;
+  }
+  if (s.id === current) {
+    renderControls();
+    if (follow) scrollDown();
+  }
+}
+
+function message(s, m) {
+  if (m.method === 'session/update') return update(s, m.params.update);
+  if (m.method === EXT + 'status') s.status = m.params.text || '';
+  if (m.method === EXT + 'user_command') {
+    const p = m.params;
+    if (p.result === undefined) s.view.append(el('div', 'item notice', '! ' + p.command));
+    else s.view.append(el('pre', 'item', p.result.output || ''));
+  }
+}
+
+function blocks(prompt) {
+  return (prompt || []).map((block) => block.type === 'text' ? block.text : '[' + block.type + ']').join('\n');
+}
+
+function item(s, key, make) {
+  let node = s.items.get(key);
+  if (!node) {
+    node = make();
+    s.items.set(key, node);
+    s.view.append(node);
+  }
+  return node;
+}
+
+function chunkText(content) {
+  if (!content) return '';
+  return content.type === 'text' ? content.text : '[' + content.type + ']';
+}
+
+function update(s, u) {
+  switch (u.sessionUpdate) {
+    case 'user_message_chunk':
+      item(s, 'u' + u.messageId, () => el('div', 'item user')).append(chunkText(u.content));
+      break;
+    case 'agent_message_chunk':
+      s.status = '';
+      item(s, 'a' + u.messageId, () => el('div', 'item agent')).append(chunkText(u.content));
+      break;
+    case 'agent_thought_chunk': {
+      const node = item(s, 't' + u.messageId, () => {
+        const details = el('details', 'item thought');
+        details.append(el('summary', '', 'Thinking'), el('div'));
+        return details;
+      });
+      node.lastChild.append(chunkText(u.content));
+      break;
+    }
+    case 'tool_call':
+      tool(s, u);
+      break;
+    case 'tool_call_update':
+      tool(s, u);
+      break;
+    case 'compaction_update': {
+      const node = item(s, 'k' + u.compactionId, () => el('div', 'item notice'));
+      const words = {in_progress: 'Compacting the conversation…', completed: 'Compacted the conversation',
+        failed: 'Compaction failed', cancelled: 'Compaction cancelled'};
+      node.textContent = (words[u.status] || u.status) + (u.error ? ': ' + u.error : '');
+      break;
+    }
+    case 'notice':
+      s.view.append(el('div', 'item notice ' + (u.severity || ''), u.title || ''));
+      break;
+    case 'usage_update': {
+      const share = u.size ? Math.round(100 * u.used / u.size) + '% of ' + Math.round(u.size / 1000) + 'k' : '';
+      const cost = u.cost && typeof u.cost.amount === 'number' ? ' · $' + u.cost.amount.toFixed(2) : '';
+      s.usage = share + cost;
+      break;
+    }
+    case 'config_option_update':
+      s.configOptions = u.configOptions || s.configOptions;
+      break;
+    case 'session_info_update':
+      if (u.title) s.title = u.title;
+      break;
+  }
+}
+
+function tool(s, u) {
+  const node = item(s, 'c' + u.toolCallId, () => {
+    const details = el('details', 'item tool');
+    const summary = el('summary');
+    summary.append(el('span', 'name'), el('span', 'state'));
+    details.append(summary, el('pre', 'input'), el('pre', 'output'));
+    return details;
+  });
+  const [name, state] = node.firstChild.children;
+  if (u.title) name.textContent = u.title;
+  if (u.status) {
+    node.classList.remove('pending', 'in_progress', 'completed', 'failed');
+    node.classList.add(u.status);
+    state.textContent = {pending: 'waiting', in_progress: 'running', completed: 'done', failed: 'failed'}[u.status] || u.status;
+  }
+  if (u.rawInput !== undefined) node.children[1].textContent = JSON.stringify(u.rawInput, null, 2);
+  if (Array.isArray(u.content)) {
+    const parts = u.content.map((part) => {
+      if (part.type === 'diff') return '--- ' + part.path + '\n' + diff(part.oldText, part.newText);
+      if (part.type === 'content') return chunkText(part.content);
+      return '[' + part.type + ']';
+    });
+    node.children[2].textContent = parts.join('\n');
+  }
+}
+
+function diff(before, after) {
+  const old = before == null ? [] : before.split('\n').map((line) => '- ' + line);
+  return old.concat(after.split('\n').map((line) => '+ ' + line)).join('\n');
+}
+
+function nearBottom() {
+  const view = $('transcript');
+  return view.scrollHeight - view.scrollTop - view.clientHeight < 80;
+}
+
+function scrollDown() {
+  const view = $('transcript');
+  view.scrollTop = view.scrollHeight;
+}
+
+// The session list: those open on this machine's agent, then the saved ones.
+function name(s) {
+  return s.title || (s.cwd ? s.cwd.split(/[\\/]/).pop() : s.id);
+}
+
+function renderList() {
+  const list = $('open');
+  list.replaceChildren();
+  for (const s of sessions.values()) {
+    const row = el('li', 'session' + (s.running ? ' running' : ''));
+    row.append(el('div', '', name(s)), el('div', 'where', s.cwd));
+    const close = el('button', 'small', 'Close');
+    close.type = 'button';
+    close.onclick = (event) => {
+      event.stopPropagation();
+      rpc('session/close', {sessionId: s.id}).catch(report);
+    };
+    row.append(close);
+    row.onclick = () => select(s.id);
+    list.append(row);
+  }
+  if (!sessions.size) list.append(el('li', 'where', 'None yet.'));
+  const s = sessions.get(current);
+  $('title').textContent = s ? name(s) : $('title').dataset.machine || $('title').textContent;
+}
+
+async function refreshSaved() {
+  const list = $('saved');
+  let result;
+  try {
+    result = await rpc('session/list', {});
+  } catch (error) {
+    list.replaceChildren(el('li', 'error', error.message));
+    return;
+  }
+  list.replaceChildren();
+  for (const saved of result.sessions) {
+    const row = el('li', 'session');
+    row.append(el('div', '', saved.title || saved.sessionId), el('div', 'where', saved.cwd + ' · ' + (saved.updatedAt || '')));
+    row.onclick = () => reopen(saved);
+    list.append(row);
+  }
+  if (!result.sessions.length) list.append(el('li', 'where', 'None.'));
+}
+
+async function reopen(saved) {
+  if (sessions.has(saved.sessionId)) return select(saved.sessionId);
+  try {
+    const s = session(saved.sessionId);
+    s.cwd = saved.cwd;
+    s.title = saved.title;
+    select(saved.sessionId);
+    await rpc('session/load', {sessionId: saved.sessionId, cwd: saved.cwd, mcpServers: []}, {title: saved.title});
+  } catch (error) {
+    sessions.delete(saved.sessionId);
+    showList();
+    report(error);
+  }
+}
+
+function showList() {
+  current = null;
+  localStorage.removeItem('current');
+  $('view').hidden = true;
+  $('sessions').hidden = false;
+  renderList();
+}
+
+async function select(id, keepList) {
+  const s = sessions.get(id);
+  if (!s) return;
+  current = id;
+  localStorage.setItem('current', id);
+  $('view').hidden = false;
+  if (!keepList || window.innerWidth < 900) $('sessions').hidden = true;
+  $('transcript').replaceChildren(s.view);
+  renderList();
+  renderControls();
+  await build(s);
+  renderControls();
+  scrollDown();
+}
+
+// The session's view from the relay's history of it, once per page.
+async function build(s) {
+  if (s.built) return;
+  if (s.loading) return s.loading;
+  s.loading = (async () => {
+    try {
+      const history = await api('/api/history?session=' + encodeURIComponent(s.id));
+      if (!history.complete) s.view.append(el('div', 'item notice', 'Earlier messages of this session are no longer held here.'));
+      for (const event of history.events) apply(s, event);
+    } finally {
+      const pending = s.pending.splice(0);
+      s.loading = false;
+      s.built = true;
+      for (const event of pending) apply(s, event);
+    }
+  })();
+  return s.loading;
+}
+
+function renderControls() {
+  const s = sessions.get(current);
+  if (!s) return;
+  $('send').hidden = false;
+  $('cancel').hidden = !s.running;
+  $('status').textContent = s.running ? (s.status || 'Working…') : '';
+  $('usage').textContent = s.usage;
+  const box = $('options');
+  if (box.dataset.for === s.id && box.dataset.options === JSON.stringify(s.configOptions)) return;
+  box.dataset.for = s.id;
+  box.dataset.options = JSON.stringify(s.configOptions);
+  box.replaceChildren();
+  for (const option of s.configOptions) box.append(control(s, option));
+}
+
+function control(s, option) {
+  const set = (value) => rpc('session/set_config_option', {sessionId: s.id, configId: option.id, value}).catch(report);
+  if (option.type === 'boolean') {
+    const label = el('label', '', option.name);
+    const box = el('input');
+    box.type = 'checkbox';
+    box.checked = !!option.currentValue;
+    box.onchange = () => set(box.checked);
+    label.prepend(box);
+    return label;
+  }
+  const select = el('select');
+  select.setAttribute('aria-label', option.name);
+  for (const entry of option.options || []) {
+    if (entry.group !== undefined) {
+      const group = el('optgroup');
+      group.label = entry.name;
+      for (const choice of entry.options) group.append(choiceOf(choice));
+      select.append(group);
+    } else select.append(choiceOf(entry));
+  }
+  select.value = option.currentValue;
+  select.onchange = () => set(select.value);
+  return select;
+}
+
+function choiceOf(choice) {
+  const node = el('option', '', choice.name);
+  node.value = choice.value;
+  return node;
+}
+
+function report(error) {
+  const s = sessions.get(current);
+  if (s) {
+    s.view.append(el('div', 'item failed-turn', error.message));
+    scrollDown();
+  } else {
+    $('status').textContent = error.message;
+  }
+}
+
+// The agent's requests, one at a time.
+function nextAsk() {
+  const waiting = asked.size;
+  $('menu').textContent = waiting ? '☰ ' + waiting : '☰';
+  $('menu').classList.toggle('waiting', waiting > 0);
+  if (showing || !waiting) return;
+  const [key, request] = asked.entries().next().value;
+  showing = key;
+  const s = sessions.get(request.params.sessionId);
+  if (s && !s.built) {
+    build(s).then(() => show(key, request, s), () => show(key, request, s));
+  } else {
+    show(key, request, s);
+  }
+}
+
+function show(key, request, s) {
+  if (showing !== key || !asked.has(key)) return;
+  const body = $('ask-body');
+  const buttons = $('ask-buttons');
+  body.replaceChildren();
+  buttons.replaceChildren();
+  if (s && s.id !== current) body.append(el('p', 'reason', 'In ' + name(s)));
+  const answer = (reply) => {
+    api('/api/answer', {id: request.id, ...reply}).catch(report);
+    forget(key);
+  };
+  const button = (text, reply, primary) => {
+    const node = el('button', primary ? 'primary' : '', text);
+    node.type = 'button';
+    node.onclick = () => answer(reply);
+    buttons.append(node);
+    return node;
+  };
+  const later = el('button', '', 'Later');
+  later.type = 'button';
+  later.onclick = () => { closeAsk(); later.blur(); };
+  if (request.method === 'session/request_permission') permission(request.params, s, body, button);
+  else if (request.method === 'elicitation/create') elicitation(request.params, body, button);
+  else if (request.method === EXT + 'next_step') nextStep(request.params, body, button);
+  else {
+    $('ask-title').textContent = 'The agent asks: ' + request.method;
+    body.append(el('pre', '', JSON.stringify(request.params, null, 2)));
+    button('Refuse', {error: {code: -32601, message: 'Not supported by this client'}});
+  }
+  buttons.append(later);
+  $('ask').showModal();
+  // Not the first button, which may allow: a stray Enter must not answer.
+  later.focus();
+}
+
+function closeAsk() {
+  showing = null;
+  if ($('ask').open) $('ask').close();
+  clearInterval($('ask').timer);
+}
+
+function permission(params, s, body, button) {
+  const call = params.toolCall || {};
+  const card = s && s.items.get('c' + call.toolCallId);
+  const title = call.title || (card && card.querySelector('.name').textContent);
+  $('ask-title').textContent = title ? 'Allow: ' + title : 'Allow this tool call?';
+  if (call.kind) body.append(el('p', 'reason', call.kind));
+  if (call.rawInput === undefined && card && card.querySelector('.input').textContent) {
+    body.append(el('pre', '', card.querySelector('.input').textContent));
+  }
+  for (const where of call.locations || []) body.append(el('p', 'reason', where.path));
+  for (const part of call.content || []) {
+    if (part.type === 'content') body.append(el('pre', '', chunkText(part.content)));
+  }
+  if (call.rawInput !== undefined) body.append(el('pre', '', JSON.stringify(call.rawInput, null, 2)));
+  for (const option of params.options) {
+    button(option.name, {result: {outcome: {outcome: 'selected', optionId: option.optionId}}},
+      option.kind === 'allow_once');
+  }
+}
+
+function elicitation(params, body, button) {
+  $('ask-title').textContent = params.message;
+  const property = ((params.requestedSchema || {}).properties || {}).answer || {};
+  if (property.type === 'boolean') {
+    button('Yes', {result: {action: 'accept', content: {answer: true}}}, property.default !== false);
+    button('No', {result: {action: 'accept', content: {answer: false}}}, property.default === false);
+  } else if (property.oneOf) {
+    for (const choice of property.oneOf) {
+      const node = button(choice.title || choice.const, {result: {action: 'accept', content: {answer: choice.const}}},
+        choice.const === property.default);
+      if (choice.description) node.title = choice.description;
+    }
+  } else {
+    const input = el('textarea');
+    input.rows = 3;
+    input.style.width = '100%';
+    body.append(input);
+    const node = button('Send', {}, true);
+    node.onclick = () => {
+      api('/api/answer', {id: asked.get(showing).id, result: {action: 'accept', content: {answer: input.value}}}).catch(report);
+      forget(showing);
+    };
+  }
+  button('Decline', {result: {action: 'decline'}});
+}
+
+function nextStep(params, body, button) {
+  $('ask-title').textContent = params.kind === 'suggestion' ? 'Suggested next steps' : 'Next step';
+  params.steps.forEach((step, index) => {
+    const node = button(step.message, {result: {index}}, index === params.recommended);
+    node.classList.add('step');
+    if (step.reason) node.title = step.reason;
+    const why = el('span', 'reason', step.reason || '');
+    node.append(why);
+  });
+  if (params.autoselectMs) {
+    const deadline = Date.now() + params.autoselectMs;
+    const line = el('p', 'reason');
+    body.append(line);
+    const hold = el('button', 'small', 'Hold');
+    hold.type = 'button';
+    hold.onclick = () => {
+      rpc(EXT + 'hold', {sessionId: params.sessionId}).catch(report);
+      clearInterval($('ask').timer);
+      line.textContent = 'Held.';
+    };
+    body.append(hold);
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      line.textContent = 'The recommended step runs in ' + left + ' s.';
+    };
+    tick();
+    $('ask').timer = setInterval(tick, 250);
+  }
+  button('Dismiss', {result: {cancelled: true}});
+}
+
+$('login-form').onsubmit = async (event) => {
+  event.preventDefault();
+  if (await login($('token').value.trim())) {
+    $('token').value = '';
+    boot();
+  }
+};
+
+$('new-form').onsubmit = async (event) => {
+  event.preventDefault();
+  const cwd = $('cwd').value.trim() || project;
+  localStorage.setItem('cwd', cwd);
+  try {
+    const result = await rpc('session/new', {cwd, mcpServers: []});
+    session(result.sessionId).cwd = cwd;
+    select(result.sessionId);
+  } catch (error) {
+    report(error);
+  }
+};
+
+$('refresh').onclick = refreshSaved;
+$('menu').onclick = () => {
+  if ($('sessions').hidden) {
+    $('sessions').hidden = false;
+    if (window.innerWidth < 900) $('view').hidden = true;
+    refreshSaved();
+  } else if (current) {
+    select(current);
+  }
+  if (!showing && asked.size) nextAsk();
+};
+
+$('prompt-form').onsubmit = async (event) => {
+  event.preventDefault();
+  const text = $('prompt').value;
+  if (!current || !text.trim()) return;
+  $('prompt').value = '';
+  try {
+    await rpc('session/prompt', {sessionId: current, prompt: [{type: 'text', text}]});
+  } catch (error) {
+    $('prompt').value = text;
+    report(error);
+  }
+};
+
+$('prompt').onkeydown = (event) => {
+  if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) $('prompt-form').requestSubmit();
+};
+
+$('cancel').onclick = () => {
+  if (current) rpc('session/cancel', {sessionId: current}).catch(report);
+};
+
+$('ask').oncancel = (event) => {
+  event.preventDefault();
+  closeAsk();
+};
+
+boot();

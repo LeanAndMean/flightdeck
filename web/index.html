@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Flightdeck</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/app.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header>
+  <button id="menu" type="button" aria-label="Sessions">&#9776;</button>
+  <span id="title">Flightdeck</span>
+  <span id="link" title="Connection">&#9679;</span>
+</header>
+
+<section id="login" hidden>
+  <h1>Sign in</h1>
+  <p>Paste this machine's token, as <code>flightdeck token</code> prints it.</p>
+  <form id="login-form">
+    <input id="token" type="password" autocomplete="off" spellcheck="false" aria-label="Token">
+    <button type="submit">Sign in</button>
+  </form>
+  <p id="login-error" class="error"></p>
+</section>
+
+<nav id="sessions" hidden>
+  <form id="new-form">
+    <input id="cwd" spellcheck="false" aria-label="Project directory">
+    <button type="submit">New session</button>
+  </form>
+  <h2>Open here</h2>
+  <ul id="open"></ul>
+  <h2>Saved <button id="refresh" type="button" class="small">Refresh</button></h2>
+  <ul id="saved"></ul>
+</nav>
+
+<main id="view" hidden>
+  <div id="transcript"></div>
+  <div id="status"></div>
+  <form id="prompt-form">
+    <div id="options"></div>
+    <textarea id="prompt" rows="2" placeholder="Message (Ctrl+Enter sends)" aria-label="Message"></textarea>
+    <div class="row">
+      <span id="usage"></span>
+      <button id="cancel" type="button" hidden>Stop</button>
+      <button id="send" type="submit">Send</button>
+    </div>
+  </form>
+</main>
+
+<dialog id="ask">
+  <form id="ask-form" method="dialog">
+    <h2 id="ask-title"></h2>
+    <div id="ask-body"></div>
+    <div id="ask-buttons" class="row"></div>
+  </form>
+</dialog>
+</body>
+</html>

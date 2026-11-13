@@ -1,0 +1,13 @@
+# Changelog
+
+Newest first. Versions follow SemVer (`CLAUDE.md`).
+
+## Unreleased
+
+## 0.1.0 — 2026-11-13
+
+### Added
+
+- A first working dashboard on one machine: `flightdeck` starts `scramjet acp` and serves a page, for phones and desktops, to start and reopen sessions, send prompts and stop turns, follow replies, reasoning and tool calls as they stream, choose the model, thinking level and autopilot, and answer the agent's permission requests, questions and next steps.
+- A page that slept or reloaded catches up on what it missed; several pages can follow one session, and the first to answer a request answers it.
+- Sign-in with a token kept in `~/.config/flightdeck/token` (`flightdeck token`), and the checks in [the design](docs/DESIGN.md#threat-model) against other sites and other hosts.
