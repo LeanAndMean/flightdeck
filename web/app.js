@@ -190,7 +190,7 @@ function session(id) {
   let s = sessions.get(id);
   if (!s) {
     s = {id, cwd: '', title: null, running: false, configOptions: [], built: false, loading: false,
-      pending: [], lastSeq: 0, view: el('div'), items: new Map(), status: '', usage: ''};
+      pending: [], lastSeq: 0, view: el('div'), items: new Map(), status: '', usage: '', commands: []};
     sessions.set(id, s);
   }
   return s;
@@ -370,6 +370,9 @@ function update(s, u) {
     case 'config_option_update':
       s.configOptions = u.configOptions || s.configOptions;
       break;
+    case 'available_commands_update':
+      s.commands = u.availableCommands || [];
+      break;
     case 'session_info_update':
       if (u.title) s.title = u.title;
       break;
@@ -495,6 +498,7 @@ async function select(id, keepList) {
   $('transcript').replaceChildren(s.view);
   renderList();
   renderControls();
+  renderCommands();
   await build(s);
   renderControls();
   scrollDown();
@@ -749,6 +753,7 @@ $('prompt-form').onsubmit = async (event) => {
   const text = $('prompt').value;
   if (!current || !text.trim()) return;
   $('prompt').value = '';
+  renderCommands();
   try {
     await rpc('session/prompt', {sessionId: current, prompt: [{type: 'text', text}]});
   } catch (error) {
@@ -757,8 +762,72 @@ $('prompt-form').onsubmit = async (event) => {
   }
 };
 
+// The session's commands matching what is typed while it is `/` and a name: names starting
+// with it first, then those containing it.
+let chosen = 0;
+
+function matching() {
+  const s = sessions.get(current);
+  const typed = /^\/(\S*)$/.exec($('prompt').value);
+  if (!s || !typed) return [];
+  const word = typed[1].toLowerCase();
+  const starts = [], contains = [];
+  for (const command of s.commands) {
+    const name = command.name.toLowerCase();
+    if (name.startsWith(word) || name.split(':').pop().startsWith(word)) starts.push(command);
+    else if (name.includes(word)) contains.push(command);
+  }
+  return starts.concat(contains);
+}
+
+function renderCommands() {
+  const list = $('commands');
+  const found = matching();
+  list.hidden = !found.length;
+  chosen = Math.min(chosen, Math.max(found.length - 1, 0));
+  list.replaceChildren(...found.map((command, index) => {
+    const row = el('li', index === chosen ? 'chosen' : '');
+    row.setAttribute('role', 'option');
+    row.setAttribute('aria-selected', String(index === chosen));
+    row.append(el('span', 'name', '/' + command.name));
+    if (command.input && command.input.hint) row.append(el('span', 'hint', command.input.hint));
+    if (command.description) row.append(el('span', 'description', command.description));
+    row.onmousedown = (event) => event.preventDefault();
+    row.onclick = () => pick(command);
+    return row;
+  }));
+  if (!list.hidden) list.children[chosen].scrollIntoView({block: 'nearest'});
+}
+
+function pick(command) {
+  $('prompt').value = '/' + command.name + ' ';
+  $('prompt').focus();
+  renderCommands();
+}
+
+$('prompt').oninput = () => {
+  chosen = 0;
+  renderCommands();
+};
+
 $('prompt').onkeydown = (event) => {
-  if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) $('prompt-form').requestSubmit();
+  if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+    $('prompt-form').requestSubmit();
+    return;
+  }
+  const found = $('commands').hidden ? [] : matching();
+  if (!found.length) return;
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    chosen = (chosen + (event.key === 'ArrowDown' ? 1 : found.length - 1)) % found.length;
+    renderCommands();
+  } else if (event.key === 'Tab' || (event.key === 'Enter' && !event.shiftKey)) {
+    pick(found[chosen]);
+  } else if (event.key === 'Escape') {
+    $('commands').hidden = true;
+  } else {
+    return;
+  }
+  event.preventDefault();
 };
 
 $('cancel').onclick = () => {

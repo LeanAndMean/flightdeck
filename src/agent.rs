@@ -35,7 +35,8 @@ pub struct Session {
 struct Inner {
     stdin: Option<mpsc::UnboundedSender<String>>,
     next_id: u64,
-    waiting: HashMap<u64, oneshot::Sender<Value>>,
+    /// Requests awaiting an answer, and for `session/new` its project.
+    waiting: HashMap<u64, (oneshot::Sender<Value>, Option<String>)>,
     /// The agent's requests not yet answered, by their id as JSON text.
     asked: BTreeMap<String, Value>,
     log: VecDeque<Arc<Event>>,
@@ -205,7 +206,9 @@ impl Agent {
             inner.next_id += 1;
             let id = inner.next_id;
             let (sender, receiver) = oneshot::channel();
-            inner.waiting.insert(id, sender);
+            let opens =
+                (method == "session/new").then(|| params["cwd"].as_str().unwrap_or("").to_owned());
+            inner.waiting.insert(id, (sender, opens));
             let message = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params});
             if !write(&inner, &message) {
                 inner.waiting.remove(&id);
@@ -249,12 +252,22 @@ impl Agent {
         };
         let method = message["method"].as_str().map(str::to_owned);
         let Some(method) = method else {
-            let sender = message["id"]
+            let waiting = message["id"]
                 .as_u64()
                 .and_then(|id| self.lock().waiting.remove(&id));
-            if let Some(sender) = sender {
-                let _ = sender.send(message);
+            let Some((sender, opens)) = waiting else {
+                return;
+            };
+            // Opened before the next line is read, so the session's history holds the updates
+            // that follow the answer.
+            let result = &message["result"];
+            if let (Some(cwd), Some(id)) = (opens, result["sessionId"].as_str()) {
+                self.opened(id, &cwd, None);
+                let opened = json!({"kind": "opened", "sessionId": id, "cwd": cwd,
+                    "configOptions": result["configOptions"]});
+                self.publish(opened, true);
             }
+            let _ = sender.send(message);
             return;
         };
         let params = &message["params"];
@@ -380,6 +393,21 @@ mod tests {
         let (events, complete) = agent.history("b");
         assert_eq!(events.len(), 1);
         assert!(!complete);
+    }
+
+    #[test]
+    fn a_new_session_opens_before_the_updates_after_its_answer() {
+        let agent = agent();
+        let (sender, mut answer) = oneshot::channel();
+        agent.lock().waiting.insert(1, (sender, Some("/p".into())));
+        agent.received(r#"{"jsonrpc":"2.0","id":1,"result":{"sessionId":"a","configOptions":[]}}"#);
+        agent.received(r#"{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"a","update":{"sessionUpdate":"available_commands_update","availableCommands":[]}}}"#);
+        assert_eq!(answer.try_recv().unwrap()["result"]["sessionId"], "a");
+        let (events, complete) = agent.history("a");
+        assert!(complete);
+        assert_eq!(events.len(), 2);
+        assert!(events[1].text.contains("available_commands_update"));
+        assert_eq!(agent.session("a").unwrap().cwd, "/p");
     }
 
     #[test]

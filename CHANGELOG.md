@@ -4,6 +4,16 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.3.0 — 2026-11-13
+
+### Added
+
+- Typing `/` in the message box offers the session's commands and skills, with their arguments and descriptions; tap one, or pick it with the arrow keys and Tab or Enter.
+
+### Fixed
+
+- A new session no longer loses what the agent sends right after starting it, such as its list of commands.
+
 ## 0.2.0 — 2026-11-13
 
 ### Added

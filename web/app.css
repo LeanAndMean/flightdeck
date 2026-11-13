@@ -51,6 +51,14 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace,
 #options { display: flex; flex-wrap: wrap; gap: .4em; }
 #options select { max-width: 100%; font-size: .85em; }
 #options label { font-size: .85em; display: flex; align-items: center; gap: .3em; }
+#commands { border: 1px solid var(--line); border-radius: 8px; background: var(--card); max-height: 40dvh; overflow-y: auto; }
+#commands li { padding: .4em .6em; cursor: pointer; }
+#commands li + li { border-top: 1px solid var(--line); }
+#commands li.chosen { background: var(--user); }
+#commands .name { font-weight: 600; }
+#commands .hint, #commands .description { color: var(--dim); font-size: .85em; }
+#commands .hint { margin-left: .5em; }
+#commands .description { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row { display: flex; gap: .5em; align-items: center; justify-content: flex-end; }
 #usage { flex: 1; color: var(--dim); font-size: .8em; }
 dialog { border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--fg); width: min(40em, 94vw); max-height: 90dvh; padding: 1em; }

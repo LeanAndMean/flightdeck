@@ -372,14 +372,6 @@ async fn rpc(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
     let result = agent.request(&method, params.clone()).await;
     if let Ok(result) = &result {
         match method.as_str() {
-            "session/new" => {
-                let id = result["sessionId"].as_str().unwrap_or("");
-                let cwd = params["cwd"].as_str().unwrap_or("");
-                agent.opened(id, cwd, None);
-                let opened = json!({"kind": "opened", "sessionId": id, "cwd": cwd,
-                    "configOptions": result["configOptions"]});
-                agent.publish(opened, true);
-            }
             "session/load" | "session/resume" => {
                 let cwd = params["cwd"].as_str().unwrap_or("");
                 agent.opened(&session, cwd, body["title"].as_str().map(str::to_owned));
