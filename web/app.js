@@ -526,27 +526,73 @@ function renderList() {
     list.append(row);
   }
   if (!sessions.size) list.append(el('li', 'where', 'None yet.'));
+  renderSaved();
   const s = sessions.get(current);
   $('title').textContent = s ? name(s) : $('title').dataset.machine || $('title').textContent;
 }
 
-async function refreshSaved() {
-  const list = $('saved');
+// The saved sessions, a page of the agent's list at a time; the filter looks through those read.
+let saved = {rows: [], cursor: null, reading: 0};
+
+async function refreshSaved(more) {
+  const reading = ++saved.reading;
   let result;
   try {
-    result = await rpc('session/list', {});
+    result = await rpc('session/list', more === true && saved.cursor ? {cursor: saved.cursor} : {});
   } catch (error) {
-    list.replaceChildren(el('li', 'error', error.message));
+    if (reading === saved.reading) $('saved').replaceChildren(el('li', 'error', error.message));
     return;
   }
+  if (reading !== saved.reading) return;
+  saved.rows = (more === true ? saved.rows : []).concat(result.sessions);
+  saved.cursor = result.nextCursor || null;
+  renderSaved();
+}
+
+function renderSaved() {
+  const list = $('saved');
+  const wanted = $('saved-filter').value.trim().toLowerCase();
+  const shown = saved.rows.filter((row) => !wanted ||
+    ((row.title || '') + '\n' + row.cwd + '\n' + row.sessionId).toLowerCase().includes(wanted));
   list.replaceChildren();
-  for (const saved of result.sessions) {
-    const row = el('li', 'session');
-    row.append(el('div', '', saved.title || saved.sessionId), el('div', 'where', saved.cwd + ' · ' + (saved.updatedAt || '')));
-    row.onclick = () => reopen(saved);
-    list.append(row);
+  for (const row of shown) {
+    const item = el('li', 'session');
+    item.append(el('div', '', row.title || row.sessionId), el('div', 'where', row.cwd + ' · ' + (row.updatedAt || '')));
+    if (sessions.has(row.sessionId)) item.append(el('div', 'where', 'Open here'));
+    else item.append(deleteButton(row));
+    item.onclick = () => reopen(row);
+    list.append(item);
   }
-  if (!result.sessions.length) list.append(el('li', 'where', 'None.'));
+  if (!shown.length) list.append(el('li', 'where', saved.rows.length ? 'None matches.' : 'None.'));
+  $('saved-more').hidden = !saved.cursor;
+}
+
+// Deleted on a second press, so a stray tap deletes nothing.
+function deleteButton(row) {
+  const button = el('button', 'small', 'Delete');
+  button.type = 'button';
+  button.onclick = async (event) => {
+    event.stopPropagation();
+    if (!button.classList.contains('confirm')) {
+      button.classList.add('confirm');
+      button.textContent = 'Delete it?';
+      setTimeout(() => {
+        button.classList.remove('confirm');
+        button.textContent = 'Delete';
+      }, 4000);
+      return;
+    }
+    button.disabled = true;
+    try {
+      await rpc('session/delete', {sessionId: row.sessionId});
+      saved.rows = saved.rows.filter((other) => other.sessionId !== row.sessionId);
+      renderSaved();
+    } catch (error) {
+      button.disabled = false;
+      report(error);
+    }
+  };
+  return button;
 }
 
 async function reopen(saved) {
@@ -925,6 +971,8 @@ $('new-form').onsubmit = async (event) => {
 };
 
 $('refresh').onclick = refreshSaved;
+$('saved-more').onclick = () => refreshSaved(true);
+$('saved-filter').oninput = renderSaved;
 $('machine').onchange = () => choose($('machine').value);
 $('menu').onclick = () => {
   if ($('sessions').hidden) {

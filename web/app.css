@@ -24,6 +24,8 @@ a.button { display: inline-block; padding: .4em .9em; border-radius: 8px; text-d
 #signin-list .reason { display: block; color: var(--dim); font-size: .85em; }
 #ask-body .code { font-size: 1.1em; overflow-wrap: anywhere; }
 button.small { padding: .1em .5em; font-size: .8em; }
+button.confirm { border-color: var(--bad); color: var(--bad); }
+#saved-filter { width: 100%; margin-bottom: .5em; }
 input, textarea, select { font: inherit; color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: .45em .6em; }
 .error { color: var(--bad); white-space: pre-wrap; }
 #login, #sessions { padding: 1em; overflow: auto; }

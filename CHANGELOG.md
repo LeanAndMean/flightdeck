@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.11.0 — 2026-11-13
+
+### Added
+
+- The saved sessions: a filter by name, project or id, a More button past the first 50, and Delete (pressed twice) for a session not open here.
+
 ## 0.10.0 — 2026-11-13
 
 ### Added

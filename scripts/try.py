@@ -7,7 +7,7 @@ and Flightdeck in front of it on a free local port.
 `browser` drives headless Chromium through a journey (sign in, a session, a turn with a
 permission, a reload in the middle of a turn, images attached and sent, `!` commands, `/compact`, a saved
 session reopened, its tree: going back to edit a prompt, a label, a fork; a question answered,
-`/branch`, `/usage`, `/rename`, `/export`, `/reload`) and saves screenshots
+`/branch`, `/usage`, `/rename`, `/export`, `/reload`, the saved list paged, filtered and a session deleted) and saves screenshots
 in the scratch directory, whose path is printed; it is removed only by hand. `FLIGHTDECK_CHROMIUM`
 names a Chromium other than Playwright's own. `markdown` renders the `MARKDOWN` cases in Chromium
 and needs no Scramjet.
@@ -518,6 +518,35 @@ def browser(url, token, work, far):
         other.click('#send')
         expect(other.locator('.item.notice').last).to_contain_text('read again')
         shot(other, 'renamed-exported')
+        # The saved list: a second page, a filter, a session deleted on a second press.
+        first = min(glob.glob(os.path.join(work, 'home', 'state', 'scramjet', 'sessions', '*', '*.jsonl')),
+                    key=os.path.getmtime)
+        for n in range(50):
+            copy = os.path.join(os.path.dirname(first), '1000000000%03d-1.jsonl' % n)
+            shutil.copyfile(first, copy)
+            os.utime(copy, (1600000000 + n, 1600000000 + n))
+        other.click('#refresh')
+        saved = other.locator('#saved li.session')
+        expect(saved).to_have_count(50)
+        other.click('#saved-more')
+        expect(saved).to_have_count(53)
+        expect(other.locator('#saved-more')).to_be_hidden()
+        other.fill('#saved-filter', 'renamed')
+        expect(saved).to_have_count(1)
+        expect(saved).to_contain_text('Open here')
+        expect(saved.locator('button')).to_have_count(0)
+        other.fill('#saved-filter', '1000000000007')
+        expect(saved).to_have_count(1)
+        saved.locator('button').click()
+        expect(saved.locator('button')).to_have_text('Delete it?')
+        assert os.path.exists(copy.replace('049', '007'))
+        shot(other, 'saved-delete')
+        saved.locator('button').click()
+        expect(other.locator('#saved')).to_contain_text('None matches.')
+        assert not os.path.exists(copy.replace('049', '007'))
+        other.fill('#saved-filter', '')
+        expect(saved).to_have_count(52)
+        other.click('#open li.session')
         # Another machine, through home: a session there, a turn with its permission, a reload.
         other.select_option('#machine', 'far')
         expect(other.locator('#open')).to_contain_text('None yet.')
