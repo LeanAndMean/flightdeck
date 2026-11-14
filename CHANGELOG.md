@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.25.0 — 2026-11-14
+
+### Changed
+
+- The saved sessions show how long ago each was last changed, as Scramjet's `/resume` does (`now`, `5m`, `3h`, `2d`, `1w`, `4mo`, `1y`), instead of a UTC timestamp; the local date and time show on hover.
+
 ## 0.24.0 — 2026-11-14
 
 ### Changed

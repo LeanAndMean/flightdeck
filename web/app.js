@@ -774,6 +774,20 @@ async function refreshSaved(more) {
   renderSaved();
 }
 
+// Scramjet's `/resume` ages: now, 5m, 3h, 2d, 1w, 4mo, 1y.
+function age(when) {
+  const minutes = Math.max(0, Math.floor((Date.now() - new Date(when)) / 60000));
+  const days = Math.floor(minutes / 1440);
+  if (Number.isNaN(minutes)) return when;
+  if (minutes < 1) return 'now';
+  if (minutes < 60) return minutes + 'm';
+  if (minutes < 1440) return Math.floor(minutes / 60) + 'h';
+  if (days < 7) return days + 'd';
+  if (days < 30) return Math.floor(days / 7) + 'w';
+  if (days < 365) return Math.floor(days / 30) + 'mo';
+  return Math.floor(days / 365) + 'y';
+}
+
 function renderSaved() {
   const list = $('saved');
   const wanted = $('saved-filter').value.trim().toLowerCase();
@@ -782,7 +796,9 @@ function renderSaved() {
   list.replaceChildren();
   for (const row of shown) {
     const item = el('li', 'session');
-    item.append(el('div', '', row.title || row.sessionId), el('div', 'where', row.cwd + ' · ' + (row.updatedAt || '')));
+    const where = el('div', 'where', row.cwd + (row.updatedAt ? ' · ' + age(row.updatedAt) : ''));
+    if (row.updatedAt) where.title = new Date(row.updatedAt).toLocaleString();
+    item.append(el('div', '', row.title || row.sessionId), where);
     if (sessions.has(row.sessionId)) item.append(el('div', 'where', 'Open here'));
     else item.append(deleteButton(row));
     item.onclick = () => reopen(row);
