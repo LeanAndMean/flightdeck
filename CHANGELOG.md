@@ -4,6 +4,13 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.25.1 — 2026-11-14
+
+### Fixed
+
+- On a phone, the usage line no longer wraps onto two lines beside Stop during a turn: it is cut with an ellipsis, the whole of it on hover and in the Usage dialog.
+- A running session's dot in the list of those open sits before its name again, not on a line of its own.
+
 ## 0.25.0 — 2026-11-14
 
 ### Changed

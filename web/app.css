@@ -65,7 +65,7 @@ li.session { padding: .25em 1ch .25em calc(1ch - 2px); border-left: 2px solid tr
 li.session:hover { background: var(--selected); border-left-color: var(--accent); }
 li.session + li.session { margin-top: .5em; }
 li.session .where { color: var(--dim); overflow-wrap: anywhere; }
-li.session.running::before { content: "\25CF "; color: var(--accent); }
+li.session.running > div:first-child::before { content: "\25CF\A0"; color: var(--accent); }
 li.session button { margin-top: .2em; }
 main { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 main[hidden] { display: none; }
@@ -159,6 +159,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); 
 .grow { flex: 1; min-width: 0; }
 button.link { border: 0; background: none; padding: 0; color: var(--dim); text-align: left; }
 button.link:hover { color: var(--accent); }
+#usage { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #asked { color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 li.session .asks { color: var(--accent); }
 #usage-body h3 { font-size: 1em; color: var(--heading); margin: 1em 0 .3em; }

@@ -926,7 +926,7 @@ function renderControls() {
   $('send').hidden = false;
   $('cancel').hidden = !s.running && !s.bash;
   $('status').textContent = s.running ? (s.status || 'Working…') : s.bash ? 'Running a ! command…' : '';
-  $('usage').textContent = s.usage || 'Usage';
+  $('usage').textContent = $('usage').title = s.usage || 'Usage';
   const asking = !!s.question && !s.running;
   $('asked').hidden = !asking;
   $('asked').textContent = asking ? 'Your next message answers: ' + s.question.split('\n').find((line) => line.trim()) : '';
