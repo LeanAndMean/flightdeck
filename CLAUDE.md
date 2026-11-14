@@ -18,7 +18,7 @@ cargo build --offline
 uv run --offline --no-project --with playwright python scripts/try.py --scramjet PATH browser
 ```
 
-For a change to `web/markdown.js`, `scripts/try.py markdown` renders its cases (`MARKDOWN` in that script) in Chromium alone, with no server; add a case with each fix. `FLIGHTDECK_CHROMIUM` points it at a Chromium of your own when Playwright's is not downloaded. Read its screenshots, then delete the scratch directory it prints. Extend the journey when a feature is added. Under WSL with mirrored networking, `--windows-peer PATH/scramjet.exe` plays the other machine on Windows (after `scripts/build-windows.sh --release`, and Scramjet's own MinGW build); run it after a change to the relay or to code under a `cfg`.
+For a change to `web/markdown.js`, `scripts/try.py markdown` renders its cases (`MARKDOWN` in that script) in Chromium alone, with no server; add a case with each fix. `FLIGHTDECK_CHROMIUM` points it at a Chromium of your own when Playwright's is not downloaded. Read its screenshots, then delete the scratch directory it prints. Extend the journey when a feature is added. After a change to `web/app.css`, run it again with `--dark` and look at both schemes. Under WSL with mirrored networking, `--windows-peer PATH/scramjet.exe` plays the other machine on Windows (after `scripts/build-windows.sh --release`, and Scramjet's own MinGW build); run it after a change to the relay or to code under a `cfg`.
 
 ## Versioning
 

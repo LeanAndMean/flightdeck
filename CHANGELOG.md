@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.24.0 — 2026-11-14
+
+### Changed
+
+- The page has a terminal's look, close to Scramjet's full screen: one monospace font, dense lines, the transcript's blocks as bands of color across the width (the user's message after a `›`, tool calls green when done and red when failed, with `✓` and `✗`), Markdown headings in color at the text's size, and the message box between two rules after a `>`, the model and level below it. Colors are Scramjet's `scramjet-dark` theme in dark mode and `pi-light` in light mode.
+
 ## 0.23.0 — 2026-11-13
 
 ### Added

@@ -26,6 +26,17 @@ Turned down:
 - **Server-sent events for the stream, POST for the rest,** not WebSockets: nothing more to depend on, the browser's `EventSource` reconnects on its own and sends the last event's number, which is just what catching up needs, and proxies such as Tailscale Serve pass it unchanged.
 - **Plain HTML, CSS and JavaScript,** embedded in the program: no build step, no framework, no third-party script.
 
+## Look
+
+**A terminal's look, close to Scramjet's full screen** (the author's choice, 2026-11-14, over Scramjet's themes on an ordinary web layout and over a look of the agent's own): someone who uses Scramjet in a terminal finds the same transcript here, and a dense console suits a phone's narrow screen, where every line counts. In `web/app.css`:
+
+- **One monospace font at one size,** the system's own (`ui-monospace`, Cascadia, SF Mono, Menlo, Consolas, DejaVu Sans Mono, then `monospace`): the CSP loads no web fonts, and each platform has a good one. 14px on phones (about 45 columns on a 390px screen), 13.5px from 900px wide. Headings keep the text's size, told apart by color and weight, as in a terminal. Fields take at least 16px where the pointer is coarse, since phones zoom into smaller ones on focus.
+- **Colors from Scramjet's built-in themes:** `scramjet-dark` when the system prefers dark, `pi-light` otherwise, the same roles (accent, user message, tool pending, done and failed, custom message, Markdown's heading, link and code, diff). Not the user's own Scramjet theme: the page cannot read it, and a picker would be one more setting for little gain.
+- **Blocks as bands across the width,** a blank line apart, text one column in: the user's message on its band after a `›`, a tool call on its pending, done (`✓`) or failed (`✗`) band, a compaction on the custom message's, thinking in italics. No rounded corners or shadows; buttons and fields are thin square boxes, the main action in the accent color.
+- **The message box between two accent rules after a `>`,** as the full screen's editor, the status line ("Working…") above it, and below it what it sends with, the model and level in dim text as the footer's right side, then the buttons and usage.
+
+`scripts/try.py browser` plays the journey in the light scheme, `--dark` in the dark one; check both at a phone's and a desktop's size after a change to the look.
+
 ## How it relays
 
 - One `scramjet acp` process per Flightdeck, started at the first request and again after it exits, with the `scramjet acp` options given after `--`. ACP lets one connection hold many sessions; each keeps its own project.

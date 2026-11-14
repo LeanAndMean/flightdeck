@@ -49,11 +49,11 @@
   <div id="transcript"></div>
   <div id="status"></div>
   <form id="prompt-form">
-    <div id="options"></div>
     <ul id="commands" role="listbox" aria-label="Commands" hidden></ul>
     <div id="asked" hidden></div>
-    <textarea id="prompt" rows="2" placeholder="Message, / for commands, ! to run one (Ctrl+Enter sends)" aria-label="Message"></textarea>
+    <div id="prompt-line"><textarea id="prompt" rows="2" placeholder="Message, / for commands, ! to run one (Ctrl+Enter sends)" aria-label="Message"></textarea></div>
     <ul id="attached" aria-label="Images to send" hidden></ul>
+    <div id="options"></div>
     <div class="row">
       <button id="attach" type="button" aria-label="Attach images">Image</button>
       <input id="attach-file" type="file" accept="image/*" multiple hidden>

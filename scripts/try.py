@@ -327,7 +327,7 @@ PASTE = """async () => {
 }"""
 
 
-def browser(url, token, work, far):
+def browser(url, token, work, far, scheme='light'):
     from playwright.sync_api import expect, sync_playwright
     shots = []
 
@@ -338,7 +338,8 @@ def browser(url, token, work, far):
 
     with sync_playwright() as playwright:
         chromium = playwright.chromium.launch(executable_path=os.environ.get('FLIGHTDECK_CHROMIUM'))
-        phone = chromium.new_context(viewport={'width': 390, 'height': 780}, device_scale_factor=2)
+        phone = chromium.new_context(viewport={'width': 390, 'height': 780}, device_scale_factor=2,
+                                     color_scheme=scheme)
         page = phone.new_page()
         errors = []
         page.on('pageerror', lambda error: errors.append(str(error)))
@@ -425,7 +426,7 @@ def browser(url, token, work, far):
         expect(page.locator('.tool pre.input').first).to_be_hidden()
         shot(page, 'turn-done')
         # A second browser, a desktop's, sees the same session.
-        desk = chromium.new_context(viewport={'width': 1280, 'height': 800},
+        desk = chromium.new_context(viewport={'width': 1280, 'height': 800}, color_scheme=scheme,
                                     permissions=['clipboard-read', 'clipboard-write', 'notifications'])
         desk.add_cookies(phone.cookies())
         desk.add_init_script(NOTIFY_SPY)
@@ -956,6 +957,7 @@ def main():
     parser.add_argument('--windows-peer', metavar='SCRAMJET_EXE',
                         help="run the far machine on this machine's Windows, with this scramjet.exe "
                         "and scripts/build-windows.sh --release's flightdeck.exe (WSL with mirrored networking)")
+    parser.add_argument('--dark', action='store_true', help='the browsers prefer a dark color scheme')
     parser.add_argument('mode', choices=['serve', 'browser', 'markdown'])
     arguments = parser.parse_args()
     if arguments.mode == 'markdown':
@@ -980,7 +982,7 @@ def main():
             print('project:', project)
             process.wait()
         else:
-            for path in browser(url, token, work, far):
+            for path in browser(url, token, work, far, 'dark' if arguments.dark else 'light'):
                 print('shot:', path)
             for log in ('home', 'peer'):
                 log = os.path.join(work, log, 'flightdeck.log')
