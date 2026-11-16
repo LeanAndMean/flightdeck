@@ -4,6 +4,21 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.26.0 — 2026-11-16
+
+### Changed
+
+- A designed sign-in page: a framed box in the middle of the screen, Flightdeck's name in its frame, a labelled token field and how to get a token; no empty header above it.
+- A quieter, more even page: separators barely off the background, buttons, fields and choices of one height, the message box's rules in the accent color only while it has the focus, and Flightdeck's name in a desktop's header.
+- The sidebar is in named groups (New session, Open here with its count, Saved, This browser, which holds the notifications switch). Each session takes one line for its name, a mark (`●` running, `?` waiting for you) and its action, and one for its project, cut from the start so the project's own name shows; the open one is marked. On a desktop, Close and Delete show when the row is pointed at.
+- On a desktop with no session chosen, a note says so where the conversation would be.
+- On a phone, a permission's or question's answers fill each line they wrap onto.
+
+### Fixed
+
+- An edit's diff no longer ends in a blank line.
+- A queued message's `›` stays beside its text instead of on a line of its own.
+
 ## 0.25.1 — 2026-11-14
 
 ### Fixed

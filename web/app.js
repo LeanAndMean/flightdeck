@@ -659,7 +659,9 @@ function toolContent(content) {
     } else if (part.type === 'content') {
       const text = chunkText(part.content);
       const fenced = FENCED_DIFF.exec(text);
-      nodes.push(fenced ? diffView(null, fenced[1].split('\n').map((line) => [line[0], line.slice(1)])) : text);
+      // Every line of Scramjet's diff has its mark and number: an empty one is the text's end.
+      nodes.push(fenced ? diffView(null, fenced[1].split('\n').filter((line) => line !== '')
+        .map((line) => [line[0], line.slice(1)])) : text);
     } else {
       nodes.push('[' + part.type + ']');
     }
@@ -732,24 +734,40 @@ function name(s) {
   return s.title || (s.cwd ? s.cwd.split(/[\\/]/).pop() : s.id);
 }
 
+// A row of the session lists: a state mark, the name and an action on one line, then where it is,
+// cut from its start so the project's own name stays in sight.
+function sessionRow(title, cwd, when, mark) {
+  const row = el('li', 'session');
+  row.append(el('span', 'mark', mark || ''), el('div', 'name', title));
+  row.lastChild.title = title;
+  const where = el('div', 'where');
+  where.append(el('bdi', '', cwd + (when ? ' · ' + age(when) : '')));
+  where.title = cwd + (when ? '\n' + new Date(when).toLocaleString() : '');
+  row.append(where);
+  return row;
+}
+
 function renderList() {
   const list = $('open');
   list.replaceChildren();
   for (const s of sessions.values()) {
-    const row = el('li', 'session' + (s.running ? ' running' : ''));
-    row.append(el('div', '', name(s)), el('div', 'where', s.cwd));
-    if (s.question && !s.running) row.append(el('div', 'asks', 'Waiting for your answer'));
-    const close = el('button', 'small', 'Close');
+    const waiting = s.question && !s.running;
+    const row = sessionRow(name(s), s.cwd, null, s.running ? '\u25CF' : waiting ? '?' : '');
+    if (s.running) row.classList.add('running');
+    if (s.id === current) row.classList.add('current');
+    if (waiting) row.append(el('div', 'asks', 'Waiting for your answer'));
+    const close = el('button', 'action', 'Close');
     close.type = 'button';
     close.onclick = (event) => {
       event.stopPropagation();
       rpc('session/close', {sessionId: s.id}).catch(report);
     };
-    row.append(close);
+    row.insertBefore(close, row.querySelector('.where'));
     row.onclick = () => select(s.id);
     list.append(row);
   }
-  if (!sessions.size) list.append(el('li', 'where', 'None yet.'));
+  $('open-count').textContent = sessions.size ? String(sessions.size) : '';
+  if (!sessions.size) list.append(el('li', 'empty', 'None yet.'));
   renderSaved();
   const s = sessions.get(current);
   $('title').textContent = s ? name(s) : $('title').dataset.machine || $('title').textContent;
@@ -795,16 +813,13 @@ function renderSaved() {
     ((row.title || '') + '\n' + row.cwd + '\n' + row.sessionId).toLowerCase().includes(wanted));
   list.replaceChildren();
   for (const row of shown) {
-    const item = el('li', 'session');
-    const where = el('div', 'where', row.cwd + (row.updatedAt ? ' · ' + age(row.updatedAt) : ''));
-    if (row.updatedAt) where.title = new Date(row.updatedAt).toLocaleString();
-    item.append(el('div', '', row.title || row.sessionId), where);
-    if (sessions.has(row.sessionId)) item.append(el('div', 'where', 'Open here'));
-    else item.append(deleteButton(row));
+    const open = sessions.has(row.sessionId);
+    const item = sessionRow(row.title || row.sessionId, row.cwd, row.updatedAt);
+    item.insertBefore(open ? el('span', 'tag', 'Open here') : deleteButton(row), item.querySelector('.where'));
     item.onclick = () => reopen(row);
     list.append(item);
   }
-  if (!shown.length) list.append(el('li', 'where', saved.rows.length ? 'None matches.' : 'None.'));
+  if (!shown.length) list.append(el('li', 'empty', saved.rows.length ? 'None matches.' : 'None.'));
   $('saved-more').hidden = !saved.cursor;
   renderProjects();
 }
@@ -836,7 +851,7 @@ function renderProjects() {
 
 // Deleted on a second press, so a stray tap deletes nothing.
 function deleteButton(row) {
-  const button = el('button', 'small', 'Delete');
+  const button = el('button', 'action', 'Delete');
   button.type = 'button';
   button.onclick = async (event) => {
     event.stopPropagation();
@@ -2335,6 +2350,7 @@ $('ask').oncancel = (event) => {
 // Notifications need a secure page: `https://`, as through Tailscale Serve, or `127.0.0.1`.
 if ('Notification' in window && window.isSecureContext) {
   $('notify-row').hidden = false;
+  $('browser-heading').hidden = false;
   $('notify').checked = notifying();
   $('notify').onchange = () => setNotify($('notify').checked).catch(report);
   if (navigator.serviceWorker) {
