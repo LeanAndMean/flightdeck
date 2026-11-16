@@ -32,6 +32,15 @@ pub struct Session {
     pub running: usize,
     /// The question the agent's last turn ended on, which the next prompt answers.
     pub question: Option<String>,
+    /// When it was last opened or sent anything, in milliseconds since the epoch.
+    pub updated: u64,
+    /// How its last turn ended: the prompt's `stopReason`, or `failed`.
+    pub ended: Option<String>,
+}
+
+fn now() -> u64 {
+    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    since.map_or(0, |since| since.as_millis() as u64)
 }
 
 #[derive(Default)]
@@ -130,7 +139,8 @@ impl Agent {
         let sessions: Vec<Value> = (inner.sessions.iter())
             .map(|(id, session)| {
                 json!({"sessionId": id, "cwd": session.cwd, "title": session.title,
-                    "running": session.running > 0, "question": session.question})
+                    "running": session.running > 0, "question": session.question,
+                    "updated": session.updated, "ended": session.ended})
             })
             .collect();
         let asked: Vec<&Value> = inner.asked.values().collect();
@@ -144,6 +154,11 @@ impl Agent {
             .or(message["message"]["params"]["sessionId"].as_str())
             .map(str::to_owned);
         let mut inner = self.lock();
+        if let Some(id) = &session
+            && let Some(known) = inner.known(id)
+        {
+            known.updated = now();
+        }
         inner.seq += 1;
         let mut message = message;
         message["seq"] = json!(inner.seq);
@@ -369,6 +384,8 @@ impl Agent {
             title,
             running: 0,
             question: None,
+            updated: now(),
+            ended: None,
         };
         let mut inner = self.lock();
         inner.renamed.remove(id);
@@ -384,8 +401,17 @@ impl Agent {
         inner.sessions.remove(&id);
     }
 
-    /// Counts a turn of the session in (`true`) or out; whether any is left running.
-    pub fn running(&self, id: &str, running: bool) -> bool {
+    /// Counts a turn in; whether any is left running.
+    pub fn started(&self, id: &str) -> bool {
+        self.running(id, true, None)
+    }
+
+    /// Counts a turn out, ended as `how`; whether any is left running.
+    pub fn ended(&self, id: &str, how: &str) -> bool {
+        self.running(id, false, Some(how))
+    }
+
+    fn running(&self, id: &str, running: bool, how: Option<&str>) -> bool {
         let mut inner = self.lock();
         let Some(session) = inner.known(id) else {
             return false;
@@ -395,7 +421,10 @@ impl Agent {
                 session.running += 1;
                 session.question = None;
             }
-            false => session.running = session.running.saturating_sub(1),
+            false => {
+                session.running = session.running.saturating_sub(1);
+                session.ended = how.map(str::to_owned);
+            }
         }
         session.running > 0
     }
@@ -499,13 +528,27 @@ mod tests {
     fn a_session_runs_until_its_last_turn_ends() {
         let agent = agent();
         agent.opened("a", "/p", None);
-        assert!(agent.running("a", true));
-        assert!(agent.running("a", true));
-        assert!(agent.running("a", false));
+        assert!(agent.started("a"));
+        assert!(agent.started("a"));
+        assert!(agent.ended("a", "cancelled"));
         assert_eq!(agent.state()["sessions"][0]["running"], true);
-        assert!(!agent.running("a", false));
-        assert!(!agent.running("a", false));
+        assert!(!agent.ended("a", "end_turn"));
+        assert!(!agent.ended("a", "end_turn"));
         assert_eq!(agent.state()["sessions"][0]["running"], false);
+        assert_eq!(agent.state()["sessions"][0]["ended"], "end_turn");
+    }
+
+    #[test]
+    fn a_session_tells_when_it_last_did_anything() {
+        let agent = agent();
+        agent.opened("a", "/p", None);
+        let opened = agent.state()["sessions"][0]["updated"].as_u64().unwrap();
+        assert!(opened > 0);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        agent.publish(update("a"), false);
+        let updated = agent.state()["sessions"][0]["updated"].as_u64().unwrap();
+        assert!(updated > opened, "{updated} after {opened}");
+        assert_eq!(agent.state()["sessions"][0]["ended"], Value::Null);
     }
 
     #[test]
@@ -514,7 +557,7 @@ mod tests {
         agent.opened("a", "/p", None);
         agent.received(r#"{"jsonrpc":"2.0","method":"_io.github.leanandmean.scramjet/question","params":{"sessionId":"a","question":"Which one?"}}"#);
         assert_eq!(agent.state()["sessions"][0]["question"], "Which one?");
-        agent.running("a", true);
+        agent.started("a");
         assert_eq!(agent.state()["sessions"][0]["question"], Value::Null);
     }
 
@@ -522,13 +565,13 @@ mod tests {
     fn a_session_going_on_under_a_new_id_is_listed_once() {
         let agent = agent();
         agent.opened("a", "/p", None);
-        assert!(agent.running("a", true));
+        assert!(agent.started("a"));
         agent.received(r#"{"jsonrpc":"2.0","method":"_io.github.leanandmean.scramjet/session_changed","params":{"sessionId":"a","newSessionId":"b"}}"#);
         let listed = agent.state()["sessions"].clone();
         assert_eq!(listed.as_array().unwrap().len(), 1);
         assert_eq!(listed[0]["sessionId"], "b");
         // The turn started under the old id ends under it.
-        assert!(!agent.running("a", false));
+        assert!(!agent.ended("a", "end_turn"));
         assert_eq!(agent.state()["sessions"][0]["running"], false);
         assert_eq!(agent.session("a").unwrap().cwd, "/p");
         agent.closed("a");

@@ -13,7 +13,7 @@
 <body>
 <header>
   <button id="menu" type="button" aria-label="Sessions">&#9776;</button>
-  <span id="brand">flightdeck</span>
+  <button id="brand" type="button" title="Every open session">flightdeck</button>
   <span id="title">Flightdeck</span>
   <select id="machine" aria-label="Machine" hidden></select>
   <span id="link" title="Connection">&#9679;</span>
@@ -38,6 +38,12 @@
   </div>
 </section>
 
+<section id="overview" class="none" aria-label="Open sessions everywhere">
+  <h2>Open everywhere <span id="overview-count" class="count"></span></h2>
+  <ul id="overview-list"></ul>
+  <div id="empty"><p>No session open.</p><p class="reason">Choose one on the left, or start one in a project.</p></div>
+</section>
+
 <nav id="sessions" hidden>
   <h2>New session</h2>
   <form id="new-form">
@@ -56,8 +62,6 @@
   <label id="notify-row" hidden><input id="notify" type="checkbox"> Notify me when an agent finishes or waits for me</label>
   <div id="notify-note" class="reason"></div>
 </nav>
-
-<div id="empty"><p>No session open.</p><p class="reason">Choose one on the left, or start one in a project.</p></div>
 
 <main id="view" hidden>
   <div id="transcript"></div>

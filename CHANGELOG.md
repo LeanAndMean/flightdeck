@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.27.0 — 2026-11-16
+
+### Added
+
+- An overview of every open session on every machine the page reaches, where a desktop shows no session and, with several machines, above a phone's list: each with its state (`?` waiting for your approval or answer, `●` running, `✓` done, `✗` failed, `■` stopped), its machine, project and last activity, those waiting for you first. Pressing one opens it on its machine, with its waiting request. Flightdeck's name in a desktop's header comes back to it.
+
 ## 0.26.0 — 2026-11-16
 
 ### Changed

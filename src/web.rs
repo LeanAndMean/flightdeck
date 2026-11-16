@@ -413,7 +413,7 @@ async fn rpc(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
             if agent.session(&session).is_none() {
                 return refused(StatusCode::BAD_REQUEST, "That session is not open here");
             }
-            agent.running(&session, true);
+            agent.started(&session);
             // The agent names a prompt it queues by its request's id.
             let id = agent.next_id();
             let started = match method.as_str() {
@@ -425,7 +425,11 @@ async fn rpc(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
             let agent = agent.clone();
             tokio::spawn(async move {
                 let ended = agent.request_numbered(id, &method, params).await;
-                let running = agent.running(&session, false);
+                let how = match &ended {
+                    Ok(result) => result["stopReason"].as_str().unwrap_or("end_turn"),
+                    Err(_) => "failed",
+                };
+                let running = agent.ended(&session, how);
                 let (key, value) = match ended {
                     Ok(result) => ("result", result),
                     Err(error) => ("error", error),

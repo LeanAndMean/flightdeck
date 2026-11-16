@@ -82,6 +82,7 @@ async function boot() {
     return;
   }
   peers = home.peers || [];
+  document.body.classList.toggle('many', peers.length > 0);
   const picker = $('machine');
   picker.replaceChildren(choiceOf({value: '', name: home.machine}));
   for (const peer of peers) picker.append(choiceOf({value: peer.name, name: peer.name}));
@@ -772,6 +773,85 @@ function renderList() {
   const s = sessions.get(current);
   $('title').textContent = s ? name(s) : $('title').dataset.machine || $('title').textContent;
   badge();
+  gatherSoon();
+}
+
+// Every open session on every machine reached through home, read from each one's state while
+// the overview is in sight.
+const overview = {timer: 0, soon: 0, reading: 0};
+
+function gatherSoon() {
+  clearTimeout(overview.soon);
+  overview.soon = setTimeout(gather, 300);
+}
+
+async function gather() {
+  clearTimeout(overview.soon);
+  clearTimeout(overview.timer);
+  overview.timer = setTimeout(gather, 5000);
+  if (document.hidden || !document.body.classList.contains('in') || $('overview').offsetParent === null) return;
+  const reading = ++overview.reading;
+  const machines = [{name: '', path: '/api/state'}].concat(peers.map((peer) =>
+    ({name: peer.name, path: '/m/' + encodeURIComponent(peer.name) + '/api/state'})));
+  const states = await Promise.all(machines.map((m) =>
+    api(m.path).catch((error) => ({error: {message: error.message}}))));
+  if (reading !== overview.reading) return;
+  renderOverview(machines.map((m, i) => ({name: m.name, state: states[i]})));
+}
+
+const ASKS = {'session/request_permission': 'Waiting for your approval'};
+
+function stateOf(s, request) {
+  if (request) return {key: 'waiting', mark: '?', word: 'waiting', asks: ASKS[request.method] || 'Waiting for your answer'};
+  if (s.question && !s.running) return {key: 'waiting', mark: '?', word: 'waiting', asks: 'Waiting for your answer'};
+  if (s.running) return {key: 'running', mark: '\u25CF', word: 'running'};
+  if (s.ended === 'failed') return {key: 'failed', mark: '\u2717', word: 'failed'};
+  if (s.ended === 'end_turn') return {key: 'done', mark: '\u2713', word: 'done'};
+  if (s.ended) return {key: 'stopped', mark: '\u25A0', word: s.ended === 'cancelled' ? 'stopped' : s.ended.replace(/_/g, ' ')};
+  return {key: 'idle', mark: '\u00B7', word: 'open'};
+}
+
+const RANK = {waiting: 0, running: 1};
+
+function renderOverview(machines) {
+  const rows = [];
+  const failed = [];
+  for (const m of machines) {
+    if (m.state.error) {
+      failed.push(el('li', 'error', (m.name || 'This machine') + ': ' + m.state.error.message));
+      continue;
+    }
+    for (const s of m.state.sessions) {
+      const request = m.state.asked.find((asking) => asking.params && asking.params.sessionId === s.sessionId);
+      rows.push({machine: m.name, label: m.name || m.state.machine, s, state: stateOf(s, request)});
+    }
+  }
+  rows.sort((a, b) => (RANK[a.state.key] ?? 2) - (RANK[b.state.key] ?? 2) || (b.s.updated || 0) - (a.s.updated || 0));
+  const list = $('overview-list');
+  list.replaceChildren();
+  for (const row of rows) {
+    const s = row.s;
+    const title = name({id: s.sessionId, title: s.title, cwd: s.cwd});
+    const item = el('li', 'session ' + row.state.key);
+    item.append(el('span', 'mark', row.state.mark), el('div', 'name', title), el('span', 'state', row.state.word));
+    item.children[1].title = title;
+    const where = el('div', 'where');
+    if (machines.length > 1) where.append(el('span', 'machine', row.label));
+    const path = el('span', 'path');
+    path.append(el('bdi', '', s.cwd + (s.updated ? ' \u00B7 ' + age(s.updated) : '')));
+    path.lastChild.dir = 'ltr';
+    where.append(path);
+    where.title = row.label + ': ' + s.cwd + (s.updated ? '\n' + new Date(s.updated).toLocaleString() : '');
+    item.append(where);
+    if (row.state.asks) item.append(el('div', 'asks', row.state.asks));
+    if (row.machine === machine && s.sessionId === current) item.classList.add('current');
+    item.onclick = () => opened({machine: row.machine, session: s.sessionId});
+    list.append(item);
+  }
+  if (!rows.length) list.append(el('li', 'empty', 'None open.'));
+  list.append(...failed);
+  $('overview-count').textContent = rows.length ? String(rows.length) : '';
+  $('overview').classList.toggle('none', !rows.length && !failed.length);
 }
 
 // The saved sessions, a page of the agent's list at a time; the filter looks through those read.
@@ -1179,7 +1259,7 @@ async function notify(s, text) {
 // A notification pressed: its session shown, on its machine.
 function opened(data) {
   if (data.machine === machine) {
-    if (sessions.has(data.session)) select(data.session);
+    if (sessions.has(data.session)) select(data.session).then(() => { if (!showing) nextAsk(); });
     return;
   }
   if (!peers.some((peer) => peer.name === data.machine) && data.machine !== '') return;
@@ -1230,7 +1310,8 @@ function nextAsk() {
   $('menu').textContent = waiting ? '☰ ' + waiting : '☰';
   $('menu').classList.toggle('waiting', waiting > 0);
   if (showing || !waiting) return;
-  const [key, request] = asked.entries().next().value;
+  const entries = [...asked.entries()];
+  const [key, request] = entries.find(([, r]) => r.params && r.params.sessionId === current) || entries[0];
   showing = key;
   const s = sessions.get(request.params.sessionId);
   if (s && !s.built) {
@@ -1399,6 +1480,7 @@ $('refresh').onclick = refreshSaved;
 $('saved-more').onclick = () => refreshSaved(true);
 $('saved-filter').oninput = renderSaved;
 $('machine').onchange = () => choose($('machine').value);
+$('brand').onclick = () => { if (current) showList(); };
 $('menu').onclick = () => {
   if ($('sessions').hidden) {
     $('sessions').hidden = false;
@@ -2360,6 +2442,7 @@ if ('Notification' in window && window.isSecureContext) {
   }
 }
 document.addEventListener('visibilitychange', seen);
+document.addEventListener('visibilitychange', gatherSoon);
 window.addEventListener('focus', seen);
 
 boot();
