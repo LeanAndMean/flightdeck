@@ -55,6 +55,7 @@ KEYED = [
     (('JOURNEY-REVIEWER', 'TASK-A'), [[{'call': 'ls', 'arguments': {'path': '.'}}],
                                       [{'text': 'Two files: **notes.txt** and docs.'}]]),
     (('JOURNEY-REVIEWER', 'TASK-B'), [[{'text': 'Nothing to report in the notes, said slowly word by word.', 'pace': 0.4}]]),
+    (('TERMINAL-JOURNEY',), [[{'text': 'Typed in a terminal.'}]]),
     (('Delegate to the reviewers',), [
         [{'call': 'subagent', 'arguments': {'tasks': [
             {'agent': 'reviewer', 'task': 'Look at the files (TASK-A)\nand say what is there.'},
@@ -249,8 +250,7 @@ def setup(scramjet, work, peers=(), port=None, windows=False, signin=False):
     with open(os.path.join(config, 'scramjet/models.json'), 'w') as file:
         json.dump({'providers': {'scripted': {'baseUrl': base, 'api': 'openai-completions', 'apiKey': 'x',
                                               'models': models}}}, file)
-    env = dict(XDG_STATE_HOME=os.path.join(work, 'state'), XDG_CONFIG_HOME=config,
-               XDG_DATA_HOME=os.path.join(work, 'data'), SCRAMJET_OFFLINE='1')
+    env = scramjet_env(work)
     # Under mirrored networking a port free in WSL may be held on Windows: there Flightdeck picks.
     port = port or (0 if windows else free_port())
     binary = os.path.join(ROOT, 'target/debug/flightdeck')
@@ -291,6 +291,28 @@ def setup(scramjet, work, peers=(), port=None, windows=False, signin=False):
     return process, url, token, project_given
 
 
+def scramjet_env(work):
+    """Scramjet's directories under `work`; on Linux its runtime directory too, so that the
+    overview lists only the journey's terminals."""
+    env = dict(XDG_STATE_HOME=os.path.join(work, 'state'), XDG_CONFIG_HOME=os.path.join(work, 'config'),
+               XDG_DATA_HOME=os.path.join(work, 'data'), SCRAMJET_OFFLINE='1')
+    if sys.platform != 'win32':
+        env['XDG_RUNTIME_DIR'] = os.path.join(work, 'runtime')
+        os.makedirs(env['XDG_RUNTIME_DIR'], mode=0o700, exist_ok=True)
+    return env
+
+
+def terminal(scramjet, work):
+    """A session in a terminal of the machine set up in `work`, in line mode, after one prompt:
+    its process, which waits for the next until its stdin closes."""
+    process = subprocess.Popen([scramjet, '--model', 'scripted/scripted'], cwd=os.path.join(work, 'project'),
+                               env=dict(os.environ, **scramjet_env(work)), stdin=subprocess.PIPE,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, text=True)
+    process.stdin.write('Fix the build from a terminal (TERMINAL-JOURNEY)\n')
+    process.stdin.flush()
+    return process
+
+
 def peer(scramjet, where, windows):
     """Another machine's Flightdeck: its process, then a way to start it again on its port. On
     Linux its model needs a sign-in."""
@@ -327,7 +349,7 @@ PASTE = """async () => {
 }"""
 
 
-def browser(url, token, work, far, scheme='light'):
+def browser(url, token, work, far, scheme='light', start_terminal=None):
     from playwright.sync_api import expect, sync_playwright
     shots = []
 
@@ -927,6 +949,9 @@ def browser(url, token, work, far, scheme='light'):
             other.click('#send')
             expect(row).to_contain_text('key saved')
             other.locator('#signin button[type=submit]').click()
+        # A session typed in a terminal of home's shows read-only: pressed, it says where.
+        held = start_terminal()
+        far['terminals'] = [held]
         other.fill('#prompt', 'Run a command over there')
         other.click('#send')
         expect(other.locator('#ask-body')).to_contain_text('echo hello from the agent')
@@ -938,7 +963,18 @@ def browser(url, token, work, far, scheme='light'):
         expect(waiting).to_have_class(re.compile(r'\bwaiting\b'))
         expect(waiting.locator('.machine')).to_have_text('far')
         expect(waiting.locator('.asks')).to_have_text('Waiting for your approval')
-        home_rows = other.locator('#overview-list li.session', has_not=other.locator('.machine', has_text='far'))
+        typed = other.locator('#overview-list li.session.terminal')
+        expect(typed).to_have_count(1)
+        expect(typed.locator('.name')).to_have_text('Fix the build from a terminal (TERMINAL-JOURNEY)')
+        expect(typed.locator('.state')).to_have_text('open')
+        expect(typed.locator('.where .tag')).to_have_text('terminal')
+        expect(typed.locator('.note')).to_be_hidden()
+        typed.click()
+        expect(typed.locator('.note')).to_have_text(re.compile(
+            r'^Driven in its terminal on .+ \(process %d\): answer and type there\.$' % held.pid))
+        expect(other.locator('#view')).to_be_hidden()
+        home_rows = other.locator('#overview-list li.session:not(.terminal)',
+                                  has_not=other.locator('.machine', has_text='far'))
         expect(home_rows.first).to_be_visible()
         shot(other, 'overview')
         # On a phone with several machines, the same overview stands above the list.
@@ -1029,7 +1065,8 @@ def main():
             print('project:', project)
             process.wait()
         else:
-            for path in browser(url, token, work, far, 'dark' if arguments.dark else 'light'):
+            start = lambda: terminal(arguments.scramjet, os.path.join(work, 'home'))
+            for path in browser(url, token, work, far, 'dark' if arguments.dark else 'light', start):
                 print('shot:', path)
             for log in ('home', 'peer'):
                 log = os.path.join(work, log, 'flightdeck.log')
@@ -1040,6 +1077,9 @@ def main():
         for running in (process, far['process']):
             running.terminate()
             running.wait()
+        for held in far.get('terminals', []):
+            held.stdin.close()
+            held.wait()
 
 
 if __name__ == '__main__':

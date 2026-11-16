@@ -778,7 +778,7 @@ function renderList() {
 
 // Every open session on every machine reached through home, read from each one's state while
 // the overview is in sight.
-const overview = {timer: 0, soon: 0, reading: 0};
+const overview = {timer: 0, soon: 0, reading: 0, noted: new Set()};
 
 function gatherSoon() {
   clearTimeout(overview.soon);
@@ -811,6 +811,13 @@ function stateOf(s, request) {
   return {key: 'idle', mark: '\u00B7', word: 'open'};
 }
 
+// A session a terminal holds, as its process records it: Scramjet's `live_sessions`.
+function terminalState(t) {
+  if (t.state === 'waiting') return {key: 'waiting', mark: '?', word: 'waiting', asks: 'Waiting in its terminal'};
+  if (t.state === 'running') return {key: 'running', mark: '\u25CF', word: 'running'};
+  return {key: 'idle', mark: '\u00B7', word: 'open'};
+}
+
 const RANK = {waiting: 0, running: 1};
 
 function renderOverview(machines) {
@@ -824,6 +831,11 @@ function renderOverview(machines) {
     for (const s of m.state.sessions) {
       const request = m.state.asked.find((asking) => asking.params && asking.params.sessionId === s.sessionId);
       rows.push({machine: m.name, label: m.name || m.state.machine, s, state: stateOf(s, request)});
+    }
+    for (const t of m.state.terminals || []) {
+      const updated = Math.max(Date.parse(t.updatedAt) || 0, Date.parse(t.since) || 0) || null;
+      const s = {sessionId: t.sessionId, cwd: t.cwd, title: t.title, updated};
+      rows.push({machine: m.name, label: m.name || m.state.machine, s, terminal: t, state: terminalState(t)});
     }
   }
   rows.sort((a, b) => (RANK[a.state.key] ?? 2) - (RANK[b.state.key] ?? 2) || (b.s.updated || 0) - (a.s.updated || 0));
@@ -844,6 +856,22 @@ function renderOverview(machines) {
     where.title = row.label + ': ' + s.cwd + (s.updated ? '\n' + new Date(s.updated).toLocaleString() : '');
     item.append(where);
     if (row.state.asks) item.append(el('div', 'asks', row.state.asks));
+    if (row.terminal) {
+      item.classList.add('terminal');
+      where.prepend(el('span', 'tag', 'terminal'));
+      const note = el('div', 'note', 'Driven in its terminal on ' + row.label + ' (process ' + row.terminal.pid +
+        '): answer and type there.');
+      const key = row.label + ' ' + row.terminal.pid;
+      note.hidden = !overview.noted.has(key);
+      item.append(note);
+      item.onclick = () => {
+        note.hidden = !note.hidden;
+        if (note.hidden) overview.noted.delete(key);
+        else overview.noted.add(key);
+      };
+      list.append(item);
+      continue;
+    }
     if (row.machine === machine && s.sessionId === current) item.classList.add('current');
     item.onclick = () => opened({machine: row.machine, session: s.sessionId});
     list.append(item);

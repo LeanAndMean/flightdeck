@@ -201,8 +201,17 @@ async fn login(
     response
 }
 
+/// The sessions this machine's terminals hold, which Scramjet lists from 2.244.0.
+const LIVE_SESSIONS: &str = "_io.github.leanandmean.scramjet/live_sessions";
+
 async fn state(State(app): State<Arc<App>>) -> Json<Value> {
+    let asked = app.agent.request(LIVE_SESSIONS, json!({}));
+    let terminals = match tokio::time::timeout(Duration::from_secs(3), asked).await {
+        Ok(Ok(mut result)) if result["sessions"].is_array() => result["sessions"].take(),
+        _ => json!([]),
+    };
     let mut state = app.agent.state();
+    state["terminals"] = terminals;
     state["machine"] = json!(app.machine);
     state["project"] = json!(app.project);
     state["version"] = json!(env!("CARGO_PKG_VERSION"));

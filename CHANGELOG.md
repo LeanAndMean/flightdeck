@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.28.0 — 2026-11-16
+
+### Added
+
+- The overview also lists the sessions running in each machine's terminals (Scramjet 2.244.0 or later), marked `terminal`, with their state (waiting, running or open), project and last activity. Pressing one says it is driven in its terminal, and which process, rather than opening it.
+
 ## 0.27.0 — 2026-11-16
 
 ### Added
