@@ -56,6 +56,7 @@ KEYED = [
                                       [{'text': 'Two files: **notes.txt** and docs.'}]]),
     (('JOURNEY-REVIEWER', 'TASK-B'), [[{'text': 'Nothing to report in the notes, said slowly word by word.', 'pace': 0.4}]]),
     (('TERMINAL-JOURNEY',), [[{'text': 'Typed in a terminal.'}]]),
+    (('TERMINAL-AGAIN',), [[{'call': 'ls', 'arguments': {'path': '.'}}], [{'text': 'Listed from the terminal.'}]]),
     (('Delegate to the reviewers',), [
         [{'call': 'subagent', 'arguments': {'tasks': [
             {'agent': 'reviewer', 'task': 'Look at the files (TASK-A)\nand say what is there.'},
@@ -949,7 +950,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None):
             other.click('#send')
             expect(row).to_contain_text('key saved')
             other.locator('#signin button[type=submit]').click()
-        # A session typed in a terminal of home's shows read-only: pressed, it says where.
+        # A session typed in a terminal of home's shows in the overview; pressed, read-only.
         held = start_terminal()
         far['terminals'] = [held]
         other.fill('#prompt', 'Run a command over there')
@@ -968,15 +969,32 @@ def browser(url, token, work, far, scheme='light', start_terminal=None):
         expect(typed.locator('.name')).to_have_text('Fix the build from a terminal (TERMINAL-JOURNEY)')
         expect(typed.locator('.state')).to_have_text('open')
         expect(typed.locator('.where .tag')).to_have_text('terminal')
-        expect(typed.locator('.note')).to_be_hidden()
-        typed.click()
-        expect(typed.locator('.note')).to_have_text(re.compile(
-            r'^Driven in its terminal on .+ \(process %d\): answer and type there\.$' % held.pid))
-        expect(other.locator('#view')).to_be_hidden()
         home_rows = other.locator('#overview-list li.session:not(.terminal)',
                                   has_not=other.locator('.machine', has_text='far'))
         expect(home_rows.first).to_be_visible()
         shot(other, 'overview')
+        # Pressed, it opens on its machine with its conversation and no message box, and follows
+        # what is typed in the terminal, a reply's tool call with its result.
+        typed.click()
+        expect(other.locator('#machine')).to_have_value('')
+        expect(other.locator('#watching')).to_have_text(re.compile(
+            r'^Driven in its terminal \(process %d\): shown read-only here; answer and type there\.$' % held.pid))
+        expect(other.locator('#prompt-form')).to_be_hidden()
+        expect(other.locator('.item.user').first).to_have_text('Fix the build from a terminal (TERMINAL-JOURNEY)')
+        expect(other.locator('.item.agent').last).to_have_text('Typed in a terminal.')
+        held.stdin.write('List the files from the terminal (TERMINAL-AGAIN)\n')
+        held.stdin.flush()
+        expect(other.locator('.item.agent').last).to_have_text('Listed from the terminal.')
+        expect(other.locator('.tool.completed')).to_have_count(1)
+        expect(other.locator('.item.user').last).to_have_text('List the files from the terminal (TERMINAL-AGAIN)')
+        terminal_row = other.locator('#open li.session.terminal')
+        expect(terminal_row.locator('.tag')).to_have_text('terminal')
+        shot(other, 'terminal-watch')
+        # Closed, it is no longer followed, and the overview has it as the terminal's again.
+        terminal_row.locator('.action').click()
+        expect(other.locator('#open li.session.terminal')).to_have_count(0)
+        other.click('#brand')
+        expect(typed).to_have_count(1)
         # On a phone with several machines, the same overview stands above the list.
         page.click('#menu')
         expect(page.locator('#overview-list li.session.waiting .machine')).to_have_text('far')

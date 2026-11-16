@@ -196,6 +196,7 @@ details > summary::-webkit-details-marker { display: none; }
 .shell-output { border-left: 2px solid var(--line); margin-left: 1ch; padding-left: 1ch; max-height: 24em; overflow: auto; color: var(--muted); }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); font-size: 1em; }
 #status { padding: 0 1ch; color: var(--dim); min-height: 1.35em; }
+#watching { padding: .5em 1ch calc(.6em + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); color: var(--dim); }
 /* The message box between two rules after a "> ", as the full screen's editor; what it sends with below it.
    The rules are quiet until the box has the focus. */
 #prompt-form { padding: .2em 1ch calc(.5em + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: .4em; }
@@ -223,6 +224,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); 
 #attached li { display: flex; align-items: center; gap: 1ch; border: 1px solid var(--line); padding: .15em .15em .15em .5ch; max-width: 100%; }
 #attached canvas { flex: none; }
 #attached .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 16ch; }
+#prompt-form[hidden] { display: none; }
 #prompt-form.dropping { outline: 1px dashed var(--accent); outline-offset: -1px; }
 .grow { flex: 1; min-width: 0; }
 button.link { border: 0; background: none; padding: 0; color: var(--dim); text-align: left; }

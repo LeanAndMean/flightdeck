@@ -36,7 +36,15 @@ pub struct Session {
     pub updated: u64,
     /// How its last turn ended: the prompt's `stopReason`, or `failed`.
     pub ended: Option<String>,
+    /// Followed read-only (`watch`): the process of the terminal that holds it.
+    pub watched: Option<Value>,
+    /// Why its watch ended, once it has.
+    pub watch_ended: Option<String>,
 }
+
+/// Scramjet's notifications about a session followed read-only.
+const WATCH_RESET: &str = "_io.github.leanandmean.scramjet/watch_reset";
+const WATCH_ENDED: &str = "_io.github.leanandmean.scramjet/watch_ended";
 
 fn now() -> u64 {
     let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
@@ -140,7 +148,8 @@ impl Agent {
             .map(|(id, session)| {
                 json!({"sessionId": id, "cwd": session.cwd, "title": session.title,
                     "running": session.running > 0, "question": session.question,
-                    "updated": session.updated, "ended": session.ended})
+                    "updated": session.updated, "ended": session.ended,
+                    "watched": session.watched, "watchEnded": session.watch_ended})
             })
             .collect();
         let asked: Vec<&Value> = inner.asked.values().collect();
@@ -350,6 +359,24 @@ impl Agent {
         {
             known.question = params["question"].as_str().map(str::to_owned);
         }
+        if method == WATCH_RESET
+            && let Some(session) = &session
+        {
+            // Shown again from its start: the pages' history of it starts here.
+            let known = self.session(session);
+            let (cwd, pid) = known.map_or((String::new(), Value::Null), |known| {
+                (known.cwd, known.watched.unwrap_or(Value::Null))
+            });
+            let opened =
+                json!({"kind": "opened", "sessionId": session, "cwd": cwd, "watched": pid});
+            return self.publish(opened, true);
+        }
+        if method == WATCH_ENDED
+            && let Some(session) = &session
+            && let Some(known) = self.lock().known(session)
+        {
+            known.watch_ended = Some(params["message"].as_str().unwrap_or("").to_owned());
+        }
         if method == "_io.github.leanandmean.scramjet/session_changed"
             && let Some(new) = params["newSessionId"].as_str()
         {
@@ -386,10 +413,19 @@ impl Agent {
             question: None,
             updated: now(),
             ended: None,
+            watched: None,
+            watch_ended: None,
         };
         let mut inner = self.lock();
         inner.renamed.remove(id);
         inner.sessions.insert(id.to_owned(), session);
+    }
+
+    /// Marks session `id` as followed read-only, held by the terminal process `pid`.
+    pub fn watching(&self, id: &str, pid: Value) {
+        if let Some(known) = self.lock().known(id) {
+            known.watched = Some(pid);
+        }
     }
 
     pub fn closed(&self, id: &str) {

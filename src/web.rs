@@ -361,6 +361,8 @@ const COMPACT: &str = "_io.github.leanandmean.scramjet/compact";
 const NAVIGATE: &str = "_io.github.leanandmean.scramjet/navigate_tree";
 const FORK: &str = "_io.github.leanandmean.scramjet/fork";
 const EXPORT: &str = "_io.github.leanandmean.scramjet/export_html";
+const WATCH: &str = "_io.github.leanandmean.scramjet/watch";
+const UNWATCH: &str = "_io.github.leanandmean.scramjet/unwatch";
 
 /// `/export` with no path: the agent writes the page into a directory of Flightdeck's own, which
 /// is read back for the browser to download and removed. `{html: null}` before any conversation.
@@ -419,8 +421,14 @@ async fn rpc(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
     match method.as_str() {
         "" | "initialize" => return refused(StatusCode::BAD_REQUEST, "Not a method for the page"),
         "session/prompt" | COMPACT => {
-            if agent.session(&session).is_none() {
+            let Some(known) = agent.session(&session) else {
                 return refused(StatusCode::BAD_REQUEST, "That session is not open here");
+            };
+            if known.watched.is_some() {
+                return refused(
+                    StatusCode::BAD_REQUEST,
+                    "That session is driven in its terminal",
+                );
             }
             agent.started(&session);
             // The agent names a prompt it queues by its request's id.
@@ -494,6 +502,12 @@ async fn rpc(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
                 true,
             );
         }
+        // A terminal's session, followed read-only: its replay starts the pages' history of it.
+        WATCH => {
+            let opened = json!({"kind": "opened", "sessionId": session, "cwd": body["cwd"],
+                "watched": body["pid"]});
+            agent.publish(opened, true);
+        }
         _ => {}
     }
     let mut result = agent.request(&method, params.clone()).await;
@@ -518,7 +532,12 @@ async fn rpc(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
                     "configOptions": result["configOptions"]});
                 agent.publish(loaded, false);
             }
-            "session/close" => {
+            WATCH => {
+                let cwd = body["cwd"].as_str().unwrap_or("");
+                agent.opened(&session, cwd, body["title"].as_str().map(str::to_owned));
+                agent.watching(&session, body["pid"].clone());
+            }
+            "session/close" | UNWATCH => {
                 agent.closed(&session);
                 agent.publish(json!({"kind": "closed", "sessionId": session}), false);
             }
@@ -531,6 +550,9 @@ async fn rpc(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
             }
             _ => {}
         }
+    }
+    if method == WATCH && result.is_err() && agent.session(&session).is_none() {
+        agent.publish(json!({"kind": "closed", "sessionId": session}), false);
     }
     let answer = match result {
         Ok(result) => json!({"result": result}),

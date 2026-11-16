@@ -147,7 +147,8 @@ function start(state) {
   for (const id of [...sessions.keys()]) if (!open.has(id)) sessions.delete(id);
   for (const s of state.sessions) {
     const known = session(s.sessionId);
-    Object.assign(known, {cwd: s.cwd, title: s.title, running: s.running, question: s.question || null});
+    Object.assign(known, {cwd: s.cwd, title: s.title, running: s.running, question: s.question || null,
+      watched: s.watched ?? null, watchEnded: s.watchEnded || null});
   }
   asked.clear();
   for (const message of state.asked) asked.set(JSON.stringify(message.id), message);
@@ -200,7 +201,8 @@ function session(id) {
   if (!s) {
     s = {id, cwd: '', title: null, running: false, configOptions: [], built: false, loading: false,
       pending: [], lastSeq: 0, view: el('div'), items: new Map(), status: '', usage: '', commands: [],
-      bash: false, question: null, tokens: null, rate: null, queue: el('div', 'queue'), prompts: new Map()};
+      bash: false, question: null, tokens: null, rate: null, queue: el('div', 'queue'), prompts: new Map(),
+      watched: null, watchEnded: null};
     sessions.set(id, s);
   }
   return s;
@@ -266,7 +268,12 @@ function live(event) {
   }
   if (!id) return;
   const s = session(id);
-  if (event.kind === 'opened') renderList();
+  if (event.kind === 'opened') {
+    s.watched = event.watched ?? null;
+    s.watchEnded = null;
+    renderList();
+  }
+  if (event.kind === 'acp' && event.message.method === EXT + 'watch_ended') s.watchEnded = event.message.params.message;
   if (event.kind === 'prompt' || event.kind === 'job') {
     s.running = true;
     s.question = null;
@@ -393,6 +400,9 @@ function message(s, m) {
     const ended = r.cancelled ? 'Stopped' : r.error ? r.error : r.exitCode ? 'Exit code ' + r.exitCode : '';
     if (r.output) s.view.append(el('pre', 'item shell-output', r.output));
     if (ended) s.view.append(el('div', 'item notice', ended));
+  }
+  if (m.method === EXT + 'watch_ended') {
+    s.view.append(el('div', 'item notice', 'No longer followed: ' + m.params.message + '.'));
   }
 }
 
@@ -757,11 +767,16 @@ function renderList() {
     if (s.running) row.classList.add('running');
     if (s.id === current) row.classList.add('current');
     if (waiting) row.append(el('div', 'asks', 'Waiting for your answer'));
+    if (s.watched !== null) {
+      row.classList.add('terminal');
+      row.querySelector('.where').prepend(el('span', 'tag', 'terminal '));
+    }
     const close = el('button', 'action', 'Close');
     close.type = 'button';
     close.onclick = (event) => {
       event.stopPropagation();
-      rpc('session/close', {sessionId: s.id}).catch(report);
+      const method = s.watched !== null ? EXT + 'unwatch' : 'session/close';
+      rpc(method, {sessionId: s.id}).catch(report);
     };
     row.insertBefore(close, row.querySelector('.where'));
     row.onclick = () => select(s.id);
@@ -778,7 +793,7 @@ function renderList() {
 
 // Every open session on every machine reached through home, read from each one's state while
 // the overview is in sight.
-const overview = {timer: 0, soon: 0, reading: 0, noted: new Set()};
+const overview = {timer: 0, soon: 0, reading: 0};
 
 function gatherSoon() {
   clearTimeout(overview.soon);
@@ -829,6 +844,8 @@ function renderOverview(machines) {
       continue;
     }
     for (const s of m.state.sessions) {
+      // A terminal's session followed here shows as the terminal's row.
+      if (s.watched !== null && s.watched !== undefined) continue;
       const request = m.state.asked.find((asking) => asking.params && asking.params.sessionId === s.sessionId);
       rows.push({machine: m.name, label: m.name || m.state.machine, s, state: stateOf(s, request)});
     }
@@ -859,16 +876,8 @@ function renderOverview(machines) {
     if (row.terminal) {
       item.classList.add('terminal');
       where.prepend(el('span', 'tag', 'terminal'));
-      const note = el('div', 'note', 'Driven in its terminal on ' + row.label + ' (process ' + row.terminal.pid +
-        '): answer and type there.');
-      const key = row.label + ' ' + row.terminal.pid;
-      note.hidden = !overview.noted.has(key);
-      item.append(note);
-      item.onclick = () => {
-        note.hidden = !note.hidden;
-        if (note.hidden) overview.noted.delete(key);
-        else overview.noted.add(key);
-      };
+      if (row.machine === machine && s.sessionId === current) item.classList.add('current');
+      item.onclick = () => watchTerminal(row.machine, row.terminal).catch(report);
       list.append(item);
       continue;
     }
@@ -1000,6 +1009,30 @@ async function reopen(saved) {
   }
 }
 
+// A session a terminal holds, followed read-only: its conversation as its file grows.
+async function watchTerminal(on, t) {
+  const extra = {cwd: t.cwd, title: t.title || null, pid: t.pid};
+  const params = {sessionId: t.sessionId};
+  if (on !== machine) {
+    const path = on ? '/m/' + encodeURIComponent(on) + '/api/rpc' : '/api/rpc';
+    const reply = await api(path, {method: EXT + 'watch', params, ...extra});
+    if (reply.error) throw new Error(reply.error.message || JSON.stringify(reply.error));
+    return opened({machine: on, session: t.sessionId});
+  }
+  const known = sessions.get(t.sessionId);
+  if (known && known.watched !== null && !known.watchEnded) return select(t.sessionId);
+  const s = session(t.sessionId);
+  Object.assign(s, {cwd: t.cwd, title: t.title || null, watched: t.pid, watchEnded: null});
+  select(t.sessionId);
+  try {
+    await rpc(EXT + 'watch', params, extra);
+  } catch (error) {
+    sessions.delete(t.sessionId);
+    showList();
+    throw error;
+  }
+}
+
 function showList() {
   current = null;
   localStorage.removeItem(keyed('current'));
@@ -1046,6 +1079,16 @@ async function build(s) {
 function renderControls() {
   const s = sessions.get(current);
   if (!s) return;
+  const watched = s.watched !== null;
+  $('prompt-form').hidden = watched;
+  $('watching').hidden = !watched;
+  if (watched) {
+    $('watching').textContent = s.watchEnded
+      ? 'Its terminal no longer holds it: ' + s.watchEnded + '. Open it from Saved to go on here.'
+      : 'Driven in its terminal (process ' + s.watched + '): shown read-only here; answer and type there.';
+    $('status').textContent = '';
+    return;
+  }
   $('send').hidden = false;
   $('cancel').hidden = !s.running && !s.bash;
   $('status').textContent = s.running ? (s.status || 'Working…') : s.bash ? 'Running a ! command…' : '';
@@ -1525,6 +1568,7 @@ $('prompt-form').onsubmit = async (event) => {
   const text = $('prompt').value;
   const images = attached;
   if (!current || (!text.trim() && !images.length)) return;
+  if (sessions.get(current) && sessions.get(current).watched !== null) return;
   const typed = typedAction(text);
   if (typed && images.length) return report(new Error('Images go with a message, not with ' + typed.what + '.'));
   $('prompt').value = '';

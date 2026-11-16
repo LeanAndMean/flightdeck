@@ -4,6 +4,16 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.29.0 — 2026-11-16
+
+### Added
+
+- Pressing a terminal's session in the overview opens its conversation read-only on its machine (Scramjet 2.245.0 or later), following what is typed and answered in the terminal as it is saved, with a note in place of the message box saying which process drives it. Its row under Open here, marked `terminal`, stops following it; when the terminal quits or moves on to another session, the view says so.
+
+### Changed
+
+- Pressing a terminal's session no longer only says where it is driven.
+
 ## 0.28.0 — 2026-11-16
 
 ### Added
