@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.30.0 — 2026-11-16
+
+### Changed
+
+- The overview lists the sessions other ACP clients hold (Zed, another Flightdeck) beside the terminals', tagged with the client's name, and follows them read-only as a terminal's, naming the client that drives them (Scramjet 2.247.0).
+
 ## 0.29.1 — 2026-11-16
 
 ### Fixed

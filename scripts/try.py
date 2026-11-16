@@ -24,6 +24,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.request
 import zlib
@@ -56,6 +57,7 @@ KEYED = [
                                       [{'text': 'Two files: **notes.txt** and docs.'}]]),
     (('JOURNEY-REVIEWER', 'TASK-B'), [[{'text': 'Nothing to report in the notes, said slowly word by word.', 'pace': 0.4}]]),
     (('TERMINAL-JOURNEY',), [[{'text': 'Typed in a terminal.'}]]),
+    (('ZED-JOURNEY',), [[{'text': 'Typed in Zed.'}]]),
     (('TERMINAL-AGAIN',), [[{'call': 'ls', 'arguments': {'path': '.'}}], [{'text': 'Listed from the terminal.'}]]),
     (('Delegate to the reviewers',), [
         [{'call': 'subagent', 'arguments': {'tasks': [
@@ -314,6 +316,30 @@ def terminal(scramjet, work):
     return process
 
 
+def acp_client(scramjet, work):
+    """A session another ACP client (a scripted Zed) holds on the machine set up in `work`,
+    after one prompt: its process, which ends when its stdin closes."""
+    process = subprocess.Popen([scramjet, 'acp', '--model', 'scripted/scripted'], cwd=os.path.join(work, 'project'),
+                               env=dict(os.environ, **scramjet_env(work)), stdin=subprocess.PIPE,
+                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+
+    def ask(message):
+        process.stdin.write(json.dumps(dict(jsonrpc='2.0', **message)) + '\n')
+        process.stdin.flush()
+        for line in process.stdout:
+            answer = json.loads(line)
+            if answer.get('id') == message['id']:
+                return answer
+        raise RuntimeError('the ACP client\'s scramjet ended')
+
+    ask(dict(id=0, method='initialize', params={'protocolVersion': 1, 'clientInfo': {'name': 'zed', 'title': 'Zed'}}))
+    session = ask(dict(id=1, method='session/new', params={'cwd': os.path.join(work, 'project'), 'mcpServers': []}))
+    prompt = [{'type': 'text', 'text': 'Edit from Zed (ZED-JOURNEY)'}]
+    ask(dict(id=2, method='session/prompt', params={'sessionId': session['result']['sessionId'], 'prompt': prompt}))
+    threading.Thread(target=lambda: process.stdout.read(), daemon=True).start()
+    return process
+
+
 def peer(scramjet, where, windows):
     """Another machine's Flightdeck: its process, then a way to start it again on its port. On
     Linux its model needs a sign-in."""
@@ -350,7 +376,7 @@ PASTE = """async () => {
 }"""
 
 
-def browser(url, token, work, far, scheme='light', start_terminal=None):
+def browser(url, token, work, far, scheme='light', start_terminal=None, start_acp_client=None):
     from playwright.sync_api import expect, sync_playwright
     shots = []
 
@@ -958,7 +984,8 @@ def browser(url, token, work, far, scheme='light', start_terminal=None):
             other.locator('#signin button[type=submit]').click()
         # A session typed in a terminal of home's shows in the overview; pressed, read-only.
         held = start_terminal()
-        far['terminals'] = [held]
+        zed = start_acp_client()
+        far['terminals'] = [held, zed]
         other.fill('#prompt', 'Run a command over there')
         other.click('#send')
         expect(other.locator('#ask-body')).to_contain_text('echo hello from the agent')
@@ -970,14 +997,17 @@ def browser(url, token, work, far, scheme='light', start_terminal=None):
         expect(waiting).to_have_class(re.compile(r'\bwaiting\b'))
         expect(waiting.locator('.machine')).to_have_text('far')
         expect(waiting.locator('.asks')).to_have_text('Waiting for your approval')
-        typed = other.locator('#overview-list li.session.terminal')
-        expect(typed).to_have_count(1)
+        expect(other.locator('#overview-list li.session.terminal')).to_have_count(2)
+        typed = other.locator('#overview-list li.session.terminal', has_text='TERMINAL-JOURNEY')
         expect(typed.locator('.name')).to_have_text('Fix the build from a terminal (TERMINAL-JOURNEY)')
         expect(typed.locator('.state')).to_have_text('open')
         expect(typed.locator('.where .tag')).to_have_text('terminal')
         home_rows = other.locator('#overview-list li.session:not(.terminal)',
                                   has_not=other.locator('.machine', has_text='far'))
         expect(home_rows.first).to_be_visible()
+        in_zed = other.locator('#overview-list li.session.terminal', has_text='ZED-JOURNEY')
+        expect(in_zed.locator('.where .tag')).to_have_text('Zed')
+        expect(in_zed.locator('.state')).to_have_text('open')
         shot(other, 'overview')
         # Pressed, it opens on its machine with its conversation and no message box, and follows
         # what is typed in the terminal, a reply's tool call with its result.
@@ -1001,6 +1031,14 @@ def browser(url, token, work, far, scheme='light', start_terminal=None):
         expect(other.locator('#open li.session.terminal')).to_have_count(0)
         other.click('#brand')
         expect(typed).to_have_count(1)
+        # Another ACP client's session opens read-only likewise, naming that client.
+        in_zed.click()
+        expect(other.locator('#watching')).to_have_text(re.compile(
+            r'^Driven in Zed \(process %d\): shown read-only here; answer and type there\.$' % zed.pid))
+        expect(other.locator('.item.agent').last).to_have_text('Typed in Zed.')
+        expect(other.locator('#open li.session.terminal .tag')).to_have_text('Zed')
+        other.locator('#open li.session.terminal .action').click()
+        other.click('#brand')
         # On a phone with several machines, the same overview stands above the list.
         page.click('#menu')
         expect(page.locator('#overview-list li.session.waiting .machine')).to_have_text('far')
@@ -1089,8 +1127,11 @@ def main():
             print('project:', project)
             process.wait()
         else:
-            start = lambda: terminal(arguments.scramjet, os.path.join(work, 'home'))
-            for path in browser(url, token, work, far, 'dark' if arguments.dark else 'light', start):
+            home = os.path.join(work, 'home')
+            start = lambda: terminal(arguments.scramjet, home)
+            start_acp = lambda: acp_client(arguments.scramjet, home)
+            scheme = 'dark' if arguments.dark else 'light'
+            for path in browser(url, token, work, far, scheme, start, start_acp):
                 print('shot:', path)
             for log in ('home', 'peer'):
                 log = os.path.join(work, log, 'flightdeck.log')

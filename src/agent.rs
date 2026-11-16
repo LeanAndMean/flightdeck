@@ -36,7 +36,7 @@ pub struct Session {
     pub updated: u64,
     /// How its last turn ended: the prompt's `stopReason`, or `failed`.
     pub ended: Option<String>,
-    /// Followed read-only (`watch`): the process of the terminal that holds it.
+    /// Followed read-only (`watch`): what holds it, `{pid, client}`.
     pub watched: Option<Value>,
     /// Why its watch ended, once it has.
     pub watch_ended: Option<String>,
@@ -421,10 +421,10 @@ impl Agent {
         inner.sessions.insert(id.to_owned(), session);
     }
 
-    /// Marks session `id` as followed read-only, held by the terminal process `pid`.
-    pub fn watching(&self, id: &str, pid: Value) {
+    /// Marks session `id` as followed read-only, held by `holder` (`{pid, client}`).
+    pub fn watching(&self, id: &str, holder: Value) {
         if let Some(known) = self.lock().known(id) {
-            known.watched = Some(pid);
+            known.watched = Some(holder);
         }
     }
 

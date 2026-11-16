@@ -775,7 +775,7 @@ function renderList() {
     if (waiting) row.append(el('div', 'asks', 'Waiting for your answer'));
     if (s.watched !== null) {
       row.classList.add('terminal');
-      row.querySelector('.where').prepend(el('span', 'tag', 'terminal '));
+      row.querySelector('.where').prepend(el('span', 'tag', heldBy(s.watched, 'terminal') + ' '));
     }
     const close = el('button', 'action', 'Close');
     close.type = 'button';
@@ -832,9 +832,14 @@ function stateOf(s, request) {
   return {key: 'idle', mark: '\u00B7', word: 'open'};
 }
 
-// A session a terminal holds, as its process records it: Scramjet's `live_sessions`.
+// What holds a session followed read-only: an ACP client by name (Zed, another Flightdeck), else `terminal`.
+function heldBy(holder, terminal) {
+  return (holder && holder.client) || terminal;
+}
+
+// A session a terminal or another ACP client holds, as its process records it: Scramjet's `live_sessions`.
 function terminalState(t) {
-  if (t.state === 'waiting') return {key: 'waiting', mark: '?', word: 'waiting', asks: 'Waiting in its terminal'};
+  if (t.state === 'waiting') return {key: 'waiting', mark: '?', word: 'waiting', asks: 'Waiting in ' + heldBy(t, 'its terminal')};
   if (t.state === 'running') return {key: 'running', mark: '\u25CF', word: 'running'};
   return {key: 'idle', mark: '\u00B7', word: 'open'};
 }
@@ -881,7 +886,7 @@ function renderOverview(machines) {
     if (row.state.asks) item.append(el('div', 'asks', row.state.asks));
     if (row.terminal) {
       item.classList.add('terminal');
-      where.prepend(el('span', 'tag', 'terminal'));
+      where.prepend(el('span', 'tag', heldBy(row.terminal, 'terminal')));
       if (row.machine === machine && s.sessionId === current) item.classList.add('current');
       item.onclick = () => watchTerminal(row.machine, row.terminal).catch(report);
       list.append(item);
@@ -1017,7 +1022,7 @@ async function reopen(saved) {
 
 // A session a terminal holds, followed read-only: its conversation as its file grows.
 async function watchTerminal(on, t) {
-  const extra = {cwd: t.cwd, title: t.title || null, pid: t.pid};
+  const extra = {cwd: t.cwd, title: t.title || null, pid: t.pid, client: t.client || null};
   const params = {sessionId: t.sessionId};
   if (on !== machine) {
     const path = on ? '/m/' + encodeURIComponent(on) + '/api/rpc' : '/api/rpc';
@@ -1028,7 +1033,7 @@ async function watchTerminal(on, t) {
   const known = sessions.get(t.sessionId);
   if (known && known.watched !== null && !known.watchEnded) return select(t.sessionId);
   const s = session(t.sessionId);
-  Object.assign(s, {cwd: t.cwd, title: t.title || null, watched: t.pid, watchEnded: null});
+  Object.assign(s, {cwd: t.cwd, title: t.title || null, watched: {pid: t.pid, client: extra.client}, watchEnded: null});
   select(t.sessionId);
   try {
     await rpc(EXT + 'watch', params, extra);
@@ -1089,9 +1094,10 @@ function renderControls() {
   $('prompt-form').hidden = watched;
   $('watching').hidden = !watched;
   if (watched) {
+    const by = heldBy(s.watched, 'its terminal');
     $('watching').textContent = s.watchEnded
-      ? 'Its terminal no longer holds it: ' + s.watchEnded + '. Open it from Saved to go on here.'
-      : 'Driven in its terminal (process ' + s.watched + '): shown read-only here; answer and type there.';
+      ? by[0].toUpperCase() + by.slice(1) + ' no longer holds it: ' + s.watchEnded + '. Open it from Saved to go on here.'
+      : 'Driven in ' + by + ' (process ' + s.watched.pid + '): shown read-only here; answer and type there.';
     $('status').textContent = '';
     return;
   }

@@ -201,7 +201,14 @@ async fn login(
     response
 }
 
-/// The sessions this machine's terminals hold, which Scramjet lists from 2.244.0.
+/// What holds a session followed read-only, as the page gives it: the process, and the ACP client
+/// running it if not a terminal (Scramjet 2.247.0's `client`).
+fn holder(body: &Value) -> Value {
+    json!({"pid": body["pid"], "client": body["client"]})
+}
+
+/// The sessions this machine's terminals and other ACP clients hold, which Scramjet lists from
+/// 2.244.0.
 const LIVE_SESSIONS: &str = "_io.github.leanandmean.scramjet/live_sessions";
 
 async fn state(State(app): State<Arc<App>>) -> Json<Value> {
@@ -427,7 +434,7 @@ async fn rpc(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
             if known.watched.is_some() {
                 return refused(
                     StatusCode::BAD_REQUEST,
-                    "That session is driven in its terminal",
+                    "That session is driven elsewhere: it is shown read-only here",
                 );
             }
             agent.started(&session);
@@ -505,7 +512,7 @@ async fn rpc(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
         // A terminal's session, followed read-only: its replay starts the pages' history of it.
         WATCH => {
             let opened = json!({"kind": "opened", "sessionId": session, "cwd": body["cwd"],
-                "watched": body["pid"]});
+                "watched": holder(&body)});
             agent.publish(opened, true);
         }
         _ => {}
@@ -535,7 +542,7 @@ async fn rpc(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
             WATCH => {
                 let cwd = body["cwd"].as_str().unwrap_or("");
                 agent.opened(&session, cwd, body["title"].as_str().map(str::to_owned));
-                agent.watching(&session, body["pid"].clone());
+                agent.watching(&session, holder(&body));
             }
             "session/close" | UNWATCH => {
                 agent.closed(&session);
