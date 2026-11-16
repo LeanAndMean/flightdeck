@@ -58,7 +58,9 @@ KEYED = [
     (('JOURNEY-REVIEWER', 'TASK-B'), [[{'text': 'Nothing to report in the notes, said slowly word by word.', 'pace': 0.4}]]),
     (('TERMINAL-JOURNEY',), [[{'text': 'Typed in a terminal.'}]]),
     (('ZED-JOURNEY',), [[{'text': 'Typed in Zed.'}]]),
-    (('TERMINAL-AGAIN',), [[{'call': 'ls', 'arguments': {'path': '.'}}], [{'text': 'Listed from the terminal.'}]]),
+    # Its command waits for the journey, which sees it running first.
+    (('TERMINAL-AGAIN',), [[{'call': 'bash', 'arguments': {'command': 'while [ ! -e go-on ]; do sleep 0.1; done; ls'}}],
+                           [{'text': 'Listed from the terminal.'}]]),
     (('Delegate to the reviewers',), [
         [{'call': 'subagent', 'arguments': {'tasks': [
             {'agent': 'reviewer', 'task': 'Look at the files (TASK-A)\nand say what is there.'},
@@ -1020,7 +1022,12 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('.item.agent').last).to_have_text('Typed in a terminal.')
         held.stdin.write('List the files from the terminal (TERMINAL-AGAIN)\n')
         held.stdin.flush()
+        running = other.locator('.tool.in_progress')
+        expect(running).to_have_count(1)
+        expect(running.locator('.state')).to_have_text('running')
+        open(os.path.join(work, 'home', 'project', 'go-on'), 'w').close()
         expect(other.locator('.item.agent').last).to_have_text('Listed from the terminal.')
+        expect(other.locator('.tool.in_progress')).to_have_count(0)
         expect(other.locator('.tool.completed')).to_have_count(1)
         expect(other.locator('.item.user').last).to_have_text('List the files from the terminal (TERMINAL-AGAIN)')
         terminal_row = other.locator('#open li.session.terminal')
