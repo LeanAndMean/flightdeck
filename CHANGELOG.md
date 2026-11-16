@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.29.1 — 2026-11-16
+
+### Fixed
+
+- A fork whose answer reached the page before the stream's word of it no longer leaves the old conversation shown and the fork's view empty.
+
 ## 0.29.0 — 2026-11-16
 
 ### Added

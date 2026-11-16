@@ -249,14 +249,7 @@ function live(event) {
         if (request.params.elicitationId === message.params.elicitationId) forget(key);
       }
     } else if (message.method === EXT + 'session_changed') {
-      const old = sessions.get(id);
-      if (old) {
-        sessions.delete(id);
-        old.id = message.params.newSessionId;
-        sessions.set(old.id, old);
-        if (current === id) current = old.id;
-      }
-      renderList();
+      renamed(id, message.params.newSessionId);
       return;
     }
   }
@@ -294,6 +287,19 @@ function live(event) {
   else if (s.built) apply(s, event);
   renderList();
   if (s.id === current) renderControls();
+}
+
+// Session `id` goes on as `next`: a fork, or a fresh session from a next step. Its answer or the
+// stream's word of it, whichever comes first; the other finds nothing left to do.
+function renamed(id, next) {
+  const old = sessions.get(id);
+  if (old && !sessions.has(next)) {
+    sessions.delete(id);
+    old.id = next;
+    sessions.set(next, old);
+    if (current === id) current = next;
+  }
+  renderList();
 }
 
 function forget(key) {
@@ -1935,6 +1941,7 @@ $('tree-fork').onclick = () => treeAction(async () => {
   const {sessionId, chosen} = tree;
   const result = await rpc(EXT + 'fork', {sessionId, entryId: chosen.entryId});
   closeTree();
+  renamed(sessionId, result.sessionId);
   await select(result.sessionId);
   edit(result.prompt);
 });

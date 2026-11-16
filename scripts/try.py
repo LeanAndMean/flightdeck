@@ -652,11 +652,17 @@ def browser(url, token, work, far, scheme='light', start_terminal=None):
         other.click('#tree-set-label')
         expect(rows.filter(has_text='Again').locator('.tag')).to_have_text('checkpoint')
         shot(other, 'tree-branch')
+        # The fork's answer before the stream's word of it: the page names the new session itself.
+        other.evaluate('source.close()')
         other.click('#tree-fork')
         expect(other.locator('#tree')).to_be_hidden()
         expect(other.locator('#prompt')).to_have_value('Again')
+        expect(other.locator('#open li.session')).to_have_count(1)
+        expect(other.locator('#open li.session .where')).to_have_text(os.path.join(work, 'home', 'project'))
+        other.evaluate('connect()')
         expect(other.locator('.item.user')).to_have_count(2)
         expect(other.locator('#open li.session')).to_have_count(1)
+        expect(other.locator('#open li.session .where')).to_have_text(os.path.join(work, 'home', 'project'))
         # Reloaded, the page shows the fork once, as it is now.
         other.reload()
         expect(other.locator('#open li.session')).to_have_count(1)
