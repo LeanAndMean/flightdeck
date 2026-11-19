@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.48.0 — 2026-11-19
+
+### Changed
+
+- `/tree` draws the session as the full screen's tree does: a branch's entries under `├─`/`└─` with `│` gutters and the current branch first, `• ` on the current path, `[label]`, and each entry as the full screen words it (`user:`, `assistant:`, `[bash]: `, `[read: …]`, `[compaction: Nk tokens]`, tool results and model changes included); its search, filters (Ctrl+O cycles them), folding (Ctrl+←→, or the fold mark) and `(n/N)` position, with ↑↓, PgUp/PgDn, Enter and Escape (clearing the search first).
+
 ## 0.47.0 — 2026-11-19
 
 ### Changed

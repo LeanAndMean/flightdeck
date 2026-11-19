@@ -91,9 +91,23 @@
 
 <dialog id="tree">
   <form method="dialog">
-    <h2>Go back, or fork</h2>
+    <h2>Session Tree</h2>
+    <p class="reason">↑↓ move · PgUp/PgDn page · Ctrl+←→ fold/branch · Enter go · Ctrl+O filters · Esc cancel</p>
     <p id="tree-note" class="reason"></p>
-    <ul id="tree-list" role="listbox" aria-label="Messages"></ul>
+    <div class="row" id="tree-query">
+      <span class="t-mark">&gt;</span>
+      <input id="tree-search" aria-label="Search the tree" spellcheck="false" autocomplete="off">
+      <select id="tree-filter" aria-label="Which entries show">
+        <option value="default">Default</option>
+        <option value="no-tools">No tool results</option>
+        <option value="user-only">Your messages</option>
+        <option value="labeled-only">Labeled</option>
+        <option value="all">All</option>
+      </select>
+    </div>
+    <ul id="tree-list" role="listbox" aria-label="Entries"></ul>
+    <p id="tree-none" class="reason" hidden>No entries found</p>
+    <p id="tree-position" class="reason"></p>
     <div id="tree-actions">
       <label><input id="tree-summarize" type="checkbox"> Summarize the branch left</label>
       <div class="row">

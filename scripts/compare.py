@@ -48,10 +48,11 @@ CASES = {
     # The second reply is the summary `/compact` asks for.
     'compact': [[{'text': 'The notes have four lines.'}],
                 [{'text': '## Goal\nRead the notes.\n\n## Progress\n- Read `notes.txt`: **four lines**.'}]],
+    'tree': [[{'text': 'The notes have four lines.'}], [{'text': 'The last one is `four`.'}]],
 }
 
 # What each side sends after the case's prompt, each `--wait` seconds after the last.
-THEN = {'compact': ['/compact']}
+THEN = {'compact': ['/compact'], 'tree': ['Which is last?', '/tree']}
 
 
 def main():
