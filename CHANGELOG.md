@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.46.0 — 2026-11-19
+
+### Changed
+
+- A compaction shows as the full screen's: `[compaction]` and the context's size before it (`The context was about 5.5k tokens`; `The earlier conversation is summarized` when reopened), or `[branch]` and `The branch this conversation came back from is summarized`, then the summary open, its first 10 lines and `… (N more lines, M total, show all)`. After one, the footer's context is `?/200k (?%)` until the next reply, as there.
+
 ## 0.45.0 — 2026-11-19
 
 ### Changed

@@ -512,24 +512,26 @@ function update(s, u) {
       tool(s, u);
       break;
     case 'compaction_update': {
+      // As the full screen shows one: its label and heading, then the summary's first lines.
       const node = item(s, 'k' + u.compactionId, () => {
-        const details = el('details', 'item notice compaction');
-        details.append(el('summary'), el('div', 'md'));
-        return details;
+        const box = el('div', 'item compaction');
+        const heading = el('div', 'heading');
+        heading.append(el('span', 'label'), el('span', 'text'));
+        box.append(heading, el('div', 'md'));
+        return box;
       });
-      const branch = ((u._meta || {})['io.github.leanandmean.scramjet'] || {}).branch;
-      const words = branch
-        ? {in_progress: 'Summarizing the branch left…', completed: 'Summary of the branch left',
+      const meta = (u._meta || {})['io.github.leanandmean.scramjet'] || {};
+      const words = meta.branch
+        ? {in_progress: 'Summarizing the branch left\u2026', completed: 'The branch this conversation came back from is summarized',
           failed: 'Summarizing the branch failed', cancelled: 'Summarizing the branch cancelled'}
-        : {in_progress: 'Compacting the conversation…', completed: 'Compacted the conversation',
+        : {in_progress: 'Compacting the conversation\u2026', completed: typeof meta.tokensBefore === 'number'
+          ? 'The context was about ' + tokens(meta.tokensBefore) + ' tokens' : 'The earlier conversation is summarized',
           failed: 'Compaction failed', cancelled: 'Compaction cancelled'};
-      node.firstChild.textContent = (words[u.status] || u.status) + (u.error ? ': ' + u.error : '');
-      // What the model keeps of the conversation before it, as Markdown.
-      if (Array.isArray(u.summary)) {
-        node.lastChild.replaceChildren(markdown.render(u.summary.map(chunkText).join('\n')));
-        colorBlocks(node.lastChild);
-      }
-      node.classList.toggle('empty', !node.lastChild.childNodes.length);
+      node.firstChild.firstChild.textContent = meta.branch ? '[branch] ' : '[compaction] ';
+      node.firstChild.lastChild.textContent = (words[u.status] || u.status) + (u.error ? ': ' + u.error : '');
+      if (Array.isArray(u.summary)) summaryView(node, u.summary.map(chunkText).join('\n'));
+      // The full screen's footer does not know the context's size again until the next reply.
+      if (u.status === 'completed' && typeof meta.tokensBefore === 'number' && s.usage) s.usage.used = null;
       break;
     }
     case 'notice':
@@ -696,7 +698,7 @@ function markState(node, [glyph, word]) {
 }
 
 // As many lines as the full screen shows of a result before Ctrl+O: a command's last, others' first.
-const PREVIEW = {read: 10, write: 10, grep: 15, find: 20, ls: 20};
+const PREVIEW = {read: 10, write: 10, grep: 15, find: 20, ls: 20, summary: 10};
 
 function showOutput(node, output, content) {
   const file = fileText(node, content);
@@ -769,6 +771,25 @@ function documentView(node, output, file) {
   }
   if (file.note) shown.push((shown.length > 1 ? '\n\n' : '\n') + file.note);
   output.replaceChildren(...shown);
+}
+
+// A summary as the full screen shows it before Ctrl+O: its first lines, rendered.
+function summaryView(node, summary) {
+  const lines = summary.replace(/\s+$/, '').split('\n');
+  const kept = node.dataset.whole ? lines : lines.slice(0, PREVIEW.summary);
+  const doc = node.lastChild;
+  doc.replaceChildren(markdown.render(kept.join('\n')));
+  colorBlocks(doc);
+  if (kept.length < lines.length) {
+    const note = el('button', 'link more', '\u2026 (' + (lines.length - kept.length) + ' more lines, ' +
+      lines.length + ' total, show all)');
+    note.type = 'button';
+    note.onclick = () => {
+      node.dataset.whole = '1';
+      summaryView(node, summary);
+    };
+    doc.append(note);
+  }
 }
 
 function fileView(file, lines) {
@@ -2307,6 +2328,7 @@ function tokens(count) {
 
 // How full the context is, as the full screen's footer shows it: `3.1k/200k (1.6%)`.
 function context(usage) {
+  if (usage.used == null) return {text: '?' + (usage.size ? '/' + tokens(usage.size) + ' (?%)' : ''), percent: null};
   if (!usage.size) return {text: tokens(usage.used), percent: null};
   const percent = 100 * usage.used / usage.size;
   return {text: tokens(usage.used) + '/' + tokens(usage.size) + ' (' + percent.toFixed(1) + '%)', percent};

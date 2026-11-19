@@ -45,7 +45,13 @@ CASES = {
                   'pace': 0.25}]],
     'edit': [[{'call': 'edit', 'arguments': {'path': 'notes.txt', 'edits': [{'oldText': 'two\nfour', 'newText': '2\nthree\nfour'}]}}],
              [{'text': 'Edited.'}]],
+    # The second reply is the summary `/compact` asks for.
+    'compact': [[{'text': 'The notes have four lines.'}],
+                [{'text': '## Goal\nRead the notes.\n\n## Progress\n- Read `notes.txt`: **four lines**.'}]],
 }
+
+# What each side sends after the case's prompt, each `--wait` seconds after the last.
+THEN = {'compact': ['/compact']}
 
 
 def main():
@@ -72,6 +78,11 @@ def main():
         time.sleep(0.3)
         subprocess.run(['tmux', 'send-keys', '-t', tmux, 'Enter'], check=True)
         time.sleep(arguments.wait)
+        for text in THEN.get(arguments.case, []):
+            subprocess.run(['tmux', 'send-keys', '-t', tmux, '-l', text], check=True)
+            time.sleep(0.3)
+            subprocess.run(['tmux', 'send-keys', '-t', tmux, 'Enter'], check=True)
+            time.sleep(arguments.wait)
         capture = ['tmux', 'capture-pane', '-t', tmux, '-p']
         with open(os.path.join(work, 'term.ansi'), 'w') as file:
             file.write(subprocess.run(capture + ['-e'], capture_output=True, text=True, check=True).stdout)
@@ -88,6 +99,10 @@ def main():
             page.fill('#prompt', 'Go COMPARE-PAGE')
             page.click('#send')
             time.sleep(arguments.wait)
+            for text in THEN.get(arguments.case, []):
+                page.fill('#prompt', text)
+                page.click('#send')
+                time.sleep(arguments.wait)
             page.screenshot(path=os.path.join(work, 'page.png'))
             print('shot:', os.path.join(work, 'page.png'))
     finally:
