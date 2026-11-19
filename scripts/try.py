@@ -61,6 +61,12 @@ KEYED = [
     (('JOURNEY-REVIEWER', 'TASK-A'), [[{'call': 'ls', 'arguments': {'path': '.'}}],
                                       [{'text': 'Two files: **notes.txt** and docs.'}]]),
     (('JOURNEY-REVIEWER', 'TASK-B'), [[{'text': 'Nothing to report in the notes, said slowly word by word.', 'pace': 0.4}]]),
+    # Each asks: outside the project, or an MCP tool's.
+    (('OUTSIDE-JOURNEY',), [[{'call': 'edit', 'arguments': {'path': '../outside.txt', 'edits': [
+        {'oldText': 'old line', 'newText': 'new line\nand another'}]}}],
+        [{'call': 'write', 'arguments': {'path': '../made.py', 'content': 'print("made")\n'}}],
+        [{'call': 'mcp_call', 'arguments': {'server': 'notes', 'tool': 'lookup', 'arguments': {'note': 'first'}}}],
+        [{'text': 'Done outside.'}]]),
     (('TERMINAL-JOURNEY',), [[{'text': 'Typed in a terminal.'}]]),
     (('ZED-JOURNEY',), [[{'text': 'Typed in Zed.'}]]),
     (('PICK-JOURNEY',), [[{'call': 'get_scramjet_user_input', 'arguments': {
@@ -254,6 +260,8 @@ def setup(scramjet, work, peers=(), port=None, windows=False, signin=False):
     subprocess.run(['git', 'init', '-q'], cwd=project, check=True)
     with open(os.path.join(project, 'notes.txt'), 'w') as file:
         file.write('one\ntwo\nfour\n')
+    with open(os.path.join(work, 'outside.txt'), 'w') as file:
+        file.write('kept\nold line\n')
     with open(os.path.join(project, 'lines.rs'), 'w') as file:
         file.write(''.join('fn f%d() {}\n' % n for n in range(1, 13)))
     os.makedirs(os.path.join(project, 'docs'), exist_ok=True)
@@ -489,7 +497,10 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         page.fill('#prompt', 'Run a command')
         page.click('#send')
         expect(page.locator('#ask')).to_be_visible()
-        expect(page.locator('#ask-body')).to_contain_text('echo hello from the agent')
+        # The command whole, as its card's title, and not its input as JSON.
+        expect(page.locator('#ask-title')).to_have_text('Allow: bash')
+        expect(page.locator('#ask-body pre.command')).to_have_text('echo hello from the agent  # ' + LONG)
+        expect(page.locator('#ask-body')).not_to_contain_text('"command"')
         # As the full screen's status line, while the turn waits for the approval.
         expect(page.locator('#status')).to_have_text(re.compile(r'^Waiting for you( \d+s)?$'))
         expect(page.locator('#status')).to_have_text(re.compile(r'^Waiting for you \d+s$'))
@@ -1138,6 +1149,31 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.keyboard.press('Control+o')
         expect(counted.locator('.output')).to_have_text('\n'.join(str(n) for n in range(1, 13)))
         other.keyboard.press('Control+o')
+        # An approval shows the call as its card would, whole: an edit's diff, a write's file, and
+        # the input as JSON only for an MCP tool's call.
+        other.fill('#prompt', 'Change things outside (OUTSIDE-JOURNEY)')
+        other.click('#send')
+        expect(other.locator('#ask-title')).to_have_text('Allow: edit')
+        expect(other.locator('#ask-body .diff .path')).to_have_text('../outside.txt')
+        expect(other.locator('#ask-body .diff .del')).to_have_text(['-old line'])
+        expect(other.locator('#ask-body .diff .add')).to_have_text(['+new line', '+and another'])
+        expect(other.locator('#ask-body')).to_contain_text('edit outside the project: ../outside.txt')
+        expect(other.locator('#ask-body')).not_to_contain_text('"edits"')
+        shot(other, 'approve-edit')
+        other.click('#ask-buttons button.primary')
+        expect(other.locator('#ask-title')).to_have_text('Allow: write')
+        expect(other.locator('#ask-body pre code')).to_have_text('print("made")')
+        expect(other.locator('#ask-body .path')).to_have_text('../made.py')
+        expect(other.locator('#ask-body')).not_to_contain_text('"content"')
+        other.click('#ask-buttons button.primary')
+        expect(other.locator('#ask-title')).to_contain_text('notes')
+        expect(other.locator('#ask-body')).to_contain_text('Call lookup on MCP server notes')
+        expect(other.locator('#ask-body')).to_contain_text('"note": "first"')
+        shot(other, 'approve-mcp')
+        other.click('#ask-buttons button.primary')
+        expect(other.locator('.item.agent').last).to_have_text('Done outside.')
+        with open(os.path.join(work, 'home', 'outside.txt')) as file:
+            assert file.read() == 'kept\nnew line\nand another\n'
         # A question as the full screen asks it: its heading, the message rendered, each option's description.
         other.fill('#prompt', 'Pick a file (PICK-JOURNEY)')
         other.click('#send')

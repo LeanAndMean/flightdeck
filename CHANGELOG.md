@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.53.0 — 2026-11-19
+
+### Changed
+
+- An approval's dialog shows the call as its card does, whole: a command as written, an edit's change as a diff, a write's file in its language's colors, under the tool's name; the input as JSON only for a call the page has no view for (an MCP tool's), and no longer the call's kind.
+
 ## 0.52.0 — 2026-11-19
 
 ### Added

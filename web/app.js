@@ -1757,24 +1757,65 @@ function closeAsk() {
   clearInterval($('ask').timer);
 }
 
+// Calls whose request's text holds all they would do: a publication's preview, the directories asked for.
+const ASKED_WHOLE = ['create_issue', 'create_pr', 'add_issue_comment', 'add_pr_comment', 'request_permissions', 'subagent'];
+
 function permission(params, s, body, button) {
   const call = params.toolCall || {};
   const card = s && s.items.get('c' + call.toolCallId);
   const title = call.title || (card && card.querySelector('.name').textContent);
-  $('ask-title').textContent = title ? 'Allow: ' + title : 'Allow this tool call?';
-  if (call.kind) body.append(el('p', 'reason', call.kind));
-  if (call.rawInput === undefined && card && card.querySelector('.input').textContent) {
-    body.append(el('pre', '', card.querySelector('.input').textContent));
+  const toolName = card ? card.firstChild.firstChild.textContent : '';
+  const input = call.rawInput !== undefined ? call.rawInput : card && card.rawInput;
+  const shown = input && typeof input === 'object' && callInput(toolName, input);
+  $('ask-title').textContent = shown ? 'Allow: ' + toolName : title ? 'Allow: ' + title : 'Allow this tool call?';
+  if (shown) {
+    body.append(shown);
+  } else {
+    for (const where of call.locations || []) body.append(el('p', 'reason', where.path));
   }
-  for (const where of call.locations || []) body.append(el('p', 'reason', where.path));
   for (const part of call.content || []) {
     if (part.type === 'content') body.append(el('pre', '', chunkText(part.content)));
   }
-  if (call.rawInput !== undefined) body.append(el('pre', '', JSON.stringify(call.rawInput, null, 2)));
+  if (!shown && input !== undefined && !ASKED_WHOLE.includes(toolName)) {
+    body.append(el('pre', '', JSON.stringify(input, null, 2)));
+  }
   for (const option of params.options) {
     button(option.name, {result: {outcome: {outcome: 'selected', optionId: option.optionId}}},
       option.kind === 'allow_once');
   }
+}
+
+// What a command, an edit or a write asked about would do, whole; null for other calls.
+function callInput(name, input) {
+  if (['bash', 'powershell', 'cmd'].includes(name) && typeof input.command === 'string') {
+    return el('pre', 'command', input.command);
+  }
+  if (typeof input.path !== 'string') return null;
+  if (name === 'write' && typeof input.content === 'string') {
+    const code = el('code', '', input.content.replace(/[\r\n]+$/, ''));
+    colorCode(code, '', input.path);
+    const view = el('pre');
+    view.append(el('div', 'path', input.path), code);
+    return view;
+  }
+  if (name !== 'edit') return null;
+  let edits = input.edits;
+  if (typeof edits === 'string') {
+    try {
+      edits = JSON.parse(edits);
+    } catch {
+      return null;
+    }
+  }
+  edits = (Array.isArray(edits) ? edits : []).concat(typeof input.oldText === 'string' ? [input] : []);
+  if (!edits.length || !edits.every((edit) => typeof edit.oldText === 'string' && typeof edit.newText === 'string')) {
+    return null;
+  }
+  const view = el('pre');
+  edits.forEach((edit, index) => {
+    view.append(diffView(index ? null : input.path, lineDiff(edit.oldText.split('\n'), edit.newText.split('\n'))));
+  });
+  return view;
 }
 
 // A sign-in's page: shown until the sign-in ends, which is the agent's to tell; declining stops it.

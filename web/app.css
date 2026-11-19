@@ -191,10 +191,10 @@ details > summary::-webkit-details-marker { display: none; }
 .child .call::before { content: '\2192\00A0'; color: var(--dim); }
 .child .warning, .child .error { color: var(--warn); }
 /* A diff on the page's own background, so its colors read the same in every band. */
-.tool .diff { color: var(--fg); background: var(--bg); padding: .2em 0; }
-.tool .diff .path { color: var(--dim); }
-.tool .diff .del { color: var(--bad); background: color-mix(in srgb, var(--bad) 14%, transparent); }
-.tool .diff .add { color: var(--good); background: color-mix(in srgb, var(--good) 14%, transparent); }
+.tool .diff, #ask-body .diff { color: var(--fg); background: var(--bg); padding: .2em 0; }
+.tool .diff .path, #ask-body .path { color: var(--dim); }
+.tool .diff .del, #ask-body .diff .del { color: var(--bad); background: color-mix(in srgb, var(--bad) 14%, transparent); }
+.tool .diff .add, #ask-body .diff .add { color: var(--good); background: color-mix(in srgb, var(--good) 14%, transparent); }
 .notice { color: var(--dim); white-space: pre-wrap; }
 /* The full screen's header banner, in its colors. */
 .banner .name { color: var(--accent); }
@@ -273,6 +273,7 @@ dialog::backdrop { background: rgb(0 0 0 / .55); }
 dialog h2 { color: var(--accent); font-weight: bold; margin: 0 0 .8em; }
 dialog form > .row:last-child { margin-top: 1em; }
 #ask-body pre { background: var(--tool); padding: .4em 1ch; max-height: 40dvh; overflow: auto; }
+#ask-body pre.command { white-space: pre-wrap; overflow-wrap: anywhere; }
 #ask-body label.choice { display: block; padding: .3em 1ch; border-left: 2px solid var(--line); margin: .35em 0; cursor: pointer; }
 #ask-body label.choice:has(input:checked) { border-left-color: var(--accent); background: var(--selected); }
 #ask-body .reason { color: var(--dim); display: block; }
