@@ -1,0 +1,86 @@
+"""Shows one scripted case in Scramjet's full screen (under tmux) and in the page, side by side
+for comparing them: the terminal's screen is printed and saved with its colors (`term.ansi`),
+the page's saved as `page.png`, both in a scratch directory under /tmp whose path is printed.
+
+    uv run --offline --no-project --with playwright python scripts/compare.py --scramjet PATH CASE
+
+Both run under `--ask` in try.py's scratch home, at desktop width, dark. `FLIGHTDECK_CHROMIUM`
+names a Chromium other than Playwright's own.
+"""
+import argparse
+import importlib.util
+import os
+import shlex
+import subprocess
+import tempfile
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+spec = importlib.util.spec_from_file_location('trying', os.path.join(ROOT, 'scripts', 'try.py'))
+trying = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(trying)
+
+CASES = {
+    'approve': [[{'text': 'I will list.'}, {'call': 'bash', 'arguments': {'command': 'ls -la && echo done'}}],
+                [{'text': 'Listed.'}]],
+    'select': [[{'call': 'get_scramjet_user_input', 'arguments': {
+        'type': 'select', 'message': 'Which **file** should I change?', 'recommended': 1,
+        'options': [{'value': 'a', 'label': 'notes.txt', 'description': 'The notes'}, {'value': 'b', 'label': 'lines.rs'}]}}],
+        [{'text': 'Ok.'}]],
+    'confirm': [[{'call': 'get_scramjet_user_input', 'arguments': {'type': 'confirm', 'message': 'Delete the notes?'}}],
+                [{'text': 'Ok.'}]],
+    'edit': [[{'call': 'edit', 'arguments': {'path': 'notes.txt', 'edits': [{'oldText': 'two\nfour', 'newText': '2\nthree\nfour'}]}}],
+             [{'text': 'Edited.'}]],
+}
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--scramjet', default='scramjet')
+    parser.add_argument('--wait', type=float, default=4, help='seconds after sending before each side is captured')
+    parser.add_argument('case', choices=sorted(CASES))
+    arguments = parser.parse_args()
+    # Each side's prompt takes its own copy of the case's replies.
+    trying.KEYED[:0] = [(('COMPARE-TERMINAL',), CASES[arguments.case]), (('COMPARE-PAGE',), CASES[arguments.case])]
+    work = tempfile.mkdtemp(prefix='flightdeck-compare-')
+    print('scratch:', work)
+    home = os.path.join(work, 'home')
+    process, url, token, project = trying.setup(arguments.scramjet, home)
+    # tmux 3.0a has no `new-session -e`: the environment goes through `env`.
+    environment = ' '.join('%s=%s' % (name, shlex.quote(value)) for name, value in trying.scramjet_env(home).items())
+    command = 'env %s TERM=xterm-256color COLORTERM=truecolor %s --model scripted/scripted --ask' % (
+        environment, shlex.quote(arguments.scramjet))
+    tmux = 'flightdeck-compare-%d' % os.getpid()
+    subprocess.run(['tmux', 'new-session', '-d', '-s', tmux, '-x', '110', '-y', '40', '-c', project, command], check=True)
+    try:
+        time.sleep(3)
+        subprocess.run(['tmux', 'send-keys', '-t', tmux, '-l', 'Go COMPARE-TERMINAL'], check=True)
+        time.sleep(0.3)
+        subprocess.run(['tmux', 'send-keys', '-t', tmux, 'Enter'], check=True)
+        time.sleep(arguments.wait)
+        capture = ['tmux', 'capture-pane', '-t', tmux, '-p']
+        with open(os.path.join(work, 'term.ansi'), 'w') as file:
+            file.write(subprocess.run(capture + ['-e'], capture_output=True, text=True, check=True).stdout)
+        print(subprocess.run(capture, capture_output=True, text=True, check=True).stdout)
+        from playwright.sync_api import expect, sync_playwright
+        with sync_playwright() as playwright:
+            chromium = playwright.chromium.launch(executable_path=os.environ.get('FLIGHTDECK_CHROMIUM'))
+            page = chromium.new_context(viewport={'width': 1100, 'height': 800}, color_scheme='dark').new_page()
+            page.goto(url)
+            page.fill('#token', token)
+            page.click('#login-form button')
+            page.click('#new-form button')
+            expect(page.locator('#prompt')).to_be_visible()
+            page.fill('#prompt', 'Go COMPARE-PAGE')
+            page.click('#send')
+            time.sleep(arguments.wait)
+            page.screenshot(path=os.path.join(work, 'page.png'))
+            print('shot:', os.path.join(work, 'page.png'))
+    finally:
+        subprocess.run(['tmux', 'kill-session', '-t', tmux])
+        process.terminate()
+        process.wait()
+
+
+if __name__ == '__main__':
+    main()
