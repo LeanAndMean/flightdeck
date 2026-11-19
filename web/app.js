@@ -633,6 +633,7 @@ function tool(s, u) {
     markState(state, CALL_STATES[u.status] || ['', u.status]);
   }
   if (u.rawInput !== undefined) {
+    node.rawInput = u.rawInput;
     input.lastChild.textContent = JSON.stringify(u.rawInput, null, 2);
     input.hidden = false;
   }
@@ -661,13 +662,15 @@ function markState(node, [glyph, word]) {
 const PREVIEW = {read: 10, write: 10, grep: 15, find: 20, ls: 20};
 
 function showOutput(node, output, content) {
-  const nodes = toolContent(content);
+  const file = fileText(node, content);
+  const nodes = file ? [file.text] : toolContent(content);
+  const show = (lines) => file ? fileView(file, lines) : [lines.join('\n')];
   const text = nodes.every((part) => typeof part === 'string') && nodes.join('').replace(/\n+$/, '');
   const lines = text ? text.split('\n') : [];
   const shell = node.dataset.kind === 'execute';
   const most = shell ? 5 : PREVIEW[node.firstChild.firstChild.textContent] || 6;
   if (node.dataset.whole || lines.length <= most) {
-    output.replaceChildren(...nodes);
+    output.replaceChildren(...(file ? show(lines) : nodes));
     return;
   }
   const more = lines.length - most;
@@ -677,9 +680,36 @@ function showOutput(node, output, content) {
   note.type = 'button';
   note.onclick = () => {
     node.dataset.whole = '1';
-    output.replaceChildren(...nodes);
+    output.replaceChildren(...(file ? show(lines) : nodes));
   };
-  output.replaceChildren(...(shell ? [note, '\n', kept.join('\n')] : [kept.join('\n'), '\n', note]));
+  output.replaceChildren(...(shell ? [note, '\n', ...show(kept)] : [...show(kept), '\n', note]));
+}
+
+// As the full screen shows a file `read` or `write` did: its text in the language of the file's
+// name (`code`, the lines `text` starts with), a write's in place of what it answered.
+function fileText(node, content) {
+  const input = node.rawInput;
+  if (!node.classList.contains('completed') || !input || typeof input.path !== 'string') return null;
+  const name = node.firstChild.firstChild.textContent;
+  if (name === 'write' && typeof input.content === 'string') {
+    const code = input.content.replace(/[\r\n]+$/, '');
+    return {path: input.path, code, text: code};
+  }
+  if (name !== 'read' || content.length !== 1 || content[0].type !== 'content' ||
+    (content[0].content || {}).type !== 'text') return null;
+  const text = content[0].content.text;
+  // Scramjet's note that a line is too long to show, and the one after a cut read, are not code.
+  if (text.startsWith('[Line ') && !text.includes('\n')) return null;
+  const more = text.lastIndexOf('\n[Showing lines ');
+  return {path: input.path, code: more < 0 ? text : text.slice(0, more), text};
+}
+
+function fileView(file, lines) {
+  const count = file.code.split('\n').length;
+  const code = el('code', '', lines.slice(0, count).join('\n'));
+  colorCode(code, '', file.path);
+  const rest = lines.slice(count);
+  return rest.length ? [code, '\n' + rest.join('\n')] : [code];
 }
 
 // A subagent call's children, a row each: agent, task, state and usage; opened, what it did.

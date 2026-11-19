@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.37.0 — 2026-11-19
+
+### Changed
+
+- A file `read` or `write` did shows as the full screen shows it: its text colored in the language of the file's name, in the preview and after `show all`; a read's note on the lines left out stays plain. A write shows the text it wrote in place of its answer and the diff of a new file.
+
 ## 0.36.0 — 2026-11-19
 
 ### Changed

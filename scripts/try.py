@@ -41,7 +41,8 @@ SCRIPT = [
     [{'text': 'The command printed hello. ' + 'This answer streams slowly, word by word. ' * 6, 'pace': 0.15}],
     [{'text': 'Goodbye.'}],
     [{'call': 'edit', 'arguments': {'path': 'notes.txt', 'edits': [{'oldText': 'two\nfour', 'newText': '2\nthree\nfour'}]}},
-     {'call': 'write', 'arguments': {'path': 'new.txt', 'content': 'hello\nworld'}}],
+     {'call': 'write', 'arguments': {'path': 'new.py', 'content': 'def hello():\n    return "world"\n'}},
+     {'call': 'read', 'arguments': {'path': 'lines.rs'}}],
     [{'text': 'Second answer.\n\n- **bold** and `code`\n- [the docs](https://example.com/docs)\n\n'
                '```html\n<b>not markup</b>\n```\n\n![leak](https://evil.example/pixel.png)', 'pace': 0.02}],
     [{'text': 'I see two images.'}],
@@ -229,6 +230,8 @@ def setup(scramjet, work, peers=(), port=None, windows=False, signin=False):
     subprocess.run(['git', 'init', '-q'], cwd=project, check=True)
     with open(os.path.join(project, 'notes.txt'), 'w') as file:
         file.write('one\ntwo\nfour\n')
+    with open(os.path.join(project, 'lines.rs'), 'w') as file:
+        file.write(''.join('fn f%d() {}\n' % n for n in range(1, 13)))
     os.makedirs(os.path.join(project, 'docs'), exist_ok=True)
     open(os.path.join(project, 'docs', 'guide.md'), 'w').close()
     # Little kept, so /compact has something to summarize.
@@ -539,9 +542,18 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(edit.locator('.diff .add')).to_have_text(['+2 2', '+3 three'])
         expect(edit.locator('.diff .same').first).to_have_text(' 1 one')
         expect(page.locator('.tool.completed').nth(1).locator('.diff .add')).to_have_count(2)
-        written = other.locator('.tool.completed').last
-        expect(written.locator('.diff .path')).to_contain_text('new.txt')
-        expect(written.locator('.diff .add')).to_have_text(['+hello', '+world'])
+        # A file written or read shows as its text, in its language's colors as the full screen's.
+        written = other.locator('.tool.completed').nth(2)
+        expect(written.locator('.output code')).to_have_text('def hello():\n    return "world"')
+        expect(written.locator('.output .syntax-keyword').first).to_have_text('def')
+        expect(written.locator('.diff')).to_have_count(0)
+        read = other.locator('.tool.completed').nth(3)
+        expect(read.locator('.output code .syntax-keyword').first).to_have_text('fn')
+        expect(read.locator('.output code')).to_have_text('\n'.join('fn f%d() {}' % n for n in range(1, 11)))
+        read.locator('.more').click()
+        expect(read.locator('.output code .syntax-function').last).to_have_text('f12')
+        written.scroll_into_view_if_needed()
+        shot(other, 'file-cards')
         # Diffs show without a tap; the edit's input is a tap further.
         expect(edit).to_have_attribute('open', '')
         expect(edit.locator('pre.input')).to_be_hidden()
