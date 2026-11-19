@@ -242,7 +242,16 @@ function renderBanner(s, watched) {
   }
   for (const [heading, names] of [['Command sets', [...sets]], ['Skills', skills]]) {
     if (!names.length) continue;
-    rows.push(el('div', 'heading', '[' + heading + ']'), el('div', 'list', names.join(', ')));
+    const list = el('div', 'list');
+    const flow = el('div');
+    names.forEach((name, i) => {
+      const item = el('span', 'listed');
+      if (i) item.append(el('span', 'separator', ', '));
+      item.append(name);
+      flow.append(item);
+    });
+    list.append(flow);
+    rows.push(el('div', 'heading', '[' + heading + ']'), list);
   }
   s.banner.replaceChildren(...rows);
 }

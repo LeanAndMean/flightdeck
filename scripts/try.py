@@ -453,6 +453,15 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(banner.locator('.keys')).to_have_text('/ commands \u00b7 ! bash \u00b7 @ files')
         expect(banner.locator('.heading')).to_have_text(['[Command sets]', '[Skills]'])
         expect(banner.locator('.list').first).to_contain_text('scramjet')
+        # As the full screen's rows: names joined by `, `, broken only between names, no `, ` starting a row.
+        skills = banner.locator('.list').last
+        expect(skills).to_have_text(', '.join(skills.locator('.listed').evaluate_all(
+            'items => items.map(item => item.lastChild.textContent)')))
+        assert skills.evaluate('''list => {
+            const left = list.getBoundingClientRect().left;
+            const rows = [...list.querySelectorAll('.listed')].filter((item, i, all) => !i || item.offsetTop > all[i - 1].offsetTop);
+            return rows.length > 1 && rows.slice(1).every(item => item.querySelector('.separator').getBoundingClientRect().right <= left + 0.5);
+        }'''), 'the skills are not on rows as the full screen has them'
         shot(page, 'banner')
         # The session's commands, offered as `/` and a name is typed.
         page.type('#prompt', '/troub')

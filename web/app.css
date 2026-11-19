@@ -201,7 +201,11 @@ details > summary::-webkit-details-marker { display: none; }
 .banner .version, .banner .key, .banner .list { color: var(--dim); }
 .banner .keys { color: var(--muted); }
 .banner .heading { color: var(--heading); margin-top: 1.35em; }
-.banner .list { padding-left: 2ch; }
+/* As the full screen's rows: a name never broken, and the `, ` that would start a row clipped. */
+.banner .list { margin-left: 2ch; overflow: hidden; }
+.banner .list > div { display: flex; flex-wrap: wrap; margin-left: -2ch; }
+.banner .list .listed { white-space: pre; }
+.banner .list .listed:first-child { margin-left: 2ch; }
 .notice.warning, .notice.error { color: var(--warn); }
 .compaction { background: var(--custom); padding: .5em 1ch; color: var(--fg); }
 .compaction .label { color: var(--accent); font-weight: bold; }
@@ -226,7 +230,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); 
   #prompt { field-sizing: content; resize: none; min-height: calc(2lh + .6em); max-height: 40dvh; }
 }
 /* The full screen's footer: where the session is, then its usage with the model and level at the right. */
-#place { color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+#place { color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #stats { display: flex; flex-wrap: wrap; gap: .3em 2ch; align-items: center; justify-content: space-between; }
 #usage .nearly-full { color: var(--warn); }
 #usage .full { color: var(--bad); }

@@ -4,13 +4,14 @@ the page's saved as `page.png`, both in a scratch directory under /tmp whose pat
 
     uv run --offline --no-project --with playwright python scripts/compare.py --scramjet PATH CASE
 
-Both run under `--ask` in try.py's scratch home, at desktop width, dark. `FLIGHTDECK_CHROMIUM`
+Both run under `--ask` in try.py's scratch home, at desktop width (`--phone`: a phone's), dark. `FLIGHTDECK_CHROMIUM`
 names a Chromium other than Playwright's own.
 """
 import argparse
 import importlib.util
 import os
 import shlex
+import shutil
 import subprocess
 import tempfile
 import time
@@ -59,6 +60,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--scramjet', default='scramjet')
     parser.add_argument('--wait', type=float, default=4, help='seconds after sending before each side is captured')
+    parser.add_argument('--phone', action='store_true', help="a phone's width: 48 columns, and a 390-pixel touch screen")
     parser.add_argument('case', choices=sorted(CASES))
     arguments = parser.parse_args()
     # Each side's prompt takes its own copy of the case's replies.
@@ -71,8 +73,11 @@ def main():
     environment = ' '.join('%s=%s' % (name, shlex.quote(value)) for name, value in trying.scramjet_env(home).items())
     command = 'env %s TERM=xterm-256color COLORTERM=truecolor %s --model scripted/scripted --ask' % (
         environment, shlex.quote(arguments.scramjet))
+    # The page's side starts from the files the terminal's found, not from what it changed.
+    pristine = os.path.join(work, 'pristine')
+    shutil.copytree(project, pristine)
     tmux = 'flightdeck-compare-%d' % os.getpid()
-    subprocess.run(['tmux', 'new-session', '-d', '-s', tmux, '-x', '110', '-y', '40', '-c', project, command], check=True)
+    subprocess.run(['tmux', 'new-session', '-d', '-s', tmux, '-x', '48' if arguments.phone else '110', '-y', '40', '-c', project, command], check=True)
     try:
         time.sleep(3)
         subprocess.run(['tmux', 'send-keys', '-t', tmux, '-l', 'Go COMPARE-TERMINAL'], check=True)
@@ -88,10 +93,13 @@ def main():
         with open(os.path.join(work, 'term.ansi'), 'w') as file:
             file.write(subprocess.run(capture + ['-e'], capture_output=True, text=True, check=True).stdout)
         print(subprocess.run(capture, capture_output=True, text=True, check=True).stdout)
+        shutil.copytree(pristine, project, dirs_exist_ok=True)
         from playwright.sync_api import expect, sync_playwright
         with sync_playwright() as playwright:
             chromium = playwright.chromium.launch(executable_path=os.environ.get('FLIGHTDECK_CHROMIUM'))
-            page = chromium.new_context(viewport={'width': 1100, 'height': 800}, color_scheme='dark').new_page()
+            size = {'viewport': {'width': 390, 'height': 844}, 'is_mobile': True, 'has_touch': True,
+                    'device_scale_factor': 2} if arguments.phone else {'viewport': {'width': 1100, 'height': 800}}
+            page = chromium.new_context(color_scheme='dark', **size).new_page()
             page.goto(url)
             page.fill('#token', token)
             page.click('#login-form button')

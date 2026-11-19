@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.49.0 — 2026-11-19
+
+### Changed
+
+- The opening banner's command sets and skills break between names as the full screen's do, with no `, ` starting a row (a narrow view broke a name at its hyphen), and the footer's place line is cut at its end, as the full screen's, rather than at its start.
+
 ## 0.48.0 — 2026-11-19
 
 ### Changed
