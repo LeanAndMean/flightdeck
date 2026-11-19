@@ -465,9 +465,13 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         page.click('#send')
         expect(page.locator('#ask')).to_be_visible()
         expect(page.locator('#ask-body')).to_contain_text('echo hello from the agent')
+        # As the full screen's status line, while the turn waits for the approval.
+        expect(page.locator('#status')).to_have_text(re.compile(r'^Waiting for you( \d+s)?$'))
+        expect(page.locator('#status')).to_have_text(re.compile(r'^Waiting for you \d+s$'))
         shot(page, 'permission')
         page.click('#ask-buttons button.primary')
         expect(page.locator('.tool.completed')).to_be_visible()
+        expect(page.locator('#status')).not_to_contain_text('Waiting for you')
         expect(page.locator('.item.agent').last).to_contain_text('streams slowly')
         shot(page, 'streaming')
         # Back in the middle of the turn: the page reloads and catches up from the relay.

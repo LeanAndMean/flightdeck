@@ -153,8 +153,12 @@ function start(state) {
     Object.assign(known, {cwd: s.cwd, title: s.title, running: s.running, question: s.question || null,
       watched: s.watched ?? null, watchEnded: s.watchEnded || null, handed: s.running ? null : s.endedAt || null});
   }
+  const before = new Map(asked);
   asked.clear();
-  for (const message of state.asked) asked.set(JSON.stringify(message.id), message);
+  for (const message of state.asked) {
+    const key = JSON.stringify(message.id);
+    asked.set(key, {...message, received: before.has(key) ? before.get(key).received : Date.now()});
+  }
   seq = state.seq;
   connect();
   renderList();
@@ -271,7 +275,7 @@ function live(event) {
   if (event.kind === 'acp') {
     const message = event.message;
     if (message.id !== undefined && message.method) {
-      asked.set(JSON.stringify(message.id), message);
+      asked.set(JSON.stringify(message.id), {...message, received: Date.now()});
       const asking = sessions.get(id);
       if (asking) {
         notify(asking, message.method === 'session/request_permission' ? 'Waiting for your approval' : 'Waiting for your answer');
@@ -1255,19 +1259,43 @@ async function build(s) {
   return s.loading;
 }
 
-// As the full screen's status line; from a turn's end until the user sends or types, the wait.
-function statusLine(s) {
-  if (s.running) return s.status || 'Working…';
-  if (s.bash) return 'Running a ! command…';
-  if (!s.handed) return '';
-  const seconds = Math.max(0, Math.floor((Date.now() - s.handed) / 1000));
+function waitingSince(since) {
+  const seconds = Math.max(0, Math.floor((Date.now() - since) / 1000));
   return 'Waiting for you' + (seconds === 0 ? '' : seconds < 60 ? ' ' + seconds + 's'
     : ' ' + Math.floor(seconds / 60) + 'm ' + String(seconds % 60).padStart(2, '0') + 's');
 }
 
+// When the session's oldest approval or question still waiting came.
+function askedSince(s) {
+  let since = null;
+  for (const request of asked.values()) {
+    if (request.params && request.params.sessionId === s.id && (since === null || request.received < since)) {
+      since = request.received;
+    }
+  }
+  return since;
+}
+
+// As the full screen's status line: the wait while the turn asks, and from a turn's end until
+// the user sends or types.
+function statusLine(s) {
+  if (s.running) {
+    const since = askedSince(s);
+    return since === null ? s.status || 'Working…' : waitingSince(since);
+  }
+  if (s.bash) return 'Running a ! command…';
+  if (!s.handed) return '';
+  return waitingSince(s.handed);
+}
+
+function refreshStatus() {
+  const s = sessions.get(current);
+  if (s && s.watched === null) $('status').textContent = statusLine(s);
+}
+
 setInterval(() => {
   const s = sessions.get(current);
-  if (s && s.handed && !s.running && s.watched === null) $('status').textContent = statusLine(s);
+  if (s && (s.handed && !s.running || s.running && askedSince(s) !== null)) refreshStatus();
 }, 1000);
 
 function renderControls() {
@@ -1573,6 +1601,7 @@ async function setNotify(on) {
 // The agent's requests, one at a time.
 function nextAsk() {
   badge();
+  refreshStatus();
   const waiting = asked.size;
   $('menu').textContent = waiting ? '☰ ' + waiting : '☰';
   $('menu').classList.toggle('waiting', waiting > 0);

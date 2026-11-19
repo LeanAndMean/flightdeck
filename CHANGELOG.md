@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.41.0 — 2026-11-19
+
+### Changed
+
+- While a turn waits for an approval or a question, the status line says `Waiting for you` with the seconds since it came, as the full screen's does, instead of `Working…`; once answered it goes back to what the turn does.
+
 ## 0.40.0 — 2026-11-19
 
 ### Added
