@@ -13,6 +13,8 @@ let seq = 0;
 let source = null;
 let showing = null;
 let project = '';
+// The agent's name and version, as it told the shown machine.
+let agentInfo = null;
 // The machine shown: '' for this one, else a peer's name, whose API home relays under base.
 let machine = '';
 let base = '/api';
@@ -142,6 +144,7 @@ function start(state) {
   $('title').textContent = state.machine;
   $('title').dataset.machine = state.machine;
   project = state.project;
+  agentInfo = state.agent || null;
   if (!$('cwd').value) $('cwd').value = localStorage.getItem(keyed('cwd')) || project;
   const open = new Set(state.sessions.map((s) => s.sessionId));
   for (const id of [...sessions.keys()]) if (!open.has(id)) sessions.delete(id);
@@ -202,10 +205,42 @@ function session(id) {
     s = {id, cwd: '', title: null, running: false, configOptions: [], built: false, loading: false,
       pending: [], lastSeq: 0, view: el('div'), items: new Map(), status: '', usage: '', commands: [],
       bash: false, question: null, tokens: null, rate: null, queue: el('div', 'queue'), prompts: new Map(),
-      watched: null, watchEnded: null, handed: null};
+      watched: null, watchEnded: null, handed: null, banner: null};
     sessions.set(id, s);
   }
   return s;
+}
+
+// The full screen's `header` banner: the name and version, the keys, the command sets and the
+// skills. Not its context files: `scramjet acp` does not list them.
+function renderBanner(s, watched) {
+  if (!s.banner) return;
+  if (watched !== undefined) s.banner.dataset.watched = watched ? 'yes' : '';
+  const name = el('div');
+  name.append(el('b', 'name', (agentInfo && agentInfo.name) || 'scramjet'));
+  if (agentInfo && agentInfo.version) name.append(' ', el('span', 'version', 'v' + agentInfo.version));
+  const rows = [name];
+  if (!s.banner.dataset.watched) {
+    const keys = el('div', 'keys');
+    [['/', 'commands'], ['!', 'bash'], ['@', 'files']].forEach(([key, action], i) => {
+      if (i) keys.append(' \u00B7 ');
+      keys.append(el('span', 'key', key), ' ' + action);
+    });
+    rows.push(keys);
+  }
+  const sets = new Set();
+  const skills = [];
+  for (const command of s.commands) {
+    const [first, rest] = command.name.split(/:(.*)/s);
+    if (rest === undefined) continue;
+    if (first === 'skill') skills.push(rest);
+    else sets.add(first);
+  }
+  for (const [heading, names] of [['Command sets', [...sets]], ['Skills', skills]]) {
+    if (!names.length) continue;
+    rows.push(el('div', 'heading', '[' + heading + ']'), el('div', 'list', names.join(', ')));
+  }
+  s.banner.replaceChildren(...rows);
 }
 
 function idOf(event) {
@@ -319,7 +354,9 @@ function apply(s, event) {
   const follow = s.id === current && nearBottom();
   switch (event.kind) {
     case 'opened':
-      s.view.replaceChildren();
+      s.banner = el('div', 'item banner');
+      s.view.replaceChildren(s.banner);
+      renderBanner(s, event.watched);
       s.queue.replaceChildren();
       s.items.clear();
       s.prompts.clear();
@@ -511,6 +548,7 @@ function update(s, u) {
       break;
     case 'available_commands_update':
       s.commands = u.availableCommands || [];
+      renderBanner(s);
       break;
     case 'session_info_update':
       if (u.title) s.title = u.title;

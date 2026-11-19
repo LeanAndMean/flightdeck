@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.40.0 — 2026-11-19
+
+### Added
+
+- A session opens with the full screen's header banner: Scramjet's name and version, the page's keys (`/` commands, `!` bash, `@` files), then the command sets and the skills it loaded. A followed terminal's session shows the name and version alone. Not the context files: `scramjet acp` does not send them.
+
 ## 0.39.0 — 2026-11-19
 
 ### Changed

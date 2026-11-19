@@ -69,6 +69,8 @@ struct Inner {
     renamed: HashMap<String, String>,
     /// The sign-ins `initialize` offered.
     auth_methods: Value,
+    /// The agent's name and version, as `initialize` gave them.
+    agent_info: Value,
 }
 
 impl Inner {
@@ -155,7 +157,7 @@ impl Agent {
             })
             .collect();
         let asked: Vec<&Value> = inner.asked.values().collect();
-        json!({"seq": inner.seq, "sessions": sessions, "asked": asked})
+        json!({"seq": inner.seq, "sessions": sessions, "asked": asked, "agent": inner.agent_info})
     }
 
     /// Numbers `message` into the log and sends it to the browsers.
@@ -238,7 +240,9 @@ impl Agent {
         let initialized = self
             .send_request(self.next_id(), "initialize", params)
             .await?;
-        self.lock().auth_methods = initialized["authMethods"].clone();
+        let mut inner = self.lock();
+        inner.auth_methods = initialized["authMethods"].clone();
+        inner.agent_info = initialized["agentInfo"].clone();
         Ok(())
     }
 

@@ -194,6 +194,12 @@ details > summary::-webkit-details-marker { display: none; }
 .tool .diff .del { color: var(--bad); background: color-mix(in srgb, var(--bad) 14%, transparent); }
 .tool .diff .add { color: var(--good); background: color-mix(in srgb, var(--good) 14%, transparent); }
 .notice { color: var(--dim); white-space: pre-wrap; }
+/* The full screen's header banner, in its colors. */
+.banner .name { color: var(--accent); }
+.banner .version, .banner .key, .banner .list { color: var(--dim); }
+.banner .keys { color: var(--muted); }
+.banner .heading { color: var(--heading); margin-top: 1.35em; }
+.banner .list { padding-left: 2ch; }
 .notice.warning, .notice.error { color: var(--warn); }
 .compaction { background: var(--custom); padding: .5em 1ch; }
 .compaction summary { cursor: pointer; color: var(--accent); font-weight: bold; }

@@ -431,6 +431,13 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         page.click('#new-form button')
         expect(page.locator('#prompt')).to_be_visible()
         expect(page.locator('#options select').first).to_have_value('scripted/scripted')
+        # The full screen's header banner opens the session: the version, the keys, the sets and skills.
+        banner = page.locator('#transcript .banner')
+        expect(banner.locator('.version')).to_have_text(re.compile(r'^v\d+\.\d+\.\d+'))
+        expect(banner.locator('.keys')).to_have_text('/ commands \u00b7 ! bash \u00b7 @ files')
+        expect(banner.locator('.heading')).to_have_text(['[Command sets]', '[Skills]'])
+        expect(banner.locator('.list').first).to_contain_text('scramjet')
+        shot(page, 'banner')
         # The session's commands, offered as `/` and a name is typed.
         page.type('#prompt', '/troub')
         expect(page.locator('#commands li').first).to_contain_text('/scramjet:troubleshoot')
@@ -466,6 +473,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         # Back in the middle of the turn: the page reloads and catches up from the relay.
         page.reload()
         expect(page.locator('.item.user').first).to_contain_text('Run a command')
+        expect(page.locator('#transcript .banner .heading').first).to_have_text('[Command sets]')
         expect(page.locator('.tool.completed')).to_be_visible()
         expect(page.locator('#cancel')).to_be_visible()
         # A message sent meanwhile waits below the conversation, also after a reload, and goes
