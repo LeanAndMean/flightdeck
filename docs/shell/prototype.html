@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flightdeck's shell, a prototype</title>
+<link rel="stylesheet" href="../../web/app.css">
+<link rel="stylesheet" href="prototype.css">
+<script src="prototype.js" defer></script>
+</head>
+<!-- A static sketch of the shell proposed in docs/DESIGN.md (Stages 1): no server, made-up data.
+     shoot.py sets data-screen and photographs it at a phone's and a desktop's size. -->
+<body data-screen="overview">
+
+<template id="rail-template">
+  <a class="brand" href="#overview"><span class="tri">&#9650;</span> flightdeck</a>
+  <section class="waiting">
+    <h2>Waiting for you <span class="count">2</span></h2>
+    <ul>
+      <li class="session waiting"><span class="mark">?</span><span class="name">Clean the build tree</span><span class="age">2m</span>
+        <span class="asks">laptop · approve: rm -rf build</span></li>
+      <li class="session waiting"><span class="mark">?</span><span class="name">Plan the 1.4 release</span><span class="age">9m</span>
+        <span class="asks">workstation · Which version comes next?</span></li>
+    </ul>
+  </section>
+  <section class="machine">
+    <h2><a class="mname" href="#machine">workstation</a> <span class="up">&#9679;</span> <button class="action new" type="button" title="New session on workstation">+</button></h2>
+    <ul>
+      <li class="session working current"><span class="mark">&#9679;</span><span class="name">Fix the parser's errors</span><span class="age">now</span><span class="where">~/repos/flightdeck</span></li>
+      <li class="session waiting"><span class="mark">?</span><span class="name">Plan the 1.4 release</span><span class="age">9m</span><span class="where">~/repos/release-notes</span></li>
+      <li class="session idle"><span class="mark">&#183;</span><span class="name">Docs pass</span><span class="age">1h</span><span class="where">~/repos/flightdeck</span></li>
+      <li class="session idle watched"><span class="mark">&#8984;</span><span class="name">Bump the lockfile</span><span class="age">4m</span><span class="where">terminal · ~/repos/scramjet-rs</span></li>
+    </ul>
+  </section>
+  <section class="machine">
+    <h2><a class="mname" href="#machine">laptop</a> <span class="up">&#9679;</span> <button class="action new" type="button" title="New session on laptop">+</button></h2>
+    <ul>
+      <li class="session waiting"><span class="mark">?</span><span class="name">Clean the build tree</span><span class="age">2m</span><span class="where">~/work/site</span></li>
+      <li class="session done"><span class="mark">&#10003;</span><span class="name">Add the RSS feed</span><span class="age">25m</span><span class="where">~/work/site</span></li>
+    </ul>
+  </section>
+  <section class="machine">
+    <h2><a class="mname" href="#machine">pi</a> <span class="down">&#9679;</span></h2>
+    <p class="reason">Not reached: connection refused. Trying again.</p>
+  </section>
+  <footer class="browser">
+    <label><input type="checkbox" checked> Notify me</label>
+    <button class="link" type="button">Sign out</button>
+  </footer>
+</template>
+
+<template id="phone-bar-template">
+  <div class="phone-bar">
+    <a class="back" href="#overview" aria-label="Every session">&#8249;</a>
+    <span class="where"><b class="title"></b><span class="sub"></span></span>
+    <a class="waits" href="#overview" title="Waiting for you">? 2</a>
+    <a class="more" href="#details" aria-label="This session's panel" hidden>&#8943;</a>
+    <span class="up">&#9679;</span>
+  </div>
+</template>
+
+<!-- The overview: its own place, the phone's home. -->
+<div class="screen" data-name="overview">
+  <nav class="rail"></nav>
+  <main class="place">
+    <div class="phone-top"><span class="brand"><span class="tri">&#9650;</span> flightdeck</span><span class="grow"></span><span class="up">&#9679;</span></div>
+    <h2>Waiting for you <span class="count">2</span></h2>
+    <ul class="rows">
+      <li class="session waiting"><span class="mark">?</span><span class="name">Clean the build tree</span><span class="state">approval</span>
+        <span class="where"><b class="machine">laptop</b> ~/work/site · 2m</span>
+        <span class="asks">Run a command: rm -rf build</span></li>
+      <li class="session waiting"><span class="mark">?</span><span class="name">Plan the 1.4 release</span><span class="state">question</span>
+        <span class="where"><b class="machine">workstation</b> ~/repos/release-notes · 9m</span>
+        <span class="asks">Which version comes next: 1.4.0 or 2.0.0?</span></li>
+    </ul>
+    <h2>Working <span class="count">1</span></h2>
+    <ul class="rows">
+      <li class="session working"><span class="mark">&#9679;</span><span class="name">Fix the parser's errors</span><span class="state">42s</span>
+        <span class="where"><b class="machine">workstation</b> ~/repos/flightdeck · now</span>
+        <span class="note">Editing src/parse.rs</span></li>
+    </ul>
+    <h2>Open <span class="count">3</span></h2>
+    <ul class="rows">
+      <li class="session done"><span class="mark">&#10003;</span><span class="name">Add the RSS feed</span><span class="state">done</span>
+        <span class="where"><b class="machine">laptop</b> ~/work/site · 25m</span></li>
+      <li class="session idle"><span class="mark">&#8984;</span><span class="name">Bump the lockfile</span><span class="state">terminal</span>
+        <span class="where"><b class="machine">workstation</b> ~/repos/scramjet-rs · 4m</span></li>
+      <li class="session idle"><span class="mark">&#183;</span><span class="name">Docs pass</span><span class="state">idle</span>
+        <span class="where"><b class="machine">workstation</b> ~/repos/flightdeck · 1h</span></li>
+    </ul>
+    <h2>Start a session</h2>
+    <form class="start">
+      <select aria-label="Machine"><option>workstation</option><option>laptop</option></select>
+      <input value="~/repos/flightdeck" aria-label="Project directory" spellcheck="false">
+      <button class="primary" type="button">Start</button>
+    </form>
+    <div class="chips"><button type="button" class="chosen">flightdeck</button><button type="button">scramjet-rs</button><button type="button">release-notes</button></div>
+    <h2>Machines <span class="count">3</span></h2>
+    <ul class="rows machines">
+      <li class="session"><span class="mark up">&#9679;</span><a class="name" href="#machine">workstation</a><span class="state">home</span>
+        <span class="where">4 open · today $1.84 · Scramjet 2.268.0</span></li>
+      <li class="session"><span class="mark up">&#9679;</span><a class="name" href="#machine">laptop</a><span class="state"></span>
+        <span class="where">2 open · today $0.31 · Scramjet 2.268.0</span></li>
+      <li class="session"><span class="mark down">&#9679;</span><a class="name" href="#machine">pi</a><span class="state">unreachable</span>
+        <span class="where">Not reached: connection refused. Trying again.</span></li>
+    </ul>
+    <div class="phone-only browser-row"><label><input type="checkbox" checked> Notify me</label><button class="link" type="button">Sign out</button></div>
+  </main>
+</div>
+
+<!-- A session: the full screen's view, the rail beside it; its own panel on the right. -->
+<div class="screen" data-name="session">
+  <nav class="rail"></nav>
+  <main class="session-view">
+    <div class="phone-bar-slot" data-title="Fix the parser's errors" data-sub="workstation · ~/repos/flightdeck" data-more></div>
+    <div class="crumbs"><a href="#machine">workstation</a> <span class="dim">~/repos/flightdeck</span> &#8250; <b>Fix the parser's errors</b>
+      <span class="grow"></span><a class="toggle" href="#details">Session &#9656;</a></div>
+    <div class="transcript">
+      <div class="item user">The parser reports "unexpected token" with no line number. Make its errors say where.</div>
+      <div class="item agent md"><p>I'll find where the parser builds its errors, then thread the position through.</p></div>
+      <details class="item tool completed"><summary><span class="name">rg -n "unexpected token" src</span><span class="state">done</span></summary></details>
+      <details class="item tool completed" open><summary><span class="name">src/parse.rs</span><span class="state">done</span></summary><pre class="diff"><span class="path">src/parse.rs</span><span> 41     let token = self.next()?;</span><span class="del">-42     return Err(Error::Unexpected(token));</span><span class="add">+42     return Err(Error::Unexpected { token, line: self.line, column: self.column });</span><span> 43 }</span></pre></details>
+      <details class="item tool"><summary><span class="name">cargo test --offline parse</span><span class="state">running</span></summary></details>
+    </div>
+    <div class="other-waits"><span class="mark">?</span> <span class="text"><b>laptop</b> Clean the build tree waits for your approval</span><a href="#overview">+1 &#8250;</a></div>
+    <div class="status">Working… 42s</div>
+    <form class="prompt">
+      <div id="prompt-line"><textarea id="prompt" rows="2" placeholder="Message, / for commands, ! to run one (Ctrl+Enter sends)"></textarea></div>
+      <div id="options"><select><option>claude-sonnet-5</option></select><select><option>medium</option></select><label><input type="checkbox"> Autopilot</label></div>
+      <div class="row"><button type="button">Image</button><button type="button">Tree</button><span class="grow"><span class="dim">12% of 200k · $0.41</span></span><button type="button">Stop</button><button id="send" type="button">Send</button></div>
+    </form>
+  </main>
+  <aside class="details">
+    <div class="phone-bar-slot" data-title="Session" data-sub="Fix the parser's errors" data-back="#session"></div>
+    <div class="crumbs"><b>Session</b><span class="grow"></span><a class="toggle" href="#session">&#9666; Hide</a></div>
+    <h2>This conversation</h2>
+    <p>48.1k in · 6.2k out · 31.0k cache read · $0.41</p>
+    <p class="dim">Context 12% of 200k · 38 tokens/s</p>
+    <p class="actions"><button type="button">Compact</button> <button type="button">Rename</button> <button type="button">Export</button></p>
+    <h2>MCP servers <span class="count">2</span> <button class="link" type="button">Reconnect all</button></h2>
+    <ul class="rows">
+      <li class="session done"><span class="mark">&#10003;</span><span class="name">tavily</span><span class="state">ready</span><span class="where">1 tool</span></li>
+      <li class="session failed"><span class="mark">&#10007;</span><span class="name">github</span><span class="state">not available</span><span class="where">exited: no token in GITHUB_TOKEN</span></li>
+    </ul>
+    <h2>Sandbox</h2>
+    <p>workspace-write <span class="dim">· network off</span></p>
+    <p class="dim">Writable: ~/repos/flightdeck, /tmp</p>
+    <form class="start"><input placeholder="Add a directory" aria-label="Add a directory"><button type="button">Add</button></form>
+  </aside>
+</div>
+
+<!-- A machine: what belongs to it rather than to one session. -->
+<div class="screen" data-name="machine">
+  <nav class="rail"></nav>
+  <main class="place">
+    <div class="phone-bar-slot" data-title="workstation" data-sub="home · Scramjet 2.268.0"></div>
+    <div class="crumbs"><b>workstation</b> <span class="up">&#9679;</span> <span class="dim">home · Scramjet 2.268.0 · Flightdeck 0.30.0</span></div>
+    <h2>Start a session</h2>
+    <form class="start"><input value="~/repos/flightdeck" aria-label="Project directory" spellcheck="false"><button class="primary" type="button">Start</button></form>
+    <div class="chips"><button type="button" class="chosen">flightdeck</button><button type="button">scramjet-rs</button><button type="button">release-notes</button></div>
+    <h2>Saved <span class="count">128</span></h2>
+    <input class="filter" type="search" placeholder="Filter by name or project">
+    <ul class="rows">
+      <li class="session idle"><span class="mark"></span><span class="name">Reviewed the relay's errors</span><span class="state">Reopen</span><span class="where">~/repos/flightdeck · yesterday</span></li>
+      <li class="session idle"><span class="mark"></span><span class="name">Windows build in Docker</span><span class="state">Reopen</span><span class="where">~/repos/flightdeck · 3d</span></li>
+      <li class="session idle"><span class="mark"></span><span class="name">Watch a terminal's session</span><span class="state">Reopen</span><span class="where">~/repos/scramjet-rs · 4d</span></li>
+    </ul>
+    <h2>Usage</h2>
+    <div class="table"><table class="usage">
+      <tr><th></th><th>Requests</th><th>In</th><th>Out</th><th>Cost</th></tr>
+      <tr><td>Today</td><td>212</td><td>3.1M</td><td>94k</td><td>$1.84</td></tr>
+      <tr><td>This week</td><td>1,480</td><td>22M</td><td>610k</td><td>$12.07</td></tr>
+      <tr><td>Last 30 days</td><td>5,902</td><td>81M</td><td>2.4M</td><td>$44.90</td></tr>
+    </table></div>
+    <p class="dim">Quota, anthropic: 5 hours 34% used, starts again 18:00</p>
+    <h2>Providers</h2>
+    <ul class="rows">
+      <li class="session done"><span class="mark">&#10003;</span><span class="name">anthropic</span><span class="state">Sign out</span><span class="where">signed in</span></li>
+      <li class="session idle"><span class="mark">&#183;</span><span class="name">openai</span><span class="state">Sign in</span><span class="where">ChatGPT, by a code shown here</span></li>
+      <li class="session idle"><span class="mark">&#183;</span><span class="name">openrouter</span><span class="state">Add key</span><span class="where">API key, from openrouter.ai/keys</span></li>
+    </ul>
+    <p class="actions"><button type="button">Reload settings</button></p>
+  </main>
+</div>
+
+</body>
+</html>

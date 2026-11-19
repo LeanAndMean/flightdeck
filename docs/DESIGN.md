@@ -25,6 +25,29 @@ The threat model below, and `CLAUDE.md`'s Safety section: bound to loopback unti
 2. The session view compared with the full screen, its differences listed and closed.
 3. The shell built to its design.
 
+## The shell, proposed
+
+Proposed 2026-11-19 for the author to agree at a steer; nothing of it is built. `docs/shell/prototype.html` sketches it on the page's own stylesheet with made-up data, and `uv run --offline --no-project --with playwright python docs/shell/shoot.py` photographs it at a phone's and a desktop's size in both schemes.
+
+**Three places, each with an address** (`#/`, `#/m/<machine>`, `#/m/<machine>/s/<session>`), so the browser's and the phone's back go where the user came from, and a notification or a link opens the place it names:
+
+- **The overview**, the page's home, a place of its own: what waits for the user first (each row says what: the approval's command, the question), then what works (and what it does now), then what is open (Flightdeck's, terminals' and other clients' sessions, those ended with how), across every machine; a form to start a session on any machine, its known projects offered; and the machines, each with its link, open sessions, today's cost and Scramjet's version, or why it is not reached. On a phone this is the screen the page opens on, and sign-out and notifications sit at its foot.
+- **A machine,** for what belongs to it rather than to one session: starting a session in its projects, its saved sessions (filter, reopen, delete), its usage (today, the week, 30 days, its providers' quotas), its providers (sign in, sign out, an API key) and reloading its agent's settings. Today these are the sidebar's sections, the header's machine choice and the Usage and Sign in dialogs.
+- **A session,** Scramjet's full screen as Stages 2 makes it, under a line naming its machine, project and name. Its own panel holds what belongs to it beyond the conversation: its tokens, cost and context, its compaction, name and export, its MCP servers and its sandbox (today the Usage, MCP and Sandbox dialogs). Beside the conversation from 1200px wide, in its place below that; `/mcp`, `/sandbox` and `/usage` open it at their section. What the full screen shows as an overlay stays one here (approvals, questions, next steps, `/tree`): they are the session view's, not the shell's.
+
+**From 900px wide, a rail beside every place:** "Waiting for you" first, every session waiting on any machine with what it asks; then each machine under its name (pressed, its place; `+` starts a session there), its open sessions one line each with their state's mark and age, or why it is not reached; then this browser's notifications and sign-out. Pressing a row goes to that session, wherever it is, with no machine chosen first. The header and its machine choice go.
+
+**On a phone, a bar atop each place:** back to the overview, where this is, `? N` when anything waits (pressed, the overview), and in a session `⋯` for its panel. A session also shows, above its status line, the first other session waiting and how many more, so a wait elsewhere is never out of sight.
+
+**What it reads:** every machine's `/api/state`, every 5 seconds as the overview does now but always, as the rail and the bar always show it; and the event stream of the machine whose session is shown, as now. Streams of every machine at once were turned down: each is a connection to home, and a browser opens at most six to one origin over HTTP/1.1, which loopback serves. A wait on another machine so shows within 5 seconds, on the shown one at once.
+
+Turned down:
+- *The header choosing one machine* (as now): what waits elsewhere hides behind it, and reaching another machine's session takes two steps.
+- *Tabs of open sessions,* as a browser's: they do not fit a phone, and the rail is the same list with each one's state.
+- *Several sessions side by side* (tmux's panes): unreadable at a phone's width, and each would need its machine's stream.
+- *Keeping usage, MCP, the sandbox and sign-in as dialogs:* a dialog hides the session while open and cannot stay beside it, and on a phone each is a cramped screen with no address.
+- *A settings place:* this browser's only settings are notifications and sign-out, a line at the rail's or the overview's foot.
+
 ## What it is
 
 A browser dashboard for Scramjet agents on several machines. It shows and drives the sessions it starts (prompts, the stream, approvals, questions, next steps, models) and reopens saved ones. It depends only on the Agent Client Protocol as `scramjet acp` speaks it (ACP v1 with Scramjet's `_io.github.leanandmean.scramjet` extensions, documented in Scramjet's `docs/RPC.md`), never on Scramjet's code. Sessions a terminal holds are shown read-only while it runs.
