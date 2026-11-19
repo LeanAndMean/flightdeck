@@ -921,7 +921,8 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('#asked')).to_contain_text('Which change do you mean?')
         expect(other.locator('.item.agent').last).to_contain_text('Which change do you mean?')
         expect(other.locator('#prompt')).to_have_attribute('placeholder', 'Your answer')
-        expect(other.locator('#open li.session .asks')).to_have_text('Waiting for your answer')
+        expect(other.locator('#open li.session .asks')).to_have_text('Which change do you mean?')
+        expect(other.locator('#open li.session .mark')).to_have_text('?')
         other.reload()
         expect(other.locator('#asked')).to_contain_text('Which change do you mean?')
         shot(other, 'question')
@@ -930,6 +931,9 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('#asked')).to_be_hidden()
         expect(other.locator('#open li.session .asks')).to_have_count(0)
         expect(other.locator('.item.agent').last).to_contain_text('No more replies.')
+        # Open here marks the turn done and says how long ago, as the rail does.
+        expect(other.locator('#open li.session .mark')).to_have_text('\u2713')
+        expect(other.locator('#open li.session .age')).to_have_text('now')
         assert 'The tree' in scripted_provider.BODIES[-1].decode()
         # The prompt left stays in the tree, off the current branch; a label; a fork before "Again".
         other.click('#tree-open')

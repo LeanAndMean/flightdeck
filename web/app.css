@@ -322,17 +322,17 @@ dialog form > .row:last-child { margin-top: 1em; }
 #rail h2 .down { color: var(--bad); font-size: .8em; }
 #rail h2 > * { order: 0; }
 #rail h2 > button.new { order: 2; padding: 0 .7ch; }
-#rail li.session { grid-template-columns: 2ch minmax(0, 1fr) auto auto; }
-#rail li.session .age { color: var(--dim); font-size: .9em; }
-#rail li.session .where, #rail li.session .asks { grid-column: 2 / 5; }
-#rail li.session .where { display: flex; direction: ltr; gap: 1ch; }
-#rail li.session .where .tag { flex: none; font-size: inherit; }
-#rail li.session .where .path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; }
-#rail li.session .asks { color: var(--warn); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#rail li.session.waiting .mark { color: var(--warn); }
-#rail li.session.failed .mark { color: var(--bad); }
-#rail li.session.done .mark { color: var(--good); }
-#rail li.session.idle .mark, #rail li.session.stopped .mark { color: var(--dim); }
+:is(#rail, #open) li.session { grid-template-columns: 2ch minmax(0, 1fr) auto auto; }
+:is(#rail, #open) li.session .age { color: var(--dim); font-size: .9em; }
+:is(#rail, #open) li.session .where, :is(#rail, #open) li.session .asks { grid-column: 2 / 5; }
+:is(#rail, #open) li.session .where { display: flex; direction: ltr; gap: 1ch; }
+:is(#rail, #open) li.session .where .tag { flex: none; font-size: inherit; }
+:is(#rail, #open) li.session .where .path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; }
+:is(#rail, #open) li.session .asks { color: var(--warn); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:is(#rail, #open) li.session.waiting .mark { color: var(--warn); }
+:is(#rail, #open) li.session.failed .mark { color: var(--bad); }
+:is(#rail, #open) li.session.done .mark { color: var(--good); }
+:is(#rail, #open) li.session.idle .mark, :is(#rail, #open) li.session.stopped .mark { color: var(--dim); }
 #rail .machine .reason { margin: 0 0 0 2.5ch; }
 #rail-foot { display: flex; align-items: baseline; gap: 2ch; margin-top: auto; padding-top: .6em; border-top: 1px solid var(--rule); }
 #rail-foot .signout { margin-left: auto; }

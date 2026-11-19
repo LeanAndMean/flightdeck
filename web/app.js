@@ -1044,11 +1044,11 @@ function name(s) {
   return s.title || (s.cwd ? s.cwd.split(/[\\/]/).pop() : s.id);
 }
 
-// A row of the session lists: a state mark, the name and an action on one line, then where it is,
+// A saved session's row: a mark's room, the name and an action on one line, then where it is,
 // cut from its start so the project's own name stays in sight.
-function sessionRow(title, cwd, when, mark) {
+function sessionRow(title, cwd, when) {
   const row = el('li', 'session');
-  row.append(el('span', 'mark', mark || ''), el('div', 'name', title));
+  row.append(el('span', 'mark', ''), el('div', 'name', title));
   row.lastChild.title = title;
   const where = el('div', 'where');
   where.append(el('bdi', '', cwd + (when ? ' · ' + age(when) : '')));
@@ -1057,32 +1057,30 @@ function sessionRow(title, cwd, when, mark) {
   return row;
 }
 
-function renderList() {
+// The sessions open on the shown machine, as the rail has them: state mark, name, age, where.
+function renderOpen() {
+  if (!machineState) return;
+  const gathered = (overview.machines || []).find((m) => m.name === machine && !m.state.error);
+  const read = new Map((gathered || {state: machineState}).state.sessions.map((s) => [s.sessionId, s]));
   const list = $('open');
   list.replaceChildren();
   for (const s of sessions.values()) {
-    const waiting = s.question && !s.running;
-    const row = sessionRow(name(s), s.cwd, null, s.running ? '\u25CF' : waiting ? '?' : '');
-    if (s.running) row.classList.add('running');
-    if (s.id === current) row.classList.add('current');
-    if (waiting) row.append(el('div', 'asks', 'Waiting for your answer'));
-    if (s.watched !== null) {
-      row.classList.add('terminal');
-      row.querySelector('.where').prepend(el('span', 'tag', heldBy(s.watched, 'terminal') + ' '));
-    }
-    const close = el('button', 'action', 'Close');
-    close.type = 'button';
-    close.onclick = (event) => {
-      event.stopPropagation();
-      const method = s.watched !== null ? EXT + 'unwatch' : 'session/close';
-      rpc(method, {sessionId: s.id}).catch(report);
-    };
-    row.insertBefore(close, row.querySelector('.where'));
-    row.onclick = () => select(s.id);
-    list.append(row);
+    const known = read.get(s.id) || {};
+    const request = [...asked.values()].find((a) => a.params && a.params.sessionId === s.id);
+    const watched = s.watched !== null;
+    const state = stateOf({...known, running: s.running, question: s.question}, request);
+    const item = railRow({machine, s: {sessionId: s.id, cwd: s.cwd, title: s.title, updated: known.updated},
+      state, terminal: watched ? s.watched : null, watching: watched}, null);
+    if (state.asks) item.append(el('div', 'asks', state.asks));
+    item.onclick = () => select(s.id);
+    list.append(item);
   }
   $('open-count').textContent = sessions.size ? String(sessions.size) : '';
   if (!sessions.size) list.append(el('li', 'empty', 'None yet.'));
+}
+
+function renderList() {
+  renderOpen();
   renderSaved();
   const s = sessions.get(current);
   $('title').textContent = s ? name(s) : atOverview ? 'Overview' : $('title').dataset.machine || $('title').textContent;
@@ -1128,6 +1126,7 @@ async function gather() {
   overview.machines = names.map((on, i) => ({name: on, state: states[i]}));
   renderOverview();
   renderRail();
+  renderOpen();
   if (!$('overview').hidden) for (const m of overview.machines) if (!m.state.error) readCost(m.name);
 }
 

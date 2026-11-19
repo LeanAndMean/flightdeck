@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.64.0 — 2026-11-19
+
+### Changed
+
+- A machine's `Open here` rows are drawn as the rail's: each session's state mark (`?`, `●`, `✓`, `✗`, `■`, `·`, in the rail's colors), its age, its project, and for a session waiting what it asks (the question's first line or the call to allow, where it said `Waiting for your answer`). They follow each 5-second read, as the rail does.
+
 ## 0.63.0 — 2026-11-19
 
 ### Changed
