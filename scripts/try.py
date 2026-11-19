@@ -507,13 +507,14 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(page.locator('#transcript .banner .heading').first).to_have_text('[Command sets]')
         expect(page.locator('.tool.completed')).to_be_visible()
         expect(page.locator('#cancel')).to_be_visible()
-        # A message sent meanwhile waits below the conversation, also after a reload, and goes
-        # in where the agent takes it, when it would have stopped.
+        # A message sent meanwhile with Alt+Enter, the full screen's follow-up, waits below the
+        # conversation, also after a reload, and goes in where the agent takes it, when it would
+        # have stopped.
         page.fill('#prompt', 'Also say goodbye')
-        page.click('#send')
+        page.press('#prompt', 'Alt+Enter')
         queued = page.locator('.queue .item.user.queued')
         expect(queued).to_contain_text('Also say goodbye')
-        expect(queued.locator('.queued-note')).to_contain_text('Queued')
+        expect(queued.locator('.queued-note')).to_have_text('Queued: goes in when the agent would stop')
         page.reload()
         expect(queued).to_contain_text('Also say goodbye')
         shot(page, 'queued')
@@ -550,6 +551,32 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(page.locator('#status')).to_have_text(re.compile(r'^Waiting for you ([2-9]|\d\d)s$'))
         page.fill('#prompt', 'x')
         expect(page.locator('#status')).to_have_text('')
+        page.fill('#prompt', '')
+        # As the full screen's Up and Down: within the text typed, then the session's prompts
+        # from the first row, back to the text typed from the last.
+        page.fill('#prompt', 'one\ntwo')
+        page.press('#prompt', 'ArrowUp')
+        expect(page.locator('#prompt')).to_have_value('one\ntwo')
+        page.press('#prompt', 'ArrowUp')
+        expect(page.locator('#prompt')).to_have_value('Also say goodbye')
+        page.press('#prompt', 'ArrowUp')
+        expect(page.locator('#prompt')).to_have_value('Run a command')
+        page.press('#prompt', 'ArrowUp')
+        expect(page.locator('#prompt')).to_have_value('Run a command')
+        page.press('#prompt', 'ArrowDown')
+        expect(page.locator('#prompt')).to_have_value('Also say goodbye')
+        page.press('#prompt', 'ArrowDown')
+        expect(page.locator('#prompt')).to_have_value('one\ntwo')
+        # A line the box wraps: Up from its last row stays in it.
+        long = 'a line long enough to wrap ' * 4
+        page.fill('#prompt', long)
+        page.press('#prompt', 'ArrowUp')
+        expect(page.locator('#prompt')).to_have_value(long)
+        page.locator('#prompt').evaluate('area => area.setSelectionRange(3, 3)')
+        page.press('#prompt', 'ArrowUp')
+        expect(page.locator('#prompt')).to_have_value('Also say goodbye')
+        page.press('#prompt', 'ArrowDown')
+        expect(page.locator('#prompt')).to_have_value(long)
         page.fill('#prompt', '')
         # A second browser, a desktop's, sees the same session.
         desk = chromium.new_context(viewport={'width': 1280, 'height': 800}, color_scheme=scheme,

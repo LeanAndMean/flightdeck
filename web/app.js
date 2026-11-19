@@ -381,6 +381,7 @@ function apply(s, event) {
       break;
     case 'prompt': {
       const node = el('div', 'item user', blocks(event.prompt));
+      node.typed = (event.prompt || []).filter((block) => block.type === 'text').map((block) => block.text).join('\n');
       s.view.append(node);
       if (event.promptId !== undefined) s.prompts.set(event.promptId, {node, prompt: event.prompt});
       break;
@@ -450,6 +451,7 @@ function message(s, m) {
     const p = m.params;
     if (p.result === undefined) {
       const node = el('div', 'item shell');
+      node.typed = (p.include ? '!' : '!!') + p.command;
       node.append(el('span', 'command', (p.include ? '! ' : '!! ') + p.command));
       if (!p.include) node.append(el('span', 'reason', ' not sent to the model'));
       s.view.append(node);
@@ -1936,6 +1938,7 @@ $('menu').onclick = () => {
 
 $('prompt-form').onsubmit = async (event) => {
   event.preventDefault();
+  const follow = followUp;
   const text = $('prompt').value;
   const images = attached;
   if (!current || (!text.trim() && !images.length)) return;
@@ -1944,6 +1947,7 @@ $('prompt-form').onsubmit = async (event) => {
   if (typed && images.length) return report(new Error('Images go with a message, not with ' + typed.what + '.'));
   if (sessions.get(current)) sessions.get(current).handed = null;
   renderControls();
+  browsing = null;
   $('prompt').value = '';
   attached = [];
   renderCommands();
@@ -1952,6 +1956,7 @@ $('prompt-form').onsubmit = async (event) => {
   for (const image of images) prompt.push({type: 'image', mimeType: image.mimeType, data: image.data});
   try {
     if (typed) await typed.run(current);
+    else if (follow) await rpc('session/prompt', {sessionId: current, prompt, _meta: {[META]: {queue: 'followUp'}}});
     else await rpc('session/prompt', {sessionId: current, prompt});
   } catch (error) {
     if ($('prompt').value) return report(error);
@@ -3107,15 +3112,80 @@ $('prompt').oninput = () => {
   renderCommands();
 };
 
+// As the full screen's Up and Down: the session's prompts and `!` commands, oldest first, from
+// the first row and the last; the text typed is kept until Down comes back to it.
+let browsing = null;
+
+function recalled(s) {
+  const past = [];
+  for (const node of [...s.view.children, ...s.queue.children]) {
+    const typed = node.classList.contains('user') ? node.typed ?? node.textContent : node.typed;
+    if (typed && typed.trim() && past[past.length - 1] !== typed) past.push(typed);
+  }
+  return past;
+}
+
+// The top of the row the caret would be on at `at`, measured on a copy of the box.
+function rowAt(area, at) {
+  const style = getComputedStyle(area);
+  const copy = document.createElement('div');
+  for (const name of ['font', 'letterSpacing', 'wordSpacing', 'lineHeight', 'tabSize', 'textIndent']) copy.style[name] = style[name];
+  Object.assign(copy.style, {position: 'absolute', visibility: 'hidden', whiteSpace: 'pre-wrap', overflowWrap: 'break-word',
+    width: area.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) + 'px'});
+  const mark = el('span', '', '\u200b');
+  copy.append(area.value.slice(0, at), mark, area.value.slice(at));
+  document.body.append(copy);
+  const top = mark.offsetTop;
+  copy.remove();
+  return top;
+}
+
+function recall(up) {
+  const area = $('prompt');
+  const s = sessions.get(current);
+  const at = area.selectionStart;
+  if (!s || at !== area.selectionEnd) return false;
+  if (browsing && browsing.session !== current) browsing = null;
+  const edge = up ? 0 : area.value.length;
+  if (area.value.slice(Math.min(at, edge), Math.max(at, edge)).includes('\n') || rowAt(area, at) !== rowAt(area, edge)) return false;
+  const past = recalled(s);
+  if (up) {
+    if (!past.length || (browsing && browsing.at === 0)) return false;
+    if (!browsing) browsing = {session: current, at: past.length, saved: area.value};
+    browsing.at = Math.min(browsing.at, past.length) - 1;
+    area.value = past[browsing.at];
+  } else {
+    if (!browsing) return false;
+    browsing.at += 1;
+    area.value = browsing.at < past.length ? past[browsing.at] : browsing.saved;
+    if (browsing.at >= past.length) browsing = null;
+  }
+  area.setSelectionRange(area.value.length, area.value.length);
+  return true;
+}
+
+let followUp = false;
+
 $('prompt').onkeydown = (event) => {
   const found = $('commands').hidden ? {items: []} : offered();
-  if (event.key === 'Enter' && !event.isComposing && (event.ctrlKey || event.metaKey
+  // Alt+Enter: during a turn, queued for when the agent would stop, as the full screen's.
+  const follow = event.key === 'Enter' && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
+  if (event.key === 'Enter' && !event.isComposing && (event.ctrlKey || event.metaKey || follow
       || (!found.items.length && !event.shiftKey && !touchKeyboard.matches))) {
     event.preventDefault();
-    $('prompt-form').requestSubmit();
+    followUp = follow;
+    try {
+      $('prompt-form').requestSubmit();
+    } finally {
+      followUp = false;
+    }
     return;
   }
-  if (!found.items.length) return;
+  if (!found.items.length) {
+    const plain = !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.isComposing;
+    if (plain && (event.key === 'ArrowUp' || event.key === 'ArrowDown') && recall(event.key === 'ArrowUp')) event.preventDefault();
+    return;
+  }
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
     chosen = (chosen + (event.key === 'ArrowDown' ? 1 : found.items.length - 1)) % found.items.length;
     renderCommands();

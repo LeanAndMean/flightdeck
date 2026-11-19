@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.50.0 — 2026-11-19
+
+### Added
+
+- The message box's Up and Down recall the session's prompts and `!` commands, as the full screen's: from the first row and the last, the text typed kept until Down comes back to it; and Alt+Enter queues a message sent during a turn as a follow-up, for when the agent would stop, as the full screen's.
+
 ## 0.49.0 — 2026-11-19
 
 ### Changed
