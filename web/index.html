@@ -13,11 +13,17 @@
 <body>
 <header>
   <button id="menu" type="button" aria-label="Sessions">&#9776;</button>
-  <button id="brand" type="button" title="Every open session">flightdeck</button>
   <span id="title">Flightdeck</span>
   <select id="machine" aria-label="Machine" hidden></select>
   <span id="link" title="Connection">&#9679;</span>
 </header>
+
+<nav id="rail" aria-label="Every machine's sessions">
+  <button id="brand" type="button" title="The overview"><span class="tri">&#9650;</span> flightdeck</button>
+  <h2 class="waiting">Waiting for you <span id="rail-waiting-count" class="count"></span></h2>
+  <ul id="rail-waiting"></ul>
+  <div id="rail-machines"></div>
+</nav>
 
 <section id="login" hidden>
   <div class="frame">
@@ -92,6 +98,7 @@
 </nav>
 
 <main id="view" hidden>
+  <div id="crumbs"></div>
   <div id="transcript"></div>
   <div id="status"></div>
   <div id="watching" hidden></div>

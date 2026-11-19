@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.59.0 — 2026-11-19
+
+### Changed
+
+- From 900px wide a rail stands beside every place in place of the header and the list beside a session: `flightdeck` (the overview), what waits on any machine with the machine and what it asks, then each machine under its name (pressed, its place; `+`, its start form) with its open sessions a line each (state mark, name, age, where; Close on hover, a followed terminal's closing the watch), or why it is not reached. Pressing a row opens that session on its machine directly. Every machine's state is read every 5 seconds wherever the page is, the shown machine's rows following its stream at once. A session has a line atop it naming its machine (pressed, its place), project and name. The saved list and the new-session form are the machine's place's. Phones keep the header until their bar.
+
 ## 0.58.0 — 2026-11-19
 
 ### Added

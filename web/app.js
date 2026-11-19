@@ -194,6 +194,7 @@ async function choose(name) {
 }
 
 function unreachable(message) {
+  starting = false;
   document.body.classList.add('in');
   machineState = null;
   $('login').hidden = true;
@@ -205,6 +206,7 @@ function unreachable(message) {
   $('open').replaceChildren(el('li', 'error', message));
   $('saved').replaceChildren();
   nextAsk();
+  gatherSoon();
   const name = machine;
   clearTimeout(retry);
   retry = setTimeout(() => { if (machine === name) choose(name); }, 5000);
@@ -257,9 +259,13 @@ async function resync() {
 function connect() {
   if (source) source.close();
   source = new EventSource(base + '/stream?since=' + seq);
-  source.onopen = () => { $('link').className = 'up'; };
+  source.onopen = () => {
+    $('link').className = 'up';
+    renderRail();
+  };
   source.onerror = () => {
     $('link').className = 'down';
+    renderRail();
     // Refused rather than dropped (a relayed machine gone): EventSource does not try again.
     if (source.readyState === EventSource.CLOSED) {
       clearTimeout(retry);
@@ -1077,12 +1083,27 @@ function renderList() {
   renderSaved();
   const s = sessions.get(current);
   $('title').textContent = s ? name(s) : atOverview ? 'Overview' : $('title').dataset.machine || $('title').textContent;
+  renderCrumbs(s);
+  renderRail();
   badge();
   gatherSoon();
 }
 
+// The line atop a session from 900px: its machine (pressed, its place), its project and its name.
+function renderCrumbs(s) {
+  const line = $('crumbs');
+  if (!s) return line.replaceChildren();
+  const place = el('button', 'link', machine || homeName);
+  place.type = 'button';
+  place.onclick = () => go(address(machine));
+  const where = el('bdi', 'dim', s.cwd);
+  where.title = s.cwd;
+  line.replaceChildren(place, ' ', where, el('span', 'dim', ' \u203A '), el('b', '', name(s)));
+}
+
 // Every machine reached through home, its open sessions and today's cost, read from each one's
-// state while the overview is in sight; the cost, which reads the saved sessions, once a minute.
+// state every 5 seconds for the rail and the overview; the cost, which reads the saved sessions,
+// once a minute while the overview is in sight.
 const overview = {timer: 0, soon: 0, reading: 0, machines: null, costs: new Map()};
 
 function gatherSoon() {
@@ -1094,7 +1115,7 @@ async function gather() {
   clearTimeout(overview.soon);
   clearTimeout(overview.timer);
   overview.timer = setTimeout(gather, 5000);
-  if (document.hidden || !document.body.classList.contains('in') || $('overview').hidden) return;
+  if (document.hidden || !document.body.classList.contains('in')) return;
   const reading = ++overview.reading;
   const names = [''].concat(peers.map((peer) => peer.name));
   const states = await Promise.all(names.map((on) =>
@@ -1102,7 +1123,120 @@ async function gather() {
   if (reading !== overview.reading) return;
   overview.machines = names.map((on, i) => ({name: on, state: states[i]}));
   renderOverview();
-  for (const m of overview.machines) if (!m.state.error) readCost(m.name);
+  renderRail();
+  if (!$('overview').hidden) for (const m of overview.machines) if (!m.state.error) readCost(m.name);
+}
+
+// The shown machine's state as its stream has it now, so the rail need not wait for the next read.
+function liveState(state) {
+  const read = new Map(state.sessions.map((s) => [s.sessionId, s]));
+  const now = [...sessions.values()].map((s) => ({...read.get(s.id), sessionId: s.id, cwd: s.cwd, title: s.title,
+    running: s.running, question: s.question, watched: s.watched}));
+  return {...state, sessions: now, asked: [...asked.values()]};
+}
+
+// The rail beside every place from 900px: what waits on any machine first, with what it asks;
+// then each machine under its name, its open sessions a line each, or why it is not reached.
+function renderRail() {
+  // Until every machine is read, the shown one alone.
+  const machines = overview.machines || (machineState ? [{name: machine, state: machineState}] : null);
+  if (!machines) return;
+  const several = machines.length > 1;
+  const waiting = [];
+  const blocks = machines.map((m) => {
+    const label = m.name || m.state.machine || homeName;
+    const shown = m.name === machine && !atOverview;
+    const state = m.name === machine && machineState && !m.state.error ? liveState(m.state) : m.state;
+    const block = el('section', 'machine');
+    const head = el('h2');
+    const to = el('button', 'link mname' + (shown && !current ? ' current' : ''), label);
+    to.type = 'button';
+    to.onclick = () => go(address(m.name));
+    const up = state.error ? 'down' : m.name === machine && $('link').className === 'down' ? 'down' : 'up';
+    head.append(to, el('span', up, '\u25CF'));
+    block.append(head);
+    if (state.error) {
+      block.append(el('p', 'reason', 'Not reached: ' + state.error.message + '. Trying again.'));
+      return block;
+    }
+    const add = el('button', 'action new', '+');
+    add.type = 'button';
+    add.title = 'New session on ' + label;
+    add.onclick = () => {
+      starting = true;
+      go(address(m.name));
+      if (m.name === machine) focusStart();
+    };
+    head.append(add);
+    const rows = sessionRows({name: m.name, state});
+    rows.sort((a, b) => (b.s.updated || 0) - (a.s.updated || 0));
+    const list = el('ul');
+    const watched = new Set(state.sessions.filter((s) => s.watched !== null && s.watched !== undefined).map((s) => s.sessionId));
+    for (const row of rows) {
+      row.watching = !!row.terminal && watched.has(row.s.sessionId);
+      list.append(railRow(row, null));
+      if (row.state.key === 'waiting') waiting.push(row);
+    }
+    if (!rows.length) list.append(el('li', 'empty', 'None open.'));
+    block.append(list);
+    return block;
+  });
+  waiting.sort((a, b) => (b.s.updated || 0) - (a.s.updated || 0));
+  $('rail-waiting').replaceChildren(...waiting.map((row) =>
+    railRow(row, (several ? row.label + ' \u00B7 ' : '') + row.state.asks)));
+  $('rail-waiting-count').textContent = waiting.length ? String(waiting.length) : '';
+  $('rail-machines').replaceChildren(...blocks);
+}
+
+// A row of the rail: a waiting one says what it asks (`asks`), a machine's where it is.
+function railRow(row, asks) {
+  const s = row.s;
+  const title = name({id: s.sessionId, title: s.title, cwd: s.cwd});
+  const item = el('li', 'session ' + row.state.key);
+  item.append(el('span', 'mark', row.state.mark), el('div', 'name', title));
+  item.children[1].title = title;
+  if (row.terminal) item.classList.add('terminal');
+  if (row.watching) item.classList.add('watched');
+  if (asks === null && (!row.terminal || row.watching)) {
+    const close = el('button', 'action', 'Close');
+    close.type = 'button';
+    close.onclick = (event) => {
+      event.stopPropagation();
+      const method = row.watching ? EXT + 'unwatch' : 'session/close';
+      api(baseOf(row.machine) + '/rpc', {method, params: {sessionId: s.sessionId}}).then((reply) => {
+        if (reply.error) throw new Error(reply.error.message);
+        gatherSoon();
+      }).catch(report);
+    };
+    item.append(close);
+  }
+  item.append(el('span', 'age', s.updated ? age(s.updated) : ''));
+  if (asks === null) {
+    const where = el('div', 'where');
+    if (row.terminal) where.append(el('span', 'tag', heldBy(row.terminal, 'terminal')));
+    const path = el('span', 'path');
+    path.append(el('bdi', '', s.cwd));
+    path.lastChild.dir = 'ltr';
+    where.append(path);
+    where.title = s.cwd;
+    item.append(where);
+  } else {
+    item.append(el('div', 'asks', asks));
+    item.lastChild.title = asks;
+  }
+  if (row.machine === machine && s.sessionId === current) item.classList.add('current');
+  item.onclick = row.terminal ? () => watchTerminal(row.machine, row.terminal).catch(report)
+    : () => opened({machine: row.machine, session: s.sessionId});
+  return item;
+}
+
+// The rail's `+`: the machine's place, its project field ready.
+let starting = false;
+
+function focusStart() {
+  starting = false;
+  $('cwd').focus();
+  $('cwd').select();
 }
 
 function readCost(on) {
@@ -1435,6 +1569,7 @@ function showList(replace) {
   document.body.classList.toggle('machine', !atOverview);
   renderList();
   if (!atOverview) renderMachine();
+  if (starting && !atOverview) focusStart();
 }
 
 // A machine's place: its line, then, below its sessions, its usage, its providers and its
@@ -1543,7 +1678,7 @@ async function select(id, keepList) {
   $('view').hidden = false;
   $('overview').hidden = true;
   document.body.classList.remove('overview', 'machine');
-  if (!keepList || window.innerWidth < 900) $('sessions').hidden = true;
+  $('sessions').hidden = true;
   $('transcript').replaceChildren(s.view, s.queue);
   renderList();
   renderControls();
@@ -1973,6 +2108,7 @@ async function setNotify(on) {
 function nextAsk() {
   badge();
   refreshStatus();
+  renderRail();
   const waiting = asked.size;
   $('menu').textContent = waiting ? '☰ ' + waiting : '☰';
   $('menu').classList.toggle('waiting', waiting > 0);
@@ -2283,13 +2419,10 @@ $('saved-filter').oninput = renderSaved;
 $('machine').onchange = () => go(address($('machine').value));
 $('brand').onclick = () => go('#/');
 $('menu').onclick = () => {
-  // On a phone it leaves for the overview, and from there returns to the session left; at
-  // desktop width the list stands beside the session.
-  if (window.innerWidth < 900) {
-    if (!atOverview) go('#/');
-    else if (previous && sessions.has(previous)) go(address(machine, previous));
-    else go(address(machine));
-  }
+  // On a phone it leaves for the overview, and from there returns to the session left.
+  if (!atOverview) go('#/');
+  else if (previous && sessions.has(previous)) go(address(machine, previous));
+  else go(address(machine));
   if (!showing && asked.size) nextAsk();
 };
 window.addEventListener('popstate', follow);

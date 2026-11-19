@@ -629,7 +629,11 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('#machine-usage tr').filter(has_text='Today')).to_contain_text(re.compile(r'\$\d'))
         expect(other.locator('#machine-usage tr').filter(has_text='scripted/scripted')).to_be_visible()
         expect(other.locator('#provider-keys .key-row').filter(has_text='scripted')).to_be_visible()
-        assert other.evaluate("document.querySelector('#sessions').offsetWidth > window.innerWidth * 0.8")
+        # Beside the rail, which stands beside every place from 900px.
+        expect(other.locator('#rail')).to_be_visible()
+        assert other.evaluate("document.querySelector('#sessions').offsetWidth"
+                              " + document.querySelector('#rail').offsetWidth >= window.innerWidth - 1")
+        expect(other.locator('header')).to_be_hidden()
         other.click('#reload-settings')
         expect(other.locator('#reload-said')).to_have_text('Settings, command sets and models read again.')
         shot(other, 'desktop-machine')
@@ -640,10 +644,11 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         assert other.evaluate("navigator.serviceWorker.ready.then((worker) => worker.active.scriptURL)").endswith('/sw.js')
         other.click('#idle li.session')
         expect(other.locator('.item.user').first).to_contain_text('Run a command')
-        expect(other.locator('#open li.session')).to_have_class(re.compile(r'\bcurrent\b'))
-        expect(other.locator('#machine-line')).to_be_hidden()
-        expect(other.locator('#machine-more')).to_be_hidden()
-        assert other.evaluate("document.querySelector('#sessions').offsetWidth < window.innerWidth / 2")
+        # The rail beside it, the session marked there; the line atop it names its machine and project.
+        home_rail = other.locator('#rail-machines > section').first.locator('li.session')
+        expect(home_rail).to_have_class(re.compile(r'\bcurrent\b'))
+        expect(other.locator('#sessions')).to_be_hidden()
+        expect(other.locator('#crumbs')).to_contain_text(os.path.join(work, 'home', 'project'))
         # Each place has an address: back leaves the session for the overview, forward returns.
         assert re.search(r'#/m/[^/]+/s/[^/]+$', other.url), other.url
         other.go_back()
@@ -790,8 +795,9 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         assert asked.count('data:image/') == 2, asked[:200]
         shot(other, 'images-sent')
         # Closed, then reopened from the saved list: the replay shows the conversation.
-        other.click('#open li.session button')
+        home_rail.locator('.action').click()
         expect(other.locator('#open')).to_contain_text('None yet.')
+        expect(other.locator('#rail-machines > section').first.locator('li.empty')).to_have_text('None open.')
         other.click('#refresh')
         other.click('#saved li.session')
         expect(other.locator('.item.agent').last).to_contain_text('I see two images.')
@@ -843,7 +849,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         assert 'keep the images' in asked, asked[-2000:]
         shot(other, 'compacted')
         # Opened again from the saved list, it starts at the compaction, as the terminal shows it.
-        other.click('#open li.session button')
+        home_rail.locator('.action').click()
         other.click('#refresh')
         other.click('#saved li.session')
         expect(other.locator('.compaction .heading')).to_have_text('[compaction] The earlier conversation is summarized')
@@ -1114,6 +1120,9 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
             copy = os.path.join(os.path.dirname(first), '1000000000%03d-1.jsonl' % n)
             shutil.copyfile(first, copy)
             os.utime(copy, (1600000000 + n, 1600000000 + n))
+        # The saved list is the machine's place, the session's line leading there.
+        other.click('#crumbs button')
+        assert re.search(r'#/m/[^/]+$', other.url), other.url
         other.click('#refresh')
         saved = other.locator('#saved li.session')
         expect(saved).to_have_count(50)
@@ -1310,7 +1319,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('.item.agent').last).to_contain_text('Suggested a text.')
         other.fill('#prompt', '')
         # Another machine, through home: a session there, a turn with its permission, a reload.
-        other.select_option('#machine', 'far')
+        other.locator('#rail .mname').filter(has_text=re.compile(r'^far$')).click()
         expect(other.locator('#open')).to_contain_text('None yet.')
         expect(other.locator('#cwd')).to_have_value(far['project'])
         other.click('#new-form button')
@@ -1424,12 +1433,12 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('.tool.in_progress')).to_have_count(0)
         expect(other.locator('.tool.completed')).to_have_count(1)
         expect(other.locator('.item.user').last).to_have_text('List the files from the terminal (TERMINAL-AGAIN)')
-        terminal_row = other.locator('#open li.session.terminal')
+        terminal_row = other.locator('#rail li.session.watched')
         expect(terminal_row.locator('.tag')).to_have_text('terminal')
         shot(other, 'terminal-watch')
         # Closed, it is no longer followed, and the overview has it as the terminal's again.
         terminal_row.locator('.action').click()
-        expect(other.locator('#open li.session.terminal')).to_have_count(0)
+        expect(other.locator('#rail li.session.watched')).to_have_count(0)
         other.click('#brand')
         expect(typed).to_have_count(1)
         # Another ACP client's session opens read-only likewise, naming that client.
@@ -1437,9 +1446,15 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('#watching')).to_have_text(re.compile(
             r'^Driven in Zed \(process %d\): shown read-only here; answer and type there\.$' % zed.pid))
         expect(other.locator('.item.agent').last).to_have_text('Typed in Zed.')
-        expect(other.locator('#open li.session.terminal .tag')).to_have_text('Zed')
-        other.locator('#open li.session.terminal .action').click()
+        expect(other.locator('#rail li.session.watched .tag')).to_have_text('Zed')
+        other.locator('#rail li.session.watched .action').click()
         other.click('#brand')
+        # The rail has what waits on the far machine; a machine's `+` leads to its start form.
+        expect(other.locator('#rail-waiting li.session .asks')).to_contain_text('far \u00b7 Allow: echo hello from the agent')
+        other.locator('#rail-machines > section').first.locator('button.new').click()
+        expect(other).to_have_url(re.compile(r'#/m/(?!far$)[^/]+$'))
+        expect(other.locator('#cwd')).to_be_focused()
+        other.go_back()
         # On a phone the menu leaves a session for the overview, the same lists.
         page.click('#menu')
         expect(page.locator('#waiting li.session .machine')).to_have_text('far')
@@ -1517,6 +1532,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         far['process'].wait()
         other.reload()
         expect(other.locator('#open .error')).to_contain_text('Cannot reach far')
+        expect(other.locator('#rail-machines > section').nth(1).locator('.reason')).to_contain_text('Not reached: Cannot reach far')
         shot(other, 'far-unreachable')
         # The overview says why, and offers only the machines reached to start on.
         other.click('#brand')
@@ -1529,7 +1545,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('#link')).to_have_class('up')
         expect(other.locator('#machines li.session.down')).to_have_count(0, timeout=15000)
         # Home's sessions are where they were.
-        other.select_option('#machine', '')
+        other.locator('#rail .mname').first.click()
         expect(other.locator('#open li.session')).to_have_count(2)
         assert not errors, errors
         chromium.close()

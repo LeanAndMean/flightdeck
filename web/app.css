@@ -28,8 +28,6 @@
 body { margin: 0; background: var(--bg); color: var(--fg); height: 100dvh; display: flex; flex-direction: column; }
 body:not(.in) header { display: none; }
 header { display: flex; align-items: center; gap: 1ch; padding: .35em 1ch; border-bottom: 1px solid var(--rule); }
-#brand { display: none; color: var(--accent); font-weight: bold; flex: none; border: 0; background: none; padding: 0; min-height: 0; }
-#brand::after { content: ' \203A'; color: var(--dim); font-weight: normal; }
 #title { flex: 1; font-weight: bold; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #machine { max-width: 40%; }
 #link { color: var(--dim); flex: none; }
@@ -300,21 +298,45 @@ dialog form > .row:last-child { margin-top: 1em; }
 #ask-buttons { flex-wrap: wrap; margin-top: .8em; }
 /* On a phone the answers fill each line they wrap onto, rather than trailing off to the right. */
 @media (max-width: 600px) { #ask-buttons > button { flex: 1 1 auto; } }
+/* The rail, from 900px beside every place: what waits on any machine, then each machine's open
+   sessions; the header and its machine choice give way to it. */
+#rail, #crumbs { display: none; }
+#rail { overflow: auto; border-right: 1px solid var(--rule); padding: .4em 2ch 1em 1ch; }
+#brand { color: var(--accent); font-weight: bold; border: 0; background: none; padding: 0; min-height: 0; margin: .2em 0; }
+#brand .tri { color: var(--heading); }
+#brand:hover { text-decoration: underline; }
+#rail h2.waiting { color: var(--warn); }
+#rail h2.waiting:has(+ ul:empty) { display: none; }
+#rail h2 .mname { color: var(--fg); min-height: 0; padding: 0; border: 0; }
+#rail h2 .mname.current { color: var(--accent); font-weight: bold; }
+#rail h2 .up { color: var(--good); font-size: .8em; }
+#rail h2 .down { color: var(--bad); font-size: .8em; }
+#rail h2 > * { order: 0; }
+#rail h2 > button.new { order: 2; padding: 0 .7ch; }
+#rail li.session { grid-template-columns: 2ch minmax(0, 1fr) auto auto; }
+#rail li.session .age { color: var(--dim); font-size: .9em; }
+#rail li.session .where, #rail li.session .asks { grid-column: 2 / 5; }
+#rail li.session .where { display: flex; direction: ltr; gap: 1ch; }
+#rail li.session .where .tag { flex: none; font-size: inherit; }
+#rail li.session .where .path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; }
+#rail li.session .asks { color: var(--warn); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#rail li.session.waiting .mark { color: var(--warn); }
+#rail li.session.failed .mark { color: var(--bad); }
+#rail li.session.done .mark { color: var(--good); }
+#rail li.session.idle .mark, #rail li.session.stopped .mark { color: var(--dim); }
+#rail .machine .reason { margin: 0 0 0 2.5ch; }
+#crumbs { padding: .35em 1ch; border-bottom: 1px solid var(--rule); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#crumbs button.link { min-height: 0; padding: 0; border: 0; color: var(--accent); }
+#crumbs .dim { color: var(--dim); }
 @media (min-width: 900px) {
   :root { font-size: 13.5px; }
-  body.in { display: grid; grid-template-columns: 40ch minmax(0, 1fr); grid-template-rows: auto 1fr; }
-  header { grid-column: 1 / 3; }
-  #brand { display: inline; }
-  #menu:not(.waiting) { display: none; }
-  body.in #sessions[hidden] { display: block; }
-  #sessions { border-right: 1px solid var(--rule); padding: .2em 2ch 1em 1ch; }
-  #sessions { grid-column: 1; grid-row: 2; }
-  main { grid-column: 2; grid-row: 2; }
-  body.in.machine #sessions { grid-column: 1 / 3; border-right: 0; padding: .2em 2ch 1em; }
+  body.in { display: grid; grid-template-columns: 40ch minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+  body.in header { display: none; }
+  body.in #rail { display: block; grid-column: 1; grid-row: 1; }
+  #crumbs { display: block; }
+  main, #overview, #sessions { grid-column: 2; grid-row: 1; }
+  #overview, body.in.machine #sessions { padding: .2em 2ch 1em; }
   body.in.machine #sessions > * { max-width: 100ch; }
-  #overview { grid-column: 1 / 3; grid-row: 2; padding: .2em 2ch 1em; }
-  body.in.overview #sessions { display: none; }
-  #brand:hover { text-decoration: underline; }
 }
 #menu.waiting { color: var(--accent); border-color: var(--accent); }
 #ask-buttons button.step { width: 100%; text-align: left; }
