@@ -157,6 +157,7 @@ details > summary::-webkit-details-marker { display: none; }
 .tool pre.output:empty { display: none; }
 .tool pre.output code { color: inherit; }
 .tool pre.output code:has(> span) { color: var(--fg); }
+.tool pre.output .md { color: var(--fg); font-family: inherit; }
 .tool .more { min-height: 0; font: inherit; }
 .tool .state { color: var(--dim); flex: none; margin-left: auto; }
 /* A long title (a command line) takes two lines until the card is opened; its state stays in sight. */

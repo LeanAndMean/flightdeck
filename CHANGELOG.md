@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.38.0 — 2026-11-19
+
+### Changed
+
+- A Markdown file `read` shows as the full screen shows it by default: rendered as a document, its first 10 source lines, then `… (N more source lines, T total, show all)` and the read's note on the lines left out.
+
 ## 0.37.0 — 2026-11-19
 
 ### Changed

@@ -663,6 +663,10 @@ const PREVIEW = {read: 10, write: 10, grep: 15, find: 20, ls: 20};
 
 function showOutput(node, output, content) {
   const file = fileText(node, content);
+  if (file && file.read && MARKDOWN_FILE.test(file.path)) {
+    documentView(node, output, file);
+    return;
+  }
   const nodes = file ? [file.text] : toolContent(content);
   const show = (lines) => file ? fileView(file, lines) : [lines.join('\n')];
   const text = nodes.every((part) => typeof part === 'string') && nodes.join('').replace(/\n+$/, '');
@@ -701,7 +705,33 @@ function fileText(node, content) {
   // Scramjet's note that a line is too long to show, and the one after a cut read, are not code.
   if (text.startsWith('[Line ') && !text.includes('\n')) return null;
   const more = text.lastIndexOf('\n[Showing lines ');
-  return {path: input.path, code: more < 0 ? text : text.slice(0, more), text};
+  return {path: input.path, code: more < 0 ? text : text.slice(0, more), text, read: true,
+    note: more < 0 ? '' : text.slice(more + 1)};
+}
+
+// As the full screen shows a Markdown file read: its first source lines rendered as a document.
+const MARKDOWN_FILE = /\.(md|mdown|markdown|markdn)$/i;
+
+function documentView(node, output, file) {
+  const lines = file.code.split('\n');
+  while (lines.length && lines[lines.length - 1].trim() === '') lines.pop();
+  const kept = node.dataset.whole ? lines : lines.slice(0, PREVIEW.read);
+  const doc = el('div', 'md');
+  doc.append(markdown.render(kept.join('\n')));
+  colorBlocks(doc);
+  const shown = [doc];
+  if (kept.length < lines.length) {
+    const note = el('button', 'link more', '\u2026 (' + (lines.length - kept.length) + ' more source lines, ' +
+      lines.length + ' total, show all)');
+    note.type = 'button';
+    note.onclick = () => {
+      node.dataset.whole = '1';
+      documentView(node, output, file);
+    };
+    shown.push(note);
+  }
+  if (file.note) shown.push((shown.length > 1 ? '\n\n' : '\n') + file.note);
+  output.replaceChildren(...shown);
 }
 
 function fileView(file, lines) {

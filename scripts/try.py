@@ -42,7 +42,8 @@ SCRIPT = [
     [{'text': 'Goodbye.'}],
     [{'call': 'edit', 'arguments': {'path': 'notes.txt', 'edits': [{'oldText': 'two\nfour', 'newText': '2\nthree\nfour'}]}},
      {'call': 'write', 'arguments': {'path': 'new.py', 'content': 'def hello():\n    return "world"\n'}},
-     {'call': 'read', 'arguments': {'path': 'lines.rs'}}],
+     {'call': 'read', 'arguments': {'path': 'lines.rs'}},
+     {'call': 'read', 'arguments': {'path': 'docs/readme.md', 'limit': 12}}],
     [{'text': 'Second answer.\n\n- **bold** and `code`\n- [the docs](https://example.com/docs)\n\n'
                '```html\n<b>not markup</b>\n```\n\n![leak](https://evil.example/pixel.png)', 'pace': 0.02}],
     [{'text': 'I see two images.'}],
@@ -234,6 +235,8 @@ def setup(scramjet, work, peers=(), port=None, windows=False, signin=False):
         file.write(''.join('fn f%d() {}\n' % n for n in range(1, 13)))
     os.makedirs(os.path.join(project, 'docs'), exist_ok=True)
     open(os.path.join(project, 'docs', 'guide.md'), 'w').close()
+    with open(os.path.join(project, 'docs', 'readme.md'), 'w') as file:
+        file.write('# Title\n\nSome **bold** text.\n' + ''.join('- item %d\n' % n for n in range(4, 15)))
     # Little kept, so /compact has something to summarize.
     settings = {'compaction': {'keepRecentTokens': 1}}
     if not windows:
@@ -552,6 +555,19 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(read.locator('.output code')).to_have_text('\n'.join('fn f%d() {}' % n for n in range(1, 11)))
         read.locator('.more').click()
         expect(read.locator('.output code .syntax-function').last).to_have_text('f12')
+        # A Markdown file read shows as a document, its first source lines, then the read's note.
+        document = other.locator('.tool.completed').nth(4)
+        expect(document.locator('.output .md h1')).to_have_text('Title')
+        expect(document.locator('.output .md strong')).to_have_text('bold')
+        expect(document.locator('.output .md li')).to_have_text(['item %d' % n for n in range(4, 11)])
+        expect(document.locator('.more')).to_have_text('\u2026 (2 more source lines, 12 total, show all)')
+        expect(document.locator('.output')).to_contain_text('[Showing lines 1-12 of 14. Use offset=13 to continue.]')
+        document.scroll_into_view_if_needed()
+        shot(other, 'markdown-read')
+        document.locator('.more').click()
+        expect(document.locator('.output .md li')).to_have_count(9)
+        expect(document.locator('.more')).to_have_count(0)
+        expect(document.locator('.output')).to_contain_text('Use offset=13')
         written.scroll_into_view_if_needed()
         shot(other, 'file-cards')
         # Diffs show without a tap; the edit's input is a tap further.

@@ -6,7 +6,7 @@ Last steer: none.
 
 ## Current state (2026-11-19)
 
-Flightdeck 0.37.0. One program per machine holds a `scramjet acp` and serves the page: starting, reopening, finding and deleting sessions; prompts with images; the stream with tool cards, diffs and Markdown; approvals, questions and next steps; the model, level and autopilot; Scramjet's typed commands (`/tree`, forks, `/compact`, `!`, `/usage`, `/mcp`, `/sandbox`, `/login`, `@` files and others); notifications; several machines through home's relay (`peers.json`), one machine shown at a time; an overview of every machine's open sessions, with terminals' and other ACP clients' sessions followed read-only (`watch`). Verified by `scripts/try.py browser` (headless Chromium, scripted model), with the far machine on this PC's Windows under WSL, and once with a real model on a small task.
+Flightdeck 0.38.0. One program per machine holds a `scramjet acp` and serves the page: starting, reopening, finding and deleting sessions; prompts with images; the stream with tool cards, diffs and Markdown; approvals, questions and next steps; the model, level and autopilot; Scramjet's typed commands (`/tree`, forks, `/compact`, `!`, `/usage`, `/mcp`, `/sandbox`, `/login`, `@` files and others); notifications; several machines through home's relay (`peers.json`), one machine shown at a time; an overview of every machine's open sessions, with terminals' and other ACP clients' sessions followed read-only (`watch`). Verified by `scripts/try.py browser` (headless Chromium, scripted model), with the far machine on this PC's Windows under WSL, and once with a real model on a small task.
 
 ## Current focus
 
@@ -16,8 +16,7 @@ None. `/darkstar:develop <focus>` records a user-given focus here until it is fi
 
 Roughly in priority order; reorder freely as the user's needs become clearer.
 
-1. **The session view against the full screen** (Stages 2). First pass (2026-11-19): one scripted conversation (a command, Markdown, an edit, a write, a failed read, the `/` menu) in the full screen under tmux (`tmux capture-pane -e`, drawn to HTML) and in the page, desktop width, dark. Tool cards (name, output previews) closed in 0.31.0, Enter sending in 0.32.0, the status line's `Waiting for you 4s` in 0.33.0, a call's `✓`/`✗` glyph in 0.34.0, the footer's two lines in 0.35.0 (but for what waits on Scramjet, below, and `~` for the home directory: the page does not know it), code blocks' fences and syntax colors in 0.36.0 (home's `POST /api/highlight`, the full screen's grammars), a read's and a write's file in its language's colors in 0.37.0. Still different, most useful first:
-   - A Markdown file read shows rendered as a document there (`markdown.toolDisplay`, `rendered` by default: its first 10 source lines, `… (N more source lines, T total…)`, then the read's note); the page colors its source.
+1. **The session view against the full screen** (Stages 2). First pass (2026-11-19): one scripted conversation (a command, Markdown, an edit, a write, a failed read, the `/` menu) in the full screen under tmux (`tmux capture-pane -e`, drawn to HTML) and in the page, desktop width, dark. Tool cards (name, output previews) closed in 0.31.0, Enter sending in 0.32.0, the status line's `Waiting for you 4s` in 0.33.0, a call's `✓`/`✗` glyph in 0.34.0, the footer's two lines in 0.35.0 (but for what waits on Scramjet, below, and `~` for the home directory: the page does not know it), code blocks' fences and syntax colors in 0.36.0 (home's `POST /api/highlight`, the full screen's grammars), a read's and a write's file in its language's colors in 0.37.0, a Markdown file read rendered as a document in 0.38.0 (always: the page does not know `markdown.toolDisplay`). Still different, most useful first:
    - Tables: box-drawing lines against an HTML table.
    - A warning (an MCP server not available) is in the warning color there, dim here: waits on Scramjet (Needs Scramjet).
    - The full screen opens with its version, keys line, command sets and skills; the page shows none of them.
@@ -33,6 +32,7 @@ What `scramjet acp` lacks, for the author to take to Scramjet; Flightdeck builds
 
 - Driving a session a terminal holds, and a watched reply's text and a call's output before they are saved: both need a way into the terminal's process (Scramjet's `docs/RPC.md`, section 12).
 - The footer's Git branch, `auto` after the context while compaction runs by itself, and `+?` after a cost some of which is not priced: `scramjet acp` sends none of them (`usage_update` has the tokens, cost, context and rate; `acp.rs`, `fn usage_update`), so the page's footer leaves them out.
+- The user's `markdown.toolDisplay`: `scramjet acp` does not send it, so the page renders every Markdown file read as a document (the default) even where the user chose `source`.
 - A notice's severity as the full screen shows it: the core's notices (an MCP server not available) are in the warning color there, its next-step records muted, but `scramjet acp` sends both as `info` (`acp.rs`, `fn notice` and `fn next_step`), so the page shows both dim.
 
 ## Open questions
