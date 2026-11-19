@@ -2,6 +2,29 @@
 
 Decided 2026-11-13 by the agent developing it, to be shown to the author at a steer. Each choice gives its reasons and what was turned down, so it can be revisited.
 
+## Goal
+
+A dashboard from which someone who runs Scramjet on several machines controls and orchestrates its sessions, from a desktop or a phone (the author, 2026-11-19). Two layers:
+
+- **A session's view is Scramjet's full screen,** as faithfully as a page allows: whoever uses Scramjet in a terminal finds the same transcript, editor, status and dialogs. The terminal-like look of 2026-11-14 is reaffirmed for it, and today's page does not yet go far enough.
+- **The shell around sessions is Flightdeck's own,** and needs designing rather than copying: getting to and from running sessions on every machine, seeing what waits for the user, the overview, starting work anywhere, and a proper place for what the terminal has no counterpart for (several machines, usage, MCP servers, the sandbox, sign-in). What exists of it grew feature by feature (a header choosing one machine at a time, the overview only where no session is chosen, dialogs) without a structure of its own.
+
+## Scope
+
+In scope now: the shell's structure, designed with the author before it is built; the session view brought closer to the full screen; then building both.
+
+Out of scope for now: driving a session a terminal holds (prompting, approving, stopping it), and streaming a watched reply's text before it is saved; both need a way into the terminal's process, an open question in Scramjet.
+
+## Invariants
+
+The threat model below, and `CLAUDE.md`'s Safety section: bound to loopback until the author says otherwise, the agent's output shown as text under a strict Content Security Policy, the token as the boundary, no secrets in what is shown or logged. Flightdeck depends only on the protocol `scramjet acp` speaks.
+
+## Stages
+
+1. The shell's design, agreed with the author at a steer and recorded here.
+2. The session view compared with the full screen, its differences listed and closed.
+3. The shell built to its design.
+
 ## What it is
 
 A browser dashboard for Scramjet agents on several machines. It shows and drives the sessions it starts (prompts, the stream, approvals, questions, next steps, models) and reopens saved ones. It depends only on the Agent Client Protocol as `scramjet acp` speaks it (ACP v1 with Scramjet's `_io.github.leanandmean.scramjet` extensions, documented in Scramjet's `docs/RPC.md`), never on Scramjet's code. Sessions a terminal holds are shown read-only while it runs.
@@ -27,6 +50,8 @@ Turned down:
 - **Plain HTML, CSS and JavaScript,** embedded in the program: no build step, no framework, no third-party script.
 
 ## Look
+
+This is the session view's look, reaffirmed by the author on 2026-11-19; the sidebar and overview it describes are the shell as it grew, to be replaced by the shell's design (Stages).
 
 **A terminal's look, close to Scramjet's full screen** (the author's choice, 2026-11-14, over Scramjet's themes on an ordinary web layout and over a look of the agent's own): someone who uses Scramjet in a terminal finds the same transcript here, and a dense console suits a phone's narrow screen, where every line counts. In `web/app.css`:
 

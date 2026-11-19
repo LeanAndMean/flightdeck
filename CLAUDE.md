@@ -1,28 +1,46 @@
 # Developing Flightdeck
 
-Flightdeck is a browser dashboard for Scramjet agents: `README.md` is for its users, `docs/DESIGN.md` holds its decisions and threat model, this file is for agents working here.
+Flightdeck is a browser dashboard for Scramjet agents on several machines, in two layers: a session's view, which should be Scramjet's full screen as faithfully as a page allows, and the shell around it, Flightdeck's own design for getting between running sessions on every machine, seeing what waits for the user, starting work, and what the terminal has no counterpart for. `README.md` is for its users; `docs/DESIGN.md` holds its decisions and threat model. Development runs through `/darkstar:develop [focus]`, with `/darkstar:steer` to review direction with the user and `/darkstar:review` for risky changes.
 
-## Boundaries
+## Source of truth
 
-- It depends only on the protocol `scramjet acp` speaks (ACP v1 and Scramjet's extensions, Scramjet's `docs/RPC.md`), never on Scramjet's code. What it finds missing in `scramjet acp` is fixed in Scramjet.
-- Until the author says otherwise it runs bound to `127.0.0.1`, or in scratch containers; no remote and no push without the author's ask.
-- The page shows everything the agent sends as text (`textContent`), never as HTML, and its Content Security Policy stays as strict as `src/web.rs` has it. A change to the checks in `guard`, the cookie or the token file is a change to the threat model: update `docs/DESIGN.md` with it.
-- No credentials, tokens or private details in the repository, its commits or its logs.
+- **The session view:** Scramjet's full screen, as `~/repos/scramjet-rs` renders it and as the running program shows it. Read-only: study it, never edit it (2026-11-19).
+- **The protocol:** what `scramjet acp` speaks (ACP v1 and Scramjet's extensions), as Scramjet's `docs/RPC.md` documents it. Flightdeck depends on that protocol only, never on Scramjet's code.
 
 ## Checks
 
-Before committing: `cargo fmt --check`, `cargo clippy --offline --all-targets -- -D warnings`, `cargo test --offline`, and for a change to the page or the relay, the browser journey on a release build of Scramjet:
+Before committing: `cargo fmt --check`, `cargo clippy --offline --all-targets -- -D warnings`, `cargo test --offline`, `cargo deny --offline check licenses` when a dependency changes, and for a change to the page or the relay, the browser journey on a release build of Scramjet:
 
 ```sh
 cargo build --offline
 uv run --offline --no-project --with playwright python scripts/try.py --scramjet PATH browser
 ```
 
-For a change to `web/markdown.js`, `scripts/try.py markdown` renders its cases (`MARKDOWN` in that script) in Chromium alone, with no server; add a case with each fix. `FLIGHTDECK_CHROMIUM` points it at a Chromium of your own when Playwright's is not downloaded. Read its screenshots, then delete the scratch directory it prints. Extend the journey when a feature is added. After a change to `web/app.css`, run it again with `--dark` and look at both schemes. Under WSL with mirrored networking, `--windows-peer PATH/scramjet.exe` plays the other machine on Windows (after `scripts/build-windows.sh --release`, and Scramjet's own MinGW build); run it after a change to the relay or to code under a `cfg`.
+After a change to `web/app.css`, run it again with `--dark`. After a change to the relay or to code under a `cfg`, run it with `--windows-peer` (below).
 
-## Versioning
+## Verification
 
-SemVer, from 0.1.0. Each change adds a line under `## Unreleased` in `CHANGELOG.md` (newest first; `### Added`, `### Changed`, `### Fixed`). A change to the program bumps `version` in `Cargo.toml` in the commit that finishes it, which renames that section `## X.Y.Z — YYYY-MM-DD` with a new empty `## Unreleased` above it: minor for a feature or changed behavior, patch for a fix. Tags and releases when the author asks.
+`scripts/try.py browser` plays a journey in headless Chromium against a scripted model and saves screenshots: read them, at a phone's and a desktop's size, in both schemes after a change to the look. Extend the journey when a feature is added. `scripts/try.py serve` prints an address and token for trying the page by hand. For a change to `web/markdown.js`, `scripts/try.py markdown` renders its cases (`MARKDOWN` in that script) in Chromium alone, with no server; add a case with each fix. `FLIGHTDECK_CHROMIUM` points it at a Chromium of your own when Playwright's is not downloaded. Under WSL with mirrored networking, `--windows-peer PATH/scramjet.exe` plays the other machine on Windows (after `scripts/build-windows.sh --release`, and Scramjet's own MinGW build). Compare the session view with Scramjet's full screen side by side when changing it.
+
+## Authorization
+
+- No edits to `~/repos/scramjet-rs` (2026-11-19). A capability `scramjet acp` lacks goes under "Needs Scramjet" in `docs/TASKS.md` and is raised at a steer; Flightdeck builds around it meanwhile.
+- The journey uses the scripted model only; a run against a real model needs the user's ask (2026-11-19).
+
+## Safety
+
+- Until the author says otherwise it runs bound to `127.0.0.1`, or in scratch containers.
+- The page shows everything the agent sends as text (`textContent`), never as HTML, and its Content Security Policy stays as strict as `src/web.rs` has it. A change to the checks in `guard`, the cookie or the token file is a change to the threat model: update `docs/DESIGN.md` with it.
+- No credentials, tokens or private details in the repository, its commits or its logs. Private facts, if any arise, go in an untracked `CLAUDE.local.md`, never in a tracked file or a commit message.
+
+## Workflow
+
+- **Versioning:** SemVer, from 0.1.0, one version in `Cargo.toml`. A change to the program bumps it in the commit that finishes it, its subject `Flightdeck X.Y.Z: <what changed>`: minor for a feature or changed behavior, patch for a fix.
+- **Changelog:** each change adds a line under `## Unreleased` in `CHANGELOG.md` (newest first; `### Added`, `### Changed`, `### Fixed`); the finishing commit renames that section `## X.Y.Z — YYYY-MM-DD` with a new empty `## Unreleased` above it.
+- **Releases:** tags and releases only when the author asks.
+- **Remote:** none; no remote and no push without the author's ask.
+- **Dependencies:** licenses compatible with Apache-2.0 only, as `deny.toml` lists them; `cargo deny --offline check licenses` enforces it (2026-11-19).
+- **Cleanup:** delete the `flightdeck-try-*` scratch directories `scripts/try.py` prints once their screenshots are read; `cargo clean` only when `target/` passes about 5 GB, so offline rebuilds stay quick (2026-11-19).
 
 ## License
 
