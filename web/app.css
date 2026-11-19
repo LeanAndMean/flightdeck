@@ -326,8 +326,9 @@ dialog form > .row:last-child { margin-top: 1em; }
 .md .target { color: var(--dim); overflow-wrap: anywhere; }
 .md .table { overflow-x: auto; margin: .5em 0 1em; }
 .md table { border-collapse: collapse; }
-.md th, .md td { border: 1px solid var(--line); padding: 0 1ch; text-align: left; vertical-align: top; }
-.md th { color: var(--heading); }
+/* As the full screen's: drawn in the text's color, its header bold. */
+.md th, .md td { border: 1px solid var(--fg); padding: 0 1ch; text-align: left; vertical-align: top; }
+.md th { color: var(--fg); font-weight: bold; }
 #tree { display: flex; flex-direction: column; }
 #tree:not([open]) { display: none; }
 #tree form { display: flex; flex-direction: column; gap: .5em; min-height: 0; }

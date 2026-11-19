@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.39.0 — 2026-11-19
+
+### Changed
+
+- Markdown tables as the full screen draws them: borders and a bold header in the text's color, every column left-aligned, and rows going on in each following line that starts no other block; a table needs a header line starting with `|` and a delimiter row of as many cells, and can follow a paragraph's line directly.
+
 ## 0.38.0 — 2026-11-19
 
 ### Changed

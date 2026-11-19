@@ -45,6 +45,7 @@ SCRIPT = [
      {'call': 'read', 'arguments': {'path': 'lines.rs'}},
      {'call': 'read', 'arguments': {'path': 'docs/readme.md', 'limit': 12}}],
     [{'text': 'Second answer.\n\n- **bold** and `code`\n- [the docs](https://example.com/docs)\n\n'
+               '| Name | Note |\n|:--|--:|\n| **a** | x |\n| b \\| c | `y` |\n\n'
                '```html\n<b>not markup</b>\n```\n\n![leak](https://evil.example/pixel.png)', 'pace': 0.02}],
     [{'text': 'I see two images.'}],
     [{'text': 'Summary of the conversation so far.'}],
@@ -106,10 +107,17 @@ MARKDOWN = [
      '<li class="task"><span class="check">\u2611 </span><p>done</p></li></ul>'),
     ('> quoted\n> **more**', '<blockquote><p>quoted\n<strong>more</strong></p></blockquote>'),
     ('a\n\n---\n\nb', '<p>a</p><hr><p>b</p>'),
-    ('| A | B |\n|:--|--:|\n| `x\\|y` | 2 |\n| short |', '<div class="table"><table><thead><tr><th style="text-align: left;">A</th>'
-     '<th style="text-align: right;">B</th></tr></thead><tbody><tr><td style="text-align: left;"><code>x|y</code></td>'
-     '<td style="text-align: right;">2</td></tr><tr><td style="text-align: left;">short</td><td style="text-align: right;">'
-     '</td></tr></tbody></table></div>'),
+    ('| A | B |\n|:--|--:|\n| `x\\|y` | 2 |\n| short |',
+     '<div class="table"><table><thead><tr><th>A</th><th>B</th></tr></thead><tbody><tr><td><code>x|y</code></td>'
+     '<td>2</td></tr><tr><td>short</td><td></td></tr></tbody></table></div>'),
+    # As the full screen's: rows go on in lines that start no other block, and stop at one.
+    ('| a | b |\n|---|---|\n1 | 2\n   x\n-|y|z\n#h\n- item',
+     '<div class="table"><table><thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr>'
+     '<tr><td>x</td><td></td></tr><tr><td>-</td><td>y</td></tr><tr><td>#h</td><td></td></tr></tbody></table></div>'
+     '<ul class="tight"><li><p>item</p></li></ul>'),
+    ('| a |\n| b | c |\n|--|--|', '<p>| a |</p><div class="table">'
+     '<table><thead><tr><th>b</th><th>c</th></tr></thead><tbody></tbody></table></div>'),
+    ('a | b\n--|--\n\n| a | b |\n|--|\n', '<p>a | b\n--|--</p><p>| a | b |\n|--|</p>'),
     ('[docs](https://example.com/a_b) and https://example.com/x. and <mailto:me@example.com>',
      '<p><a href="https://example.com/a_b" rel="noopener noreferrer nofollow" target="_blank" title="https://example.com/a_b">'
      'docs</a><span class="target"> (https://example.com/a_b)</span> and <a href="https://example.com/x" '
@@ -599,6 +607,8 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(answer.locator('a').first).to_have_attribute('href', 'https://example.com/docs')
         expect(answer.locator('.target').first).to_have_text(' (https://example.com/docs)')
         expect(answer.locator('pre code')).to_have_text('<b>not markup</b>')
+        expect(answer.locator('th')).to_have_text(['Name', 'Note'])
+        expect(answer.locator('td')).to_have_text(['a', 'x', 'b | c', 'y'])
         # Its fences as the full screen shows them, its tags colored as text, never markup.
         expect(answer.locator('pre .fence')).to_have_text(['```html', '```'])
         expect(answer.locator('pre code .syntax-keyword').first).to_have_text('b')

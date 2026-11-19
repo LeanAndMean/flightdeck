@@ -8,7 +8,6 @@ const markdown = (() => {
   const RULE = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
   const QUOTE = /^ {0,3}> ?/;
   const ITEM = /^( {0,3})([-*+]|\d{1,9}[.)])([ \t]+|$)/;
-  const DELIMITER = /^ *\|? *:?-+:? *(\| *:?-+:? *)*\|? *$/;
   const PUNCTUATION = /[!-/:-@[-`{-~]/;
 
   function node(tag, className, text) {
@@ -84,11 +83,11 @@ const markdown = (() => {
         into.append(quote);
       } else if (ITEM.test(line)) {
         i = list(lines, i, into);
-      } else if (line.includes('|') && i + 1 < lines.length && DELIMITER.test(lines[i + 1]) && lines[i + 1].includes('-')) {
+      } else if (tableAt(lines, i)) {
         i = table(lines, i, into);
       } else {
         const body = [];
-        while (i < lines.length && !blank(lines[i]) && (!body.length || !starts(lines[i]))) {
+        while (i < lines.length && !blank(lines[i]) && (!body.length || (!starts(lines[i]) && !tableAt(lines, i)))) {
           body.push(lines[i++].trim());
         }
         const paragraph = node('p');
@@ -151,16 +150,22 @@ const markdown = (() => {
     return i;
   }
 
+  // As the full screen's: a header line starting with `|` and a delimiter row of as many cells.
+  function tableAt(lines, i) {
+    if (!/^ {0,3}\|/.test(lines[i]) || i + 1 >= lines.length) return false;
+    const delimiter = cells(lines[i + 1]);
+    return delimiter.length === cells(lines[i]).length && delimiter.every((cell) => /^:?-+:?$/.test(cell));
+  }
+
+  // As the full screen's: its columns left-aligned whatever the delimiter row says, its rows going
+  // on in every line that starts no other block.
   function table(lines, i, into) {
     const head = cells(lines[i]);
-    const align = cells(lines[i + 1]).map((cell) =>
-      cell.endsWith(':') ? (cell.startsWith(':') ? 'center' : 'right') : (cell.startsWith(':') ? 'left' : ''));
     const made = node('table');
     const row = (values, tag) => {
       const tr = node('tr');
       head.forEach((_, column) => {
         const cell = node(tag);
-        if (align[column]) cell.style.textAlign = align[column];
         inline(values[column] || '', cell);
         tr.append(cell);
       });
@@ -170,7 +175,7 @@ const markdown = (() => {
     thead.append(row(head, 'th'));
     const tbody = node('tbody');
     i += 2;
-    while (i < lines.length && !blank(lines[i]) && lines[i].includes('|')) tbody.append(row(cells(lines[i++]), 'td'));
+    while (i < lines.length && !blank(lines[i]) && !starts(lines[i]) && !/^ {4}/.test(lines[i])) tbody.append(row(cells(lines[i++]), 'td'));
     made.append(thead, tbody);
     const wrap = node('div', 'table');
     wrap.append(made);
