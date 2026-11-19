@@ -114,8 +114,8 @@ li.session button.action.confirm { border-color: var(--bad); color: var(--bad); 
   li.session:hover button.action { opacity: 1; }
 }
 #saved-more { margin: .5em 0 0 2.5ch; }
-#notify-row:not([hidden]), #thinking-row { display: flex; align-items: baseline; gap: 1ch; color: var(--dim); }
-#notify-note { color: var(--dim); }
+.notify-row:not([hidden]), #thinking-row { display: flex; align-items: baseline; gap: 1ch; color: var(--dim); }
+.notify-note { color: var(--dim); }
 /* The overview, a place of its own at `#/`: every machine's sessions, those waiting for the user
    first, then those working and those open; starting a session on any machine; the machines. */
 #overview { flex: 1; padding: .2em 1ch 1em; overflow: auto; }
@@ -325,6 +325,8 @@ dialog form > .row:last-child { margin-top: 1em; }
 #rail li.session.done .mark { color: var(--good); }
 #rail li.session.idle .mark, #rail li.session.stopped .mark { color: var(--dim); }
 #rail .machine .reason { margin: 0 0 0 2.5ch; }
+#rail-foot { display: flex; align-items: baseline; gap: 2ch; margin-top: auto; padding-top: .6em; border-top: 1px solid var(--rule); }
+#rail-foot .signout { margin-left: auto; }
 #crumbs { padding: .35em 1ch; border-bottom: 1px solid var(--rule); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #crumbs button.link { min-height: 0; padding: 0; border: 0; color: var(--accent); }
 #crumbs .dim { color: var(--dim); }
@@ -332,7 +334,10 @@ dialog form > .row:last-child { margin-top: 1em; }
   :root { font-size: 13.5px; }
   body.in { display: grid; grid-template-columns: 40ch minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
   body.in header { display: none; }
-  body.in #rail { display: block; grid-column: 1; grid-row: 1; }
+  body.in #rail { display: flex; flex-direction: column; grid-column: 1; grid-row: 1; }
+  #rail > * { flex: none; }
+  #rail > #brand { align-self: flex-start; }
+  #overview .notify-row, #overview .notify-note, #overview .browser-foot { display: none; }
   #crumbs { display: block; }
   main, #overview, #sessions { grid-column: 2; grid-row: 1; }
   #overview, body.in.machine #sessions { padding: .2em 2ch 1em; }

@@ -608,6 +608,18 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         stranger.goto(url)
         expect(stranger.locator('#login .frame')).to_be_visible()
         shot(stranger, 'sign-in-desktop')
+        # Signed in there, the rail's foot signs that browser out alone; the cookie goes with it.
+        stranger.fill('#token', token)
+        stranger.click('#login-form button')
+        expect(stranger.locator('#rail-foot .signout')).to_be_visible()
+        expect(stranger.locator('#overview .signout')).to_be_hidden()
+        shot(stranger, 'desktop-overview-rail-foot')
+        stranger.click('#rail-foot .signout')
+        expect(stranger.locator('#login .frame')).to_be_visible()
+        expect(stranger.locator('#rail')).to_be_hidden()
+        assert not [c for c in stranger.context.cookies() if c['name'] == 'flightdeck' and c['value']]
+        stranger.reload()
+        expect(stranger.locator('#login .frame')).to_be_visible()
         stranger.context.close()
         other = desk.new_page()
         other.goto(url)
@@ -640,7 +652,8 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.go_back()
         expect(other.locator('#overview')).to_be_visible()
         # Notifications on: one when a turn ends out of sight, and a count in the tab's title.
-        other.check('#notify')
+        other.check('#rail-foot input.notify')
+        expect(other.locator('#notify')).to_be_checked()
         assert other.evaluate("navigator.serviceWorker.ready.then((worker) => worker.active.scriptURL)").endswith('/sw.js')
         other.click('#idle li.session')
         expect(other.locator('.item.user').first).to_contain_text('Run a command')
@@ -838,7 +851,15 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         # As the full screen shows it: the size before, the summary open; the context unknown until the next reply.
         expect(other.locator('.compaction .heading')).to_have_text(re.compile(r'^\[compaction\] The context was about [\d.]+k? tokens$'))
         expect(other.locator('.compaction .md')).to_contain_text('Summary of the conversation so far.')
-        expect(other.locator('#usage')).to_contain_text('?/200k (?%)')
+        try:
+            expect(other.locator('#usage')).to_contain_text('?/200k (?%)')
+        except AssertionError:
+            print('DEBUG', other.evaluate("""JSON.stringify({current, keys: [...sessions.keys()],
+                usage: sessions.get(current) && sessions.get(current).usage,
+                built: sessions.get(current) && sessions.get(current).built,
+                lastSeq: sessions.get(current) && sessions.get(current).lastSeq, seq})"""))
+            print('DEBUG', other.evaluate("fetch(base + '/history?session=' + encodeURIComponent(current)).then(r => r.json()).then(h => JSON.stringify(h.events.map(e => [e.seq, e.kind, e.message && (e.message.method || '') + ' ' + ((e.message.params && e.message.params.update && e.message.params.update.sessionUpdate) || '')])))"))
+            raise
         expect(other.locator('.compaction .md')).not_to_contain_text('</modified-files>')
         other.click('.compaction .more')
         expect(other.locator('.compaction .md')).to_contain_text('</modified-files>')
@@ -1547,6 +1568,12 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         # Home's sessions are where they were.
         other.locator('#rail .mname').first.click()
         expect(other.locator('#open li.session')).to_have_count(2)
+        # A phone signs out at the overview's foot; the desktop stays signed in.
+        page.goto(url + '#/')
+        page.click('#overview .signout')
+        expect(page.locator('#login')).to_be_visible()
+        other.reload()
+        expect(other.locator('#rail')).to_be_visible()
         assert not errors, errors
         chromium.close()
     return shots

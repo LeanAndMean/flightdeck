@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.60.0 — 2026-11-19
+
+### Added
+
+- Sign out: the rail's foot (from 900px) and the overview's foot on a phone sign this browser out, home clearing its cookie (`POST /api/logout`, not relayed); other browsers stay signed in. The rail's foot also has the notifications checkbox, kept alike with the overview's, which shows it below 900px.
+
 ## 0.59.0 — 2026-11-19
 
 ### Changed

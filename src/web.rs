@@ -57,6 +57,7 @@ pub fn router(app: Arc<App>) -> Router {
             get(|| async { page(include_str!("../web/app.css"), "text/css") }),
         )
         .route("/api/login", post(login))
+        .route("/api/logout", post(logout))
         .route("/api/state", get(state))
         .route("/api/history", get(history))
         .route("/api/stream", get(stream))
@@ -186,15 +187,22 @@ async fn login(
     if !same(given, &app.token) {
         return refused(StatusCode::UNAUTHORIZED, "That is not this machine's token");
     }
+    set_cookie(&headers, &app.token, 2_592_000)
+}
+
+/// Signs this browser out: its cookie emptied and expired. Other browsers stay signed in.
+async fn logout(headers: HeaderMap, Json(_): Json<Value>) -> Response {
+    set_cookie(&headers, "", 0)
+}
+
+fn set_cookie(headers: &HeaderMap, value: &str, seconds: u32) -> Response {
     let https = (headers
         .get(header::ORIGIN)
         .and_then(|origin| origin.to_str().ok()))
     .is_some_and(|origin| origin.starts_with("https://"));
     let secure = if https { "; Secure" } else { "" };
-    let cookie = format!(
-        "{COOKIE}={}; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000{secure}",
-        app.token
-    );
+    let cookie =
+        format!("{COOKIE}={value}; Path=/; HttpOnly; SameSite=Strict; Max-Age={seconds}{secure}");
     let mut response = Json(json!({})).into_response();
     if let Ok(cookie) = HeaderValue::from_str(&cookie) {
         response.headers_mut().insert(header::SET_COOKIE, cookie);
@@ -241,7 +249,7 @@ async fn relay(
     };
     let raw = request.uri().path();
     let path = &raw[format!("/m/{name}").len()..];
-    if path == "/api/login" || path.split('/').any(|part| part == "..") {
+    if path == "/api/login" || path == "/api/logout" || path.split('/').any(|part| part == "..") {
         return refused(StatusCode::NOT_FOUND, "Not relayed");
     }
     let path = match request.uri().query() {
@@ -718,6 +726,27 @@ mod tests {
         let cookie = response.headers()[header::SET_COOKIE].to_str().unwrap();
         assert!(
             cookie.contains("HttpOnly") && cookie.contains("SameSite=Strict"),
+            "{cookie}"
+        );
+    }
+
+    #[tokio::test]
+    async fn signing_out_expires_the_cookie() {
+        let origin = Some("http://127.0.0.1:7717");
+        let unsigned = HttpRequest::post("/api/logout")
+            .header(header::HOST, "127.0.0.1:7717")
+            .header(header::ORIGIN, "http://127.0.0.1:7717")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(axum::body::Body::from("{}"))
+            .unwrap();
+        assert_eq!(send(unsigned).await.status(), StatusCode::UNAUTHORIZED);
+        let response = send(post("/api/logout", Some("http://evil.example"), "{}")).await;
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        let response = send(post("/api/logout", origin, "{}")).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let cookie = response.headers()[header::SET_COOKIE].to_str().unwrap();
+        assert!(
+            cookie.starts_with("flightdeck=;") && cookie.contains("Max-Age=0"),
             "{cookie}"
         );
     }

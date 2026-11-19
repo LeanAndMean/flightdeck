@@ -63,9 +63,18 @@ function showLogin() {
   $('login').hidden = false;
   $('sessions').hidden = true;
   $('view').hidden = true;
+  $('overview').hidden = true;
   if (source) source.close();
   $('token').focus();
 }
+
+// The cookie is `HttpOnly`, so only home can clear it; other browsers keep theirs.
+async function logout() {
+  await api('/api/logout', {});
+  showLogin();
+}
+
+for (const button of document.querySelectorAll('button.signout')) button.onclick = () => logout().catch(report);
 
 async function login(token) {
   const reply = await api('/api/login', {token});
@@ -2085,13 +2094,20 @@ function seen() {
   badge();
 }
 
+// The overview's and the rail's checkboxes, kept alike.
+function notifyNote(text) {
+  for (const note of document.querySelectorAll('.notify-note')) note.textContent = text;
+}
+
 async function setNotify(on) {
-  $('notify-note').textContent = '';
+  notifyNote('');
+  const boxes = document.querySelectorAll('input.notify');
+  for (const box of boxes) box.checked = on;
   if (on && Notification.permission !== 'granted') {
     const answer = await Notification.requestPermission();
     if (answer !== 'granted') {
-      $('notify').checked = false;
-      $('notify-note').textContent = 'The browser blocks notifications for this page; its site settings can allow them.';
+      for (const box of boxes) box.checked = false;
+      notifyNote('The browser blocks notifications for this page; its site settings can allow them.');
       return;
     }
   }
@@ -3791,9 +3807,11 @@ $('hide-thinking').onchange = () => {
 
 // Notifications need a secure page: `https://`, as through Tailscale Serve, or `127.0.0.1`.
 if ('Notification' in window && window.isSecureContext) {
-  $('notify-row').hidden = false;
-  $('notify').checked = notifying();
-  $('notify').onchange = () => setNotify($('notify').checked).catch(report);
+  for (const row of document.querySelectorAll('.notify-row')) row.hidden = false;
+  for (const box of document.querySelectorAll('input.notify')) {
+    box.checked = notifying();
+    box.onchange = () => setNotify(box.checked).catch(report);
+  }
   if (navigator.serviceWorker) {
     navigator.serviceWorker.addEventListener('message', (event) => {
       if (event.data && event.data.session) opened(event.data);

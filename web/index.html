@@ -23,6 +23,11 @@
   <h2 class="waiting">Waiting for you <span id="rail-waiting-count" class="count"></span></h2>
   <ul id="rail-waiting"></ul>
   <div id="rail-machines"></div>
+  <div id="rail-foot">
+    <label class="notify-row" hidden><input class="notify" type="checkbox"> Notify me</label>
+    <button class="link signout" type="button" title="Sign this browser out">Sign out</button>
+  </div>
+  <div class="notify-note reason"></div>
 </nav>
 
 <section id="login" hidden>
@@ -64,8 +69,9 @@
   <ul id="machines"></ul>
   <h2>This browser</h2>
   <label id="thinking-row"><input id="hide-thinking" type="checkbox"> Hide the model's thinking</label>
-  <label id="notify-row" hidden><input id="notify" type="checkbox"> Notify me when an agent finishes or waits for me</label>
-  <div id="notify-note" class="reason"></div>
+  <label class="notify-row" hidden><input id="notify" class="notify" type="checkbox"> Notify me when an agent finishes or waits for me</label>
+  <div class="notify-note reason"></div>
+  <p class="browser-foot"><button class="signout" type="button">Sign out</button> <span class="reason">this browser; others stay signed in</span></p>
 </section>
 
 <nav id="sessions" hidden>
