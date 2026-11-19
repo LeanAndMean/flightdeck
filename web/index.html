@@ -62,9 +62,8 @@
   <div id="notify-note" class="reason"></div>
 </section>
 
-<section id="empty"><p>No session chosen.</p><p class="reason">Choose one on the left, or start one in a project.</p></section>
-
 <nav id="sessions" hidden>
+  <p id="machine-line"></p>
   <h2>New session</h2>
   <form id="new-form">
     <input id="cwd" spellcheck="false" aria-label="Project directory">
@@ -78,6 +77,18 @@
   <input id="saved-filter" type="search" spellcheck="false" placeholder="Filter by name or project" aria-label="Filter saved sessions">
   <ul id="saved"></ul>
   <button id="saved-more" type="button" hidden>More</button>
+  <div id="machine-more">
+    <h2>Usage <button id="usage-refresh" type="button" class="link">Refresh</button></h2>
+    <div id="machine-usage" class="usage-body"></div>
+    <h2>Providers</h2>
+    <p id="providers-note" class="reason"></p>
+    <ul id="providers" class="rows"></ul>
+    <div id="provider-keys"></div>
+    <p id="providers-said" class="reason"></p>
+    <h2>Settings</h2>
+    <p><button id="reload-settings" type="button">Reload settings</button></p>
+    <p id="reload-said" class="reason">Reads the settings, command sets and models again.</p>
+  </div>
 </nav>
 
 <main id="view" hidden>
@@ -142,7 +153,7 @@
 <dialog id="usage-dialog">
   <form method="dialog">
     <h2>Usage</h2>
-    <div id="usage-body"></div>
+    <div id="usage-body" class="usage-body"></div>
     <div class="row"><button type="submit">Close</button></div>
   </form>
 </dialog>

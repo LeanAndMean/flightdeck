@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.57.0 — 2026-11-19
+
+### Added
+
+- A machine's address is its place, across the page where no session is chosen: a line naming it with Scramjet's and Flightdeck's versions (or that it is not reached), its new-session form, open and saved sessions, then its usage (today, the week, 30 days, by model, its providers' quotas) with a Refresh, its providers (each sign-in with Sign in and Sign out, and a field for each API key) and Reload settings. Beside a session it is the list it was. The note shown where no session was chosen is gone.
+
 ## 0.56.0 — 2026-11-19
 
 ### Changed

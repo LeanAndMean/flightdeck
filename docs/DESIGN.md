@@ -27,7 +27,7 @@ The threat model below, and `CLAUDE.md`'s Boundaries section: bound to loopback 
 
 ## The shell
 
-Proposed 2026-11-19 and agreed by the author the same day, with the session's panel closed until opened; being built (Stages 3): the addresses and the overview's place so far (0.56.0). `docs/shell/prototype.html` sketches it on the page's stylesheet of that day with made-up data (its session view predates the Stages 2 work, which it does not replace), and `uv run --offline --no-project --with playwright python docs/shell/shoot.py` photographs it at a phone's and a desktop's size in both schemes.
+Proposed 2026-11-19 and agreed by the author the same day, with the session's panel closed until opened; being built (Stages 3): the addresses, the overview's place (0.56.0) and the machine's (0.57.0) so far. `docs/shell/prototype.html` sketches it on the page's stylesheet of that day with made-up data (its session view predates the Stages 2 work, which it does not replace), and `uv run --offline --no-project --with playwright python docs/shell/shoot.py` photographs it at a phone's and a desktop's size in both schemes.
 
 **Three places, each with an address** (`#/`, `#/m/<machine>`, `#/m/<machine>/s/<session>`), so the browser's and the phone's back go where the user came from, and a notification or a link opens the place it names:
 

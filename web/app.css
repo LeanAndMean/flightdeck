@@ -46,11 +46,11 @@ button.primary, #send, a.button { border-color: var(--accent); color: var(--acce
 button.primary:hover, #send:hover { background: var(--accent); color: var(--on-accent); }
 #nav-note .item, #start-note .item { margin-top: .8em; }
 #signin-list button { display: block; width: 100%; text-align: left; margin: .35em 0; white-space: normal; }
-#signin-list .reason { display: block; color: var(--dim); font-weight: normal; }
-#signin-list h3 { font-size: 1em; color: var(--dim); margin: .9em 0 .2em; font-weight: normal; }
-#signin-list .key-row { display: flex; gap: 1ch; align-items: flex-end; margin: .35em 0; }
-#signin-list .key-row label { flex: 1; min-width: 0; }
-#signin-list .key-row input { display: block; width: 100%; margin-top: .2em; }
+#signin-list .reason, .key-row .reason { display: block; color: var(--dim); font-weight: normal; }
+#signin-list h3, #provider-keys h3 { font-size: 1em; color: var(--dim); margin: .9em 0 .2em; font-weight: normal; }
+.key-row { display: flex; gap: 1ch; align-items: flex-end; margin: .35em 0; }
+.key-row label { flex: 1; min-width: 0; }
+.key-row input { display: block; width: 100%; margin-top: .2em; }
 #signin-list .key-row button { width: auto; margin: 0; }
 #ask-body .code { font-size: 1.3em; font-weight: bold; color: var(--accent); overflow-wrap: anywhere; }
 /* Smaller actions: chips, and buttons inside a line of text. */
@@ -88,7 +88,7 @@ code { font-family: var(--mono); color: var(--accent); }
 h2 { font-size: 1em; font-weight: normal; color: var(--dim); margin: 1.4em 0 .4em; display: flex; align-items: center; gap: 1ch; }
 h2::after { content: ''; flex: 1; border-top: 1px solid var(--rule); order: 1; }
 h2 > button { order: 2; }
-#sessions > h2:first-child { margin-top: .8em; }
+#sessions > h2:first-of-type { margin-top: .8em; }
 h2 .count { color: var(--accent); }
 h2 .count:empty { display: none; }
 ul { list-style: none; margin: 0; padding: 0; }
@@ -142,8 +142,17 @@ li.session button.action.confirm { border-color: var(--bad); color: var(--bad); 
 #machines li.session .name { color: var(--accent); }
 #machines li.session .where { direction: ltr; white-space: normal; }
 #machines li.session.down .where { color: var(--bad); white-space: normal; }
-/* A machine's place with no session chosen: at desktop width, a note beside the list. */
-#empty { display: none; }
+/* A machine's place at `#/m/<machine>`: the list beside a session, with what belongs to the
+   machine besides (its line, usage, providers, settings) where no session is chosen. */
+body:not(.machine) #machine-line, body:not(.machine) #machine-more { display: none; }
+#machine-line { margin: .8em 0 0; }
+#machine-line .up { color: var(--good); }
+#machine-line .down { color: var(--bad); }
+#machine-line .dim { color: var(--dim); }
+#providers li.session { cursor: default; }
+#providers li.session .actions { display: flex; gap: 1ch; }
+#providers li.session .where { direction: ltr; white-space: normal; }
+#machine-more p { margin: .4em 0; }
 main { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 main[hidden] { display: none; }
 #transcript { flex: 1; overflow-y: auto; padding: .4em 0; }
@@ -270,13 +279,13 @@ button.link:hover { color: var(--accent); }
 #usage { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #asked { color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 li.session .asks { color: var(--accent); }
-#usage-body h3 { font-size: 1em; color: var(--heading); margin: 1em 0 .3em; }
-#usage-body table { border-collapse: collapse; width: 100%; }
-#usage-body th, #usage-body td { padding: 0 1ch; text-align: right; white-space: nowrap; }
-#usage-body th { color: var(--dim); font-weight: normal; border-bottom: 1px solid var(--line); }
-#usage-body th:first-child, #usage-body td:first-child { text-align: left; white-space: normal; overflow-wrap: anywhere; padding-left: 0; }
-#usage-body .table { overflow-x: auto; }
-#usage-body p { margin: .3em 0; }
+.usage-body h3 { font-size: 1em; color: var(--heading); margin: 1em 0 .3em; }
+.usage-body table { border-collapse: collapse; width: 100%; }
+.usage-body th, .usage-body td { padding: 0 1ch; text-align: right; white-space: nowrap; }
+.usage-body th { color: var(--dim); font-weight: normal; border-bottom: 1px solid var(--line); }
+.usage-body th:first-child, .usage-body td:first-child { text-align: left; white-space: normal; overflow-wrap: anywhere; padding-left: 0; }
+.usage-body .table { overflow-x: auto; }
+.usage-body p { margin: .3em 0; }
 dialog { border: 1px solid var(--border); border-radius: 0; background: var(--bg); color: var(--fg); width: min(80ch, 96vw);
   max-height: 90dvh; padding: .8em 2ch; }
 dialog::backdrop { background: rgb(0 0 0 / .55); }
@@ -299,12 +308,11 @@ dialog form > .row:last-child { margin-top: 1em; }
   body.in #sessions[hidden] { display: block; }
   #sessions { border-right: 1px solid var(--rule); padding: .2em 2ch 1em 1ch; }
   #sessions { grid-column: 1; grid-row: 2; }
-  #empty, main { grid-column: 2; grid-row: 2; }
+  main { grid-column: 2; grid-row: 2; }
+  body.in.machine #sessions { grid-column: 1 / 3; border-right: 0; padding: .2em 2ch 1em; }
+  body.in.machine #sessions > * { max-width: 100ch; }
   #overview { grid-column: 1 / 3; grid-row: 2; padding: .2em 2ch 1em; }
   body.in.overview #sessions { display: none; }
-  body.in:not(.overview):has(#view[hidden]) #empty { display: flex; flex-direction: column; align-items: center; justify-content: center;
-    text-align: center; color: var(--muted); }
-  #empty p { margin: .2em 0; }
   #brand:hover { text-decoration: underline; }
 }
 #menu.waiting { color: var(--accent); border-color: var(--accent); }

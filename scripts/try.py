@@ -617,13 +617,19 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('#machines li.session').first.locator('.where')).to_contain_text('1 open')
         expect(other.locator('#machines li.session').first.locator('.where')).to_contain_text(re.compile(r'today \$\d'))
         shot(other, 'desktop-overview')
-        # A machine's place: its list, and a note where no session is chosen.
+        # A machine's place: its line, sessions, usage, providers and settings, across the page.
         other.locator('#machines li.session').first.click()
         assert re.search(r'#/m/[^/]+$', other.url), other.url
         expect(other.locator('#open-count')).to_have_text('1')
-        expect(other.locator('#empty')).to_be_visible()
         expect(other.locator('#overview')).to_be_hidden()
-        shot(other, 'desktop-list')
+        expect(other.locator('#machine-line')).to_contain_text(re.compile(r'home \u00b7 Scramjet \S+ \u00b7 Flightdeck \S+'))
+        expect(other.locator('#machine-usage tr').filter(has_text='Today')).to_contain_text(re.compile(r'\$\d'))
+        expect(other.locator('#machine-usage tr').filter(has_text='scripted/scripted')).to_be_visible()
+        expect(other.locator('#provider-keys .key-row').filter(has_text='scripted')).to_be_visible()
+        assert other.evaluate("document.querySelector('#sessions').offsetWidth > window.innerWidth * 0.8")
+        other.click('#reload-settings')
+        expect(other.locator('#reload-said')).to_have_text('Settings, command sets and models read again.')
+        shot(other, 'desktop-machine')
         other.go_back()
         expect(other.locator('#overview')).to_be_visible()
         # Notifications on: one when a turn ends out of sight, and a count in the tab's title.
@@ -632,7 +638,9 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.click('#idle li.session')
         expect(other.locator('.item.user').first).to_contain_text('Run a command')
         expect(other.locator('#open li.session')).to_have_class(re.compile(r'\bcurrent\b'))
-        expect(other.locator('#empty')).to_be_hidden()
+        expect(other.locator('#machine-line')).to_be_hidden()
+        expect(other.locator('#machine-more')).to_be_hidden()
+        assert other.evaluate("document.querySelector('#sessions').offsetWidth < window.innerWidth / 2")
         # Each place has an address: back leaves the session for the overview, forward returns.
         assert re.search(r'#/m/[^/]+/s/[^/]+$', other.url), other.url
         other.go_back()
@@ -1332,6 +1340,24 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
             other.click('#send')
             expect(row).to_contain_text('key saved')
             other.locator('#signin button[type=submit]').click()
+            # Its place has the sign-ins and the key too, and saves a key there.
+            session_url = other.url
+            other.evaluate("location.hash = '#/m/far'")
+            expect(other.locator('#machine-line')).to_have_text(re.compile(r'^far \u25cf Scramjet '))
+            expect(other.locator('#providers li.session', has_text='Acme').locator('button')).to_have_text(['Sign in', 'Sign out'])
+            key = other.locator('#provider-keys .key-row').filter(has_text='scripted')
+            expect(key).to_contain_text('key saved')
+            key.locator('input').fill('sk-flightdeck-place')
+            key.locator('button').click()
+            expect(other.locator('#providers-said')).to_have_text('The API key for scripted is saved.')
+            expect(key.locator('input')).to_have_value('')
+            with open(auth, encoding='utf-8') as file:
+                assert json.load(file)['scripted']['key'] == 'sk-flightdeck-place'
+            assert 'sk-flightdeck' not in other.content()
+            shot(other, 'far-place')
+            other.go_back()
+            assert other.url == session_url, other.url
+            expect(other.locator('#prompt')).to_be_visible()
         # A session typed in a terminal of home's shows in the overview; pressed, read-only.
         held = start_terminal()
         zed = start_acp_client()

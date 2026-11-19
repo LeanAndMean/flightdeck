@@ -25,6 +25,7 @@ let authMethods = [];
 let homeName = '';
 let atOverview = false;
 let previous = null;
+let machineState = null;
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -194,9 +195,12 @@ async function choose(name) {
 
 function unreachable(message) {
   document.body.classList.add('in');
+  machineState = null;
   $('login').hidden = true;
   $('view').hidden = true;
   $('sessions').hidden = atOverview;
+  document.body.classList.toggle('machine', !atOverview);
+  if (!atOverview) renderMachine();
   $('link').className = 'down';
   $('open').replaceChildren(el('li', 'error', message));
   $('saved').replaceChildren();
@@ -211,6 +215,7 @@ function start(state) {
   $('login').hidden = true;
   $('title').textContent = state.machine;
   $('title').dataset.machine = state.machine;
+  machineState = state;
   project = state.project;
   agentInfo = state.agent || null;
   if (!$('cwd').value) $('cwd').value = localStorage.getItem(keyed('cwd')) || project;
@@ -1422,8 +1427,106 @@ function showList(replace) {
   $('sessions').hidden = atOverview;
   $('overview').hidden = !atOverview;
   document.body.classList.toggle('overview', atOverview);
+  document.body.classList.toggle('machine', !atOverview);
   renderList();
+  if (!atOverview) renderMachine();
 }
+
+// A machine's place: its line, then, below its sessions, its usage, its providers and its
+// settings, read again each time the place is shown.
+const place = {usage: 0, providers: 0};
+
+function renderMachine() {
+  const state = machineState;
+  const line = $('machine-line');
+  const parts = [machine ? '' : 'home'];
+  if (!state) parts.push('not reached');
+  else {
+    if (state.agent && state.agent.version) parts.push('Scramjet ' + state.agent.version);
+    if (state.version) parts.push('Flightdeck ' + state.version);
+  }
+  line.replaceChildren(el('b', '', machine || homeName), ' ', el('span', state ? 'up' : 'down', '\u25CF'), ' ',
+    el('span', 'dim', parts.filter(Boolean).join(' \u00B7 ')));
+  $('machine-more').hidden = !state;
+  if (!state) return;
+  readUsage();
+  readProviders();
+}
+
+async function readUsage() {
+  const reading = ++place.usage;
+  const body = $('machine-usage');
+  body.replaceChildren(el('p', 'reason', 'Reading the saved sessions\u2026'));
+  let result;
+  try {
+    result = await rpc(EXT + 'usage', {});
+  } catch (error) {
+    if (reading === place.usage) body.replaceChildren(el('p', 'reason', error.message));
+    return;
+  }
+  if (reading !== place.usage) return;
+  body.replaceChildren();
+  machineUsage(body, result);
+}
+
+// The machine's sign-ins, each offered both ways as ACP does not say which are made, then the
+// providers that take an API key.
+async function readProviders() {
+  const reading = ++place.providers;
+  const list = $('providers');
+  const told = $('providers-note');
+  let methods;
+  try {
+    methods = (await rpc('authMethods', {})).authMethods || [];
+  } catch (error) {
+    if (reading !== place.providers) return;
+    list.replaceChildren();
+    $('provider-keys').replaceChildren();
+    told.textContent = error.message;
+    return;
+  }
+  if (reading !== place.providers) return;
+  authMethods = methods;
+  told.textContent = methods.length ? '' : 'This agent offers no sign-in.';
+  const action = (text, run) => {
+    const button = el('button', 'small', text);
+    button.type = 'button';
+    button.onclick = () => run().catch((error) => { $('providers-said').textContent = error.message; });
+    return button;
+  };
+  list.replaceChildren(...methods.map((method) => {
+    const row = el('li', 'session');
+    const actions = el('span', 'actions');
+    actions.append(action('Sign in', async () => {
+      await rpc('authenticate', {methodId: method.id});
+      note('Signing in to ' + method.name + '\u2026');
+    }), action('Sign out', async () => {
+      await rpc('logout', {_meta: {[META]: {methodId: method.id}}});
+      note('Signed out of ' + method.name + '.');
+    }));
+    row.append(el('span', 'mark', '\u00B7'), el('span', 'name', method.name), actions);
+    if (method.description) row.append(el('div', 'where', method.description));
+    return row;
+  }));
+  const keys = el('div');
+  await apiKeys(keys, told, readProviders);
+  if (reading === place.providers) $('provider-keys').replaceChildren(...keys.childNodes);
+}
+
+$('usage-refresh').onclick = readUsage;
+$('reload-settings').onclick = async () => {
+  const button = $('reload-settings');
+  button.disabled = true;
+  try {
+    await rpc(EXT + 'reload', {});
+    $('reload-said').textContent = 'Settings, command sets and models read again.';
+    readProviders();
+  } catch (error) {
+    $('reload-said').textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+};
 
 async function select(id, keepList) {
   const s = sessions.get(id);
@@ -1434,7 +1537,7 @@ async function select(id, keepList) {
   mark(address(machine, id), keepList);
   $('view').hidden = false;
   $('overview').hidden = true;
-  document.body.classList.remove('overview');
+  document.body.classList.remove('overview', 'machine');
   if (!keepList || window.innerWidth < 900) $('sessions').hidden = true;
   $('transcript').replaceChildren(s.view, s.queue);
   renderList();
@@ -1652,6 +1755,7 @@ function report(error) {
 // What a sign-in or sign-out came to: beside the sessions, and in the session shown.
 function note(text) {
   $('nav-note').replaceChildren(el('div', 'item notice', text));
+  $('providers-said').textContent = text;
   if (current) say(current, text);
 }
 
@@ -1707,14 +1811,14 @@ async function openSignIn(out) {
       note('Signed out.');
     });
   }
-  if (!out) await apiKeys(list);
+  if (!out) await apiKeys(list, $('signin-note'), () => $('signin').close());
 }
 
 const KEY_FROM = {saved: 'key saved', 'models.json': 'key in models.json', given: 'key from --api-key'};
 
 // The providers that take an API key, each with a field of its own: ACP forbids asking for a
 // secret in a form, and the key is sent once, never shown again.
-async function apiKeys(list) {
+async function apiKeys(list, told, saved) {
   let providers;
   try {
     providers = (await rpc(EXT + 'api_keys', {})).providers || [];
@@ -1722,7 +1826,7 @@ async function apiKeys(list) {
     return;
   }
   if (!providers.length) return;
-  if (!authMethods.length) $('signin-note').textContent = '';
+  if (!authMethods.length) told.textContent = '';
   list.append(el('h3', '', 'API keys'));
   for (const entry of providers) {
     const row = el('div', 'key-row');
@@ -1743,10 +1847,10 @@ async function apiKeys(list) {
       try {
         await rpc(EXT + 'set_api_key', {provider: entry.provider, key});
         field.value = '';
-        $('signin').close();
+        saved();
         note('The API key for ' + entry.provider + ' is saved.');
       } catch (error) {
-        $('signin-note').textContent = error.message;
+        told.textContent = error.message;
       } finally {
         save.disabled = false;
       }
@@ -2901,10 +3005,15 @@ async function openUsage(sessionId) {
     return;
   }
   note.remove();
+  body.append(el('h3', '', 'This machine'));
+  machineUsage(body, result);
+}
+
+// The machine's saved sessions' usage, by period and by model, and its providers' quotas.
+function machineUsage(body, result) {
   const row = (label, r) => [label, String(r.requests), tokens(r.inputTokens), tokens(r.outputTokens), tokens(r.cacheReadTokens), dollars(r)];
   const heads = ['', 'Requests', 'In', 'Out', 'Cache read', 'Cost'];
-  body.append(el('h3', '', 'This machine'),
-    table(heads, [row('Today', result.today), row('This week', result.thisWeek), row('Last 30 days', result.last30Days)]));
+  body.append(table(heads, [row('Today', result.today), row('This week', result.thisWeek), row('Last 30 days', result.last30Days)]));
   if (result.models.length) {
     body.append(el('h3', '', 'By model, last 30 days'), table(heads, result.models.map((r) => row(r.model, r))));
   }
