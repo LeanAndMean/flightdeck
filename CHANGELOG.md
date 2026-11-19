@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.34.0 — 2026-11-19
+
+### Changed
+
+- A call's state is the full screen's glyph alone: `○` running (in the warning color), `✓` done, `✗` failed; a subagent's row shows `⏳` while it runs. The word stays as the glyph's tooltip and accessible name.
+
 ## 0.33.0 — 2026-11-19
 
 ### Added

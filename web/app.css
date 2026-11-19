@@ -166,8 +166,7 @@ details > summary::-webkit-details-marker { display: none; }
 .tool .input-box > summary { color: var(--dim); }
 .tool.failed > summary .state, .child.failed > summary .state { color: var(--bad); }
 .tool.completed > summary .state, .child.completed > summary .state { color: var(--good); }
-.tool.completed > summary .state::after, .child.completed > summary .state::after { content: ' \2713'; }
-.tool.failed > summary .state::after, .child.failed > summary .state::after { content: ' \2717'; }
+.tool.in_progress > summary .state { color: var(--warn); }
 /* A subagent call's children: a row each, its task on one line until opened. */
 .tool .children { margin-top: .4em; display: grid; gap: .2em; }
 .child { border-top: 1px solid var(--rule); padding-top: .2em; }

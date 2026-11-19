@@ -6,7 +6,7 @@ Last steer: none.
 
 ## Current state (2026-11-19)
 
-Flightdeck 0.33.0. One program per machine holds a `scramjet acp` and serves the page: starting, reopening, finding and deleting sessions; prompts with images; the stream with tool cards, diffs and Markdown; approvals, questions and next steps; the model, level and autopilot; Scramjet's typed commands (`/tree`, forks, `/compact`, `!`, `/usage`, `/mcp`, `/sandbox`, `/login`, `@` files and others); notifications; several machines through home's relay (`peers.json`), one machine shown at a time; an overview of every machine's open sessions, with terminals' and other ACP clients' sessions followed read-only (`watch`). Verified by `scripts/try.py browser` (headless Chromium, scripted model), with the far machine on this PC's Windows under WSL, and once with a real model on a small task.
+Flightdeck 0.34.0. One program per machine holds a `scramjet acp` and serves the page: starting, reopening, finding and deleting sessions; prompts with images; the stream with tool cards, diffs and Markdown; approvals, questions and next steps; the model, level and autopilot; Scramjet's typed commands (`/tree`, forks, `/compact`, `!`, `/usage`, `/mcp`, `/sandbox`, `/login`, `@` files and others); notifications; several machines through home's relay (`peers.json`), one machine shown at a time; an overview of every machine's open sessions, with terminals' and other ACP clients' sessions followed read-only (`watch`). Verified by `scripts/try.py browser` (headless Chromium, scripted model), with the far machine on this PC's Windows under WSL, and once with a real model on a small task.
 
 ## Current focus
 
@@ -16,11 +16,10 @@ None. `/darkstar:develop <focus>` records a user-given focus here until it is fi
 
 Roughly in priority order; reorder freely as the user's needs become clearer.
 
-1. **The session view against the full screen** (Stages 2). First pass (2026-11-19): one scripted conversation (a command, Markdown, an edit, a write, a failed read, the `/` menu) in the full screen under tmux (`tmux capture-pane -e`, drawn to HTML) and in the page, desktop width, dark. Tool cards (name, output previews) closed in 0.31.0, Enter sending in 0.32.0, the status line's `Waiting for you 4s` in 0.33.0. Still different, most useful first:
+1. **The session view against the full screen** (Stages 2). First pass (2026-11-19): one scripted conversation (a command, Markdown, an edit, a write, a failed read, the `/` menu) in the full screen under tmux (`tmux capture-pane -e`, drawn to HTML) and in the page, desktop width, dark. Tool cards (name, output previews) closed in 0.31.0, Enter sending in 0.32.0, the status line's `Waiting for you 4s` in 0.33.0, a call's `✓`/`✗` glyph in 0.34.0. Still different, most useful first:
    - The footer: the full screen has the project's path and Git branch, then `↑in ↓out (tok/s) ctx/window (pct, auto)` with the model at the right; the page has its selects, buttons and `3% of 200k · $0.00`.
    - Code blocks: the full screen shows the fences, the language and syntax colors; the page a plain box. Tables: box-drawing lines against an HTML table. A read's output is syntax-colored there too.
-   - A call's state: `✓`/`✗` alone there, `done ✓` here.
-   - A warning (an MCP server not available) is in the warning color there, dim here.
+   - A warning (an MCP server not available) is in the warning color there, dim here: waits on Scramjet (Needs Scramjet).
    - The full screen opens with its version, keys line, command sets and skills; the page shows none of them.
    - Not compared yet: approvals (the terminal ran without `--ask`), questions, next steps, `/tree`, thinking, compaction, streaming, keys, a phone's width. The harness was a scratch script; rebuild it from this note (tmux 3.0a lacks `new-session -e`: pass the environment through `env`). Playwright's cached headless shell (1234) denies notifications and fails the journey there: `FLIGHTDECK_CHROMIUM` at the full `chromium-1234/chrome-linux64/chrome` passes.
 2. **The shell built** to the agreed design (Stages 3), once signed off (Open questions).
@@ -33,11 +32,12 @@ Roughly in priority order; reorder freely as the user's needs become clearer.
 What `scramjet acp` lacks, for the author to take to Scramjet; Flightdeck builds around each meanwhile.
 
 - Driving a session a terminal holds, and a watched reply's text and a call's output before they are saved: both need a way into the terminal's process (Scramjet's `docs/RPC.md`, section 12).
+- A notice's severity as the full screen shows it: the core's notices (an MCP server not available) are in the warning color there, its next-step records muted, but `scramjet acp` sends both as `info` (`acp.rs`, `fn notice` and `fn next_step`), so the page shows both dim.
 
 ## Open questions
 
 - **The shell's design** (Stages 1), proposed in `docs/DESIGN.md` ("The shell, proposed") with a prototype `docs/shell/shoot.py` photographs: the author's sign-off, or changes, before it is built (Stages 3). The session view (Stages 2) does not wait for it.
-- The `Choice:` trailers in Flightdeck's history not yet reviewed by the author: 85, the first 77 in cf46f41..56f7571, the rest since (`git log --format='%h %s%n%(trailers:key=Choice)'`). The shell's design may supersede many of them.
+- The `Choice:` trailers in Flightdeck's history not yet reviewed by the author: 86, the first 77 in cf46f41..56f7571, the rest since (`git log --format='%h %s%n%(trailers:key=Choice)'`). The shell's design may supersede many of them.
 
 ## Retired
 

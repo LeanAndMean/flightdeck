@@ -595,7 +595,7 @@ function tool(s, u) {
   if (u.status) {
     node.classList.remove('pending', 'in_progress', 'completed', 'failed');
     node.classList.add(u.status);
-    state.textContent = {pending: 'waiting', in_progress: 'running', completed: 'done', failed: 'failed'}[u.status] || u.status;
+    markState(state, CALL_STATES[u.status] || ['', u.status]);
   }
   if (u.rawInput !== undefined) {
     input.lastChild.textContent = JSON.stringify(u.rawInput, null, 2);
@@ -609,6 +609,17 @@ function tool(s, u) {
   } else if (Array.isArray(u.content) && children.hidden) {
     showOutput(node, output, u.content);
   }
+}
+
+// The full screen's glyphs for how a call and a subagent go; the word stays the accessible name.
+const CALL_STATES = {pending: ['\u25cb', 'waiting'], in_progress: ['\u25cb', 'running'],
+  completed: ['\u2713', 'done'], failed: ['\u2717', 'failed']};
+const CHILD_STATES = {in_progress: ['\u23f3', 'running'], completed: ['\u2713', 'done'], failed: ['\u2717', 'failed']};
+
+function markState(node, [glyph, word]) {
+  node.textContent = glyph || word;
+  node.title = word;
+  node.setAttribute('aria-label', word);
 }
 
 // As many lines as the full screen shows of a result before Ctrl+O: a command's last, others' first.
@@ -656,7 +667,7 @@ function subagents(list, runs) {
     row.classList.add(status);
     agent.textContent = run.agent;
     task.textContent = (run.task || '').split('\n')[0];
-    state.textContent = {in_progress: 'running', completed: 'done', failed: 'failed'}[status];
+    markState(state, CHILD_STATES[status]);
     const usage = run.usage || {};
     const used = [];
     if (usage.turns) used.push(usage.turns + (usage.turns === 1 ? ' response' : ' responses'));
