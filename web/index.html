@@ -12,9 +12,9 @@
 </head>
 <body>
 <header>
-  <button id="menu" type="button" aria-label="Sessions">&#9776;</button>
-  <span id="title">Flightdeck</span>
-  <select id="machine" aria-label="Machine" hidden></select>
+  <button id="back" type="button" aria-label="The overview" title="The overview">&#8249;</button>
+  <span id="where"><button id="where-machine" type="button" class="link" hidden></button><span id="title">Flightdeck</span></span>
+  <button id="waits" type="button" title="What waits for you, on the overview" hidden></button>
   <span id="link" title="Connection">&#9679;</span>
 </header>
 
@@ -106,6 +106,7 @@
 <main id="view" hidden>
   <div id="crumbs"></div>
   <div id="transcript"></div>
+  <button id="elsewhere" type="button" hidden></button>
   <div id="status"></div>
   <div id="watching" hidden></div>
   <form id="prompt-form">

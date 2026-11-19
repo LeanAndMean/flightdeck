@@ -35,6 +35,9 @@ import scripted_provider  # noqa: E402
 
 # A command as long as real models' often are: its card's title wraps on a phone.
 LONG = 'and a comment long enough that this command wraps over more than two lines of a phone, as the commands real models run often do'
+# The address of a session on home and on the far machine.
+HOME_SESSION = re.compile(r'#/m/(?!far/)[^/]+/s/[^/]+$')
+FAR_SESSION = re.compile(r'#/m/far/s/[^/]+$')
 
 SCRIPT = [
     [{'text': 'I will run it.'}, {'call': 'bash', 'arguments': {'command': 'echo hello from the agent  # ' + LONG}}],
@@ -1438,7 +1441,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         # Pressed, it opens on its machine with its conversation and no message box, and follows
         # what is typed in the terminal, a reply's tool call with its result.
         typed.click()
-        expect(other.locator('#machine')).to_have_value('')
+        expect(other).to_have_url(HOME_SESSION)
         expect(other.locator('#watching')).to_have_text(re.compile(
             r'^Driven in its terminal \(process %d\): shown read-only here; answer and type there\.$' % held.pid))
         expect(other.locator('#prompt-form')).to_be_hidden()
@@ -1476,8 +1479,20 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other).to_have_url(re.compile(r'#/m/(?!far$)[^/]+$'))
         expect(other.locator('#cwd')).to_be_focused()
         other.go_back()
-        # On a phone the menu leaves a session for the overview, the same lists.
-        page.click('#menu')
+        # On a phone a bar atop the session: what waits on any machine, and above the status line the
+        # first wait in another session; `? N` leads to the overview, the same lists.
+        expect(page.locator('#back')).to_be_visible()
+        expect(page.locator('#where-machine')).to_be_hidden()
+        page.locator('#open li.session').first.click()
+        expect(page.locator('#waits')).to_have_text(re.compile(r'^\? \d+$'))
+        expect(page.locator('#elsewhere')).to_be_visible()
+        expect(page.locator('#elsewhere')).to_contain_text('far \u00b7 ')
+        expect(page.locator('#elsewhere')).to_contain_text('Allow: echo hello from the agent')
+        expect(page.locator('#where-machine')).to_be_visible()
+        shot(page, 'phone-wait-elsewhere')
+        page.click('#waits')
+        expect(page.locator('#back')).to_be_hidden()
+        expect(page.locator('#title')).to_have_text('Overview')
         expect(page.locator('#waiting li.session .machine')).to_have_text('far')
         expect(page.locator('#sessions')).to_be_hidden()
         expect(page.locator('#start-machine')).to_be_visible()
@@ -1485,18 +1500,27 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         page.locator('#overview li.session', has_text='STEP-JOURNEY').click()
         expect(page.locator('#view')).to_be_visible()
         expect(page.locator('#overview')).to_be_hidden()
+        # Its back leads to the overview too, and the overview's machine to that machine's place.
+        page.click('#back')
+        expect(page).to_have_url(re.compile(r'#/$'))
+        page.locator('#machines li.session', has=page.locator('.name', has_text=re.compile(r'^far$'))).click()
+        expect(page.locator('#title')).to_have_text('far')
+        expect(page.locator('#back')).to_be_visible()
+        page.go_back()
+        page.go_back()
+        expect(page.locator('.item.user', has_text='STEP-JOURNEY').first).to_be_visible()
         home_rows.first.click()
-        expect(other.locator('#machine')).to_have_value('')
+        expect(other).to_have_url(HOME_SESSION)
         expect(other.locator('#view')).to_be_visible()
         other.click('#brand')
         other.locator('#waiting li.session').first.click()
-        expect(other.locator('#machine')).to_have_value('far')
+        expect(other).to_have_url(FAR_SESSION)
         expect(other.locator('#ask-body')).to_contain_text('echo hello from the agent')
         other.click('#ask-buttons button.primary')
         expect(other.locator('.tool.completed')).to_be_visible()
         expect(other.locator('.item.agent').last).to_contain_text('streams slowly')
         other.reload()
-        expect(other.locator('#machine')).to_have_value('far')
+        expect(other).to_have_url(FAR_SESSION)
         expect(other.locator('.item.user').first).to_contain_text('over there')
         expect(other.locator('#cancel')).to_be_hidden(timeout=30000)
         expect(other.locator('.item.agent').last).to_contain_text('word by word. This answer')
@@ -1513,11 +1537,11 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         assert other.url.endswith('#/'), other.url
         expect(other.locator('#view')).to_be_hidden()
         other.go_back()
-        expect(other.locator('#machine')).to_have_value('')
+        expect(other).to_have_url(HOME_SESSION)
         expect(other.locator('#view')).to_be_visible()
         other.go_forward()
         other.go_forward()
-        expect(other.locator('#machine')).to_have_value('far')
+        expect(other).to_have_url(FAR_SESSION)
         expect(other.locator('.item.user').first).to_contain_text('over there')
         assert other.url == far_url, other.url
         # From the overview, a session starts on another machine than the one shown, in its project.
@@ -1529,13 +1553,13 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.locator('#start-projects button[title="%s"]' % home_project).click()
         expect(other.locator('#start-cwd')).to_have_value(home_project)
         other.click('#start-form button')
-        expect(other.locator('#machine')).to_have_value('')
+        expect(other).to_have_url(HOME_SESSION)
         expect(other.locator('#prompt')).to_be_visible()
         assert re.search(r'#/m/[^/]+/s/[^/]+$', other.url) and '#/m/far/' not in other.url, other.url
         expect(other.locator('#open li.session')).to_have_count(2)
         other.go_back()
         other.go_back()
-        expect(other.locator('#machine')).to_have_value('far')
+        expect(other).to_have_url(FAR_SESSION)
         assert other.url == far_url, other.url
         if far['acme']:
             # Signed out, the next prompt is refused unsent, with the sign-in offered.

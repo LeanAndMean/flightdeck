@@ -100,10 +100,6 @@ async function boot() {
   peers = home.peers || [];
   homeName = home.machine;
   document.body.classList.toggle('many', peers.length > 0);
-  const picker = $('machine');
-  picker.replaceChildren(choiceOf({value: '', name: home.machine}));
-  for (const peer of peers) picker.append(choiceOf({value: peer.name, name: peer.name}));
-  picker.hidden = !peers.length;
   let wanted = route();
   if (!wanted) {
     // No address: on a desktop the session shown last in this browser, else the overview.
@@ -188,7 +184,6 @@ async function choose(name) {
   machine = name;
   base = baseOf(name);
   localStorage.setItem('machine', name);
-  $('machine').value = name;
   $('cwd').value = '';
   $('transcript').replaceChildren();
   let state;
@@ -224,8 +219,7 @@ function unreachable(message) {
 function start(state) {
   document.body.classList.add('in');
   $('login').hidden = true;
-  $('title').textContent = state.machine;
-  $('title').dataset.machine = state.machine;
+  $('title').textContent = $('title').dataset.machine = machine || state.machine;
   machineState = state;
   project = state.project;
   agentInfo = state.agent || null;
@@ -1195,6 +1189,28 @@ function renderRail() {
     railRow(row, (several ? row.label + ' \u00B7 ' : '') + row.state.asks)));
   $('rail-waiting-count').textContent = waiting.length ? String(waiting.length) : '';
   $('rail-machines').replaceChildren(...blocks);
+  renderBar(waiting, several);
+}
+
+// The phone's bar, and in a session the first wait elsewhere above its status line.
+function renderBar(waiting, several) {
+  const s = sessions.get(current);
+  $('back').hidden = atOverview;
+  $('where-machine').hidden = !s || !several;
+  $('where-machine').textContent = machine || homeName;
+  $('waits').hidden = !waiting.length;
+  $('waits').textContent = '? ' + waiting.length;
+  const others = s ? waiting.filter((row) => row.machine !== machine || row.s.sessionId !== s.id) : [];
+  const line = $('elsewhere');
+  line.hidden = !others.length;
+  if (!others.length) return;
+  const first = others[0];
+  const title = name({id: first.s.sessionId, title: first.s.title, cwd: first.s.cwd});
+  line.textContent = '? ' + (several ? first.label + ' \u00B7 ' : '') + title + ': ' + first.state.asks
+    + (others.length > 1 ? ' (and ' + (others.length - 1) + ' more)' : '');
+  line.title = line.textContent;
+  line.onclick = first.terminal ? () => watchTerminal(first.machine, first.terminal).catch(report)
+    : () => opened({machine: first.machine, session: first.s.sessionId});
 }
 
 // A row of the rail: a waiting one says what it asks (`asks`), a machine's where it is.
@@ -2125,10 +2141,7 @@ function nextAsk() {
   badge();
   refreshStatus();
   renderRail();
-  const waiting = asked.size;
-  $('menu').textContent = waiting ? '☰ ' + waiting : '☰';
-  $('menu').classList.toggle('waiting', waiting > 0);
-  if (showing || !waiting) return;
+  if (showing || !asked.size) return;
   const entries = [...asked.entries()];
   const [key, request] = entries.find(([, r]) => r.params && r.params.sessionId === current) || entries[0];
   showing = key;
@@ -2432,15 +2445,10 @@ $('start-form').onsubmit = async (event) => {
 $('refresh').onclick = refreshSaved;
 $('saved-more').onclick = () => refreshSaved(true);
 $('saved-filter').oninput = renderSaved;
-$('machine').onchange = () => go(address($('machine').value));
 $('brand').onclick = () => go('#/');
-$('menu').onclick = () => {
-  // On a phone it leaves for the overview, and from there returns to the session left.
-  if (!atOverview) go('#/');
-  else if (previous && sessions.has(previous)) go(address(machine, previous));
-  else go(address(machine));
-  if (!showing && asked.size) nextAsk();
-};
+$('back').onclick = () => go('#/');
+$('waits').onclick = () => go('#/');
+$('where-machine').onclick = () => go(address(machine));
 window.addEventListener('popstate', follow);
 
 $('prompt-form').onsubmit = async (event) => {

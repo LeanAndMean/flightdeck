@@ -28,8 +28,17 @@
 body { margin: 0; background: var(--bg); color: var(--fg); height: 100dvh; display: flex; flex-direction: column; }
 body:not(.in) header { display: none; }
 header { display: flex; align-items: center; gap: 1ch; padding: .35em 1ch; border-bottom: 1px solid var(--rule); }
-#title { flex: 1; font-weight: bold; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#machine { max-width: 40%; }
+/* The phone's bar: back to the overview, where this is, `? N` when anything waits. */
+#where { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#where-machine { min-height: 0; color: var(--accent); }
+#where-machine::after { content: ' \203A '; color: var(--dim); }
+#title { font-weight: bold; }
+#back { padding: .25em 1.2ch; }
+#waits { color: var(--warn); border-color: var(--warn); font-weight: bold; }
+/* A wait in another session, above the status line, so it is never out of sight on a phone. */
+#elsewhere { display: block; width: 100%; min-height: 0; border: 0; border-top: 1px solid var(--rule); padding: .2em 1ch;
+  text-align: left; color: var(--warn); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#elsewhere[hidden] { display: none; }
 #link { color: var(--dim); flex: none; }
 #link.up { color: var(--good); }
 #link.down { color: var(--bad); }
@@ -333,7 +342,7 @@ dialog form > .row:last-child { margin-top: 1em; }
 @media (min-width: 900px) {
   :root { font-size: 13.5px; }
   body.in { display: grid; grid-template-columns: 40ch minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
-  body.in header { display: none; }
+  body.in header, #elsewhere { display: none; }
   body.in #rail { display: flex; flex-direction: column; grid-column: 1; grid-row: 1; }
   #rail > * { flex: none; }
   #rail > #brand { align-self: flex-start; }
@@ -343,7 +352,6 @@ dialog form > .row:last-child { margin-top: 1em; }
   #overview, body.in.machine #sessions { padding: .2em 2ch 1em; }
   body.in.machine #sessions > * { max-width: 100ch; }
 }
-#menu.waiting { color: var(--accent); border-color: var(--accent); }
 #ask-buttons button.step { width: 100%; text-align: left; }
 #ask-buttons button.step .reason { display: block; font-weight: normal; }
 #ask-buttons button.step.primary { background: var(--selected); }

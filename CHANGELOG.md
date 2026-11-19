@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.61.0 — 2026-11-19
+
+### Changed
+
+- On a phone the header is the shell's bar: back to the overview, where this is (the machine's name, and in a session its machine, when there are several, then the session's name), and `? N` when anything waits on any machine, pressed, the overview. The machine choice and the menu button are gone: a machine's place is reached from the overview's machines, as on a desktop. A session shows, above its status line, the first other session waiting on any machine with what it asks, and how many more; pressed, it opens that session. A peer's place is titled by its name in `peers.json` rather than its host's.
+
 ## 0.60.0 — 2026-11-19
 
 ### Added
