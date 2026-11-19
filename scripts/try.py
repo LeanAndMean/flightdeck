@@ -616,6 +616,13 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('.item.user').first).to_contain_text('Run a command')
         expect(other.locator('#open li.session')).to_have_class(re.compile(r'\bcurrent\b'))
         expect(other.locator('#empty')).to_be_hidden()
+        # Each place has an address: back leaves the session for its machine, forward returns.
+        assert re.search(r'#/m/[^/]+/s/[^/]+$', other.url), other.url
+        other.go_back()
+        expect(other.locator('#view')).to_be_hidden()
+        assert re.search(r'#/m/[^/]+$', other.url), other.url
+        other.go_forward()
+        expect(other.locator('.item.user').first).to_contain_text('Run a command')
         # Enter sends, as in the full screen; Shift+Enter is a new line.
         other.fill('#prompt', 'Ag')
         other.keyboard.press('Shift+Enter')
@@ -1393,6 +1400,20 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         with open(downloaded.value.path(), encoding='utf-8') as file:
             assert 'over there' in file.read()
         shot(other, 'far-machine')
+        # Back goes through the overview to home's session, another machine's; forward returns.
+        far_url = other.url
+        assert '#/m/far/s/' in far_url, far_url
+        other.go_back()
+        assert other.url.endswith('#/'), other.url
+        expect(other.locator('#view')).to_be_hidden()
+        other.go_back()
+        expect(other.locator('#machine')).to_have_value('')
+        expect(other.locator('#view')).to_be_visible()
+        other.go_forward()
+        other.go_forward()
+        expect(other.locator('#machine')).to_have_value('far')
+        expect(other.locator('.item.user').first).to_contain_text('over there')
+        assert other.url == far_url, other.url
         if far['acme']:
             # Signed out, the next prompt is refused unsent, with the sign-in offered.
             other.fill('#prompt', '/logout')

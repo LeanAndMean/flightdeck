@@ -21,6 +21,10 @@ let base = '/api';
 let peers = [];
 let retry = null;
 let authMethods = [];
+// Home's own name, which its address uses; and whether the overview's address is the one shown.
+let homeName = '';
+let atOverview = false;
+let previous = null;
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -84,18 +88,78 @@ async function boot() {
     return;
   }
   peers = home.peers || [];
+  homeName = home.machine;
   document.body.classList.toggle('many', peers.length > 0);
   const picker = $('machine');
   picker.replaceChildren(choiceOf({value: '', name: home.machine}));
   for (const peer of peers) picker.append(choiceOf({value: peer.name, name: peer.name}));
   picker.hidden = !peers.length;
-  const wanted = localStorage.getItem('machine') || '';
-  if (wanted && peers.some((peer) => peer.name === wanted)) choose(wanted);
+  let wanted = route();
+  if (!wanted) {
+    // No address: the machine and session shown last in this browser.
+    const last = localStorage.getItem('machine') || '';
+    const on = peers.some((peer) => peer.name === last) ? last : '';
+    const id = localStorage.getItem(on ? 'current@' + on : 'current');
+    history.replaceState(null, '', address(on, id));
+    wanted = route();
+  }
+  atOverview = wanted.machine === undefined;
+  if (wanted.machine) choose(wanted.machine);
   else start(home);
 }
 
 function keyed(key) {
   return machine ? key + '@' + machine : key;
+}
+
+// The page's places, each with an address, so back goes where the user came from: the overview
+// `#/`, a machine `#/m/<machine>` and a session `#/m/<machine>/s/<session>`.
+function address(on, id) {
+  if (on === undefined) return '#/';
+  const place = '#/m/' + encodeURIComponent(on || homeName);
+  return id ? place + '/s/' + encodeURIComponent(id) : place;
+}
+
+// The address shown as {machine, session}: machine '' for home, undefined for the overview;
+// null when it names no place (none, a sign-in token, an unknown machine).
+function route() {
+  const parts = location.hash.split('/');
+  if (parts[0] !== '#') return null;
+  if (parts.length === 2 && !parts[1]) return {machine: undefined, session: null};
+  if (parts[1] !== 'm' || !(parts.length === 3 || (parts.length === 5 && parts[3] === 's' && parts[4]))) return null;
+  let name, id;
+  try {
+    name = decodeURIComponent(parts[2]);
+    id = parts[4] ? decodeURIComponent(parts[4]) : null;
+  } catch {
+    return null;
+  }
+  if (name === homeName) return {machine: '', session: id};
+  if (peers.some((peer) => peer.name === name)) return {machine: name, session: id};
+  return null;
+}
+
+// The address made the shown one: pushed, so back returns, unless replacing where the page was.
+function mark(hash, replace) {
+  if (location.hash === hash) return;
+  if (replace) history.replaceState(null, '', hash);
+  else history.pushState(null, '', hash);
+}
+
+function go(hash) {
+  mark(hash);
+  follow();
+}
+
+// The place the address names shown: its machine chosen first, whose start shows its session.
+function follow() {
+  const wanted = route();
+  if (!wanted) return mark(atOverview ? '#/' : address(machine, current), true);
+  atOverview = wanted.machine === undefined;
+  if (!atOverview && wanted.machine !== machine) return choose(wanted.machine);
+  if (!wanted.session) return showList();
+  if (!sessions.has(wanted.session)) return showList(true);
+  select(wanted.session).then(() => { if (!showing) nextAsk(); });
 }
 
 // Another machine: this one's sessions, requests and stream are dropped, that one's read.
@@ -163,9 +227,10 @@ function start(state) {
   connect();
   renderList();
   refreshSaved();
-  const wanted = current || localStorage.getItem(keyed('current'));
-  if (wanted && sessions.has(wanted)) select(wanted, true);
-  else showList();
+  const wanted = route();
+  const id = wanted && wanted.machine === machine ? wanted.session : null;
+  if (id && sessions.has(id)) select(id, true);
+  else showList(true);
   nextAsk();
 }
 
@@ -269,7 +334,7 @@ function live(event) {
     closeAsk();
     current = null;
     renderList();
-    showList();
+    showList(true);
     $('status').textContent = 'The agent exited. Saved sessions can be opened again.';
     return;
   }
@@ -303,7 +368,7 @@ function live(event) {
   }
   if (event.kind === 'closed') {
     sessions.delete(id);
-    if (current === id) showList();
+    if (current === id) showList(true);
     renderList();
     return;
   }
@@ -350,7 +415,11 @@ function renamed(id, next) {
     sessions.delete(id);
     old.id = next;
     sessions.set(next, old);
-    if (current === id) current = next;
+    if (current === id) {
+      current = next;
+      localStorage.setItem(keyed('current'), next);
+      mark(address(machine, next), true);
+    }
   }
   renderList();
 }
@@ -1221,7 +1290,7 @@ async function reopen(saved) {
     await rpc('session/load', {sessionId: saved.sessionId, cwd: saved.cwd, mcpServers: []}, {title: saved.title});
   } catch (error) {
     sessions.delete(saved.sessionId);
-    showList();
+    showList(true);
     report(error);
   }
 }
@@ -1245,14 +1314,16 @@ async function watchTerminal(on, t) {
     await rpc(EXT + 'watch', params, extra);
   } catch (error) {
     sessions.delete(t.sessionId);
-    showList();
+    showList(true);
     throw error;
   }
 }
 
-function showList() {
+function showList(replace) {
+  if (current) previous = current;
   current = null;
   localStorage.removeItem(keyed('current'));
+  mark(atOverview ? '#/' : address(machine), replace);
   $('view').hidden = true;
   $('sessions').hidden = false;
   renderList();
@@ -1262,7 +1333,9 @@ async function select(id, keepList) {
   const s = sessions.get(id);
   if (!s) return;
   current = id;
+  atOverview = false;
   localStorage.setItem(keyed('current'), id);
+  mark(address(machine, id), keepList);
   $('view').hidden = false;
   if (!keepList || window.innerWidth < 900) $('sessions').hidden = true;
   $('transcript').replaceChildren(s.view, s.queue);
@@ -1648,13 +1721,9 @@ async function notify(s, text) {
 
 // A notification pressed: its session shown, on its machine.
 function opened(data) {
-  if (data.machine === machine) {
-    if (sessions.has(data.session)) select(data.session).then(() => { if (!showing) nextAsk(); });
-    return;
-  }
+  if (data.machine === machine && !sessions.has(data.session)) return;
   if (!peers.some((peer) => peer.name === data.machine) && data.machine !== '') return;
-  localStorage.setItem(data.machine ? 'current@' + data.machine : 'current', data.session);
-  choose(data.machine);
+  go(address(data.machine, data.session));
 }
 
 // The tab's title counts what waits for the user: requests, questions, turns ended unseen.
@@ -1978,18 +2047,19 @@ $('cwd').oninput = renderProjects;
 $('refresh').onclick = refreshSaved;
 $('saved-more').onclick = () => refreshSaved(true);
 $('saved-filter').oninput = renderSaved;
-$('machine').onchange = () => choose($('machine').value);
-$('brand').onclick = () => { if (current) showList(); };
+$('machine').onchange = () => go(address($('machine').value));
+$('brand').onclick = () => go('#/');
 $('menu').onclick = () => {
-  if ($('sessions').hidden) {
-    $('sessions').hidden = false;
-    if (window.innerWidth < 900) $('view').hidden = true;
-    refreshSaved();
-  } else if (current) {
-    select(current);
+  // A phone's list is a place of its own, the session's address left for it; at desktop width
+  // the list stands beside the session.
+  if (window.innerWidth < 900) {
+    if (current) go(address(machine));
+    else if (previous && sessions.has(previous)) go(address(machine, previous));
+    else refreshSaved();
   }
   if (!showing && asked.size) nextAsk();
 };
+window.addEventListener('popstate', follow);
 
 $('prompt-form').onsubmit = async (event) => {
   event.preventDefault();

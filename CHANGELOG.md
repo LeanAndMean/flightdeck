@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.55.0 — 2026-11-19
+
+### Added
+
+- Each place has an address the browser's and a phone's back and forward follow, and a reload or a link opens: `#/` every open session, `#/m/<machine>` a machine's list, `#/m/<machine>/s/<session>` a session (home's under its own name). Without one, the page opens where this browser was last. A notification pressed goes to its session's address.
+
 ## 0.54.0 — 2026-11-19
 
 ### Added

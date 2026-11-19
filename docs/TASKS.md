@@ -6,7 +6,7 @@ Last steer: none.
 
 ## Current state (2026-11-19)
 
-Flightdeck 0.54.0. One program per machine holds a `scramjet acp` and serves the page: starting, reopening, finding and deleting sessions; prompts with images; the stream with tool cards, diffs and Markdown; approvals, questions and next steps; the model, level and autopilot; Scramjet's typed commands (`/tree`, forks, `/compact`, `!`, `/usage`, `/mcp`, `/sandbox`, `/login`, `@` files and others); notifications; several machines through home's relay (`peers.json`), one machine shown at a time; an overview of every machine's open sessions, with terminals' and other ACP clients' sessions followed read-only (`watch`). Verified by `scripts/try.py browser` (headless Chromium, scripted model), with the far machine on this PC's Windows under WSL, and once with a real model on a small task.
+Flightdeck 0.55.0. One program per machine holds a `scramjet acp` and serves the page: starting, reopening, finding and deleting sessions; prompts with images; the stream with tool cards, diffs and Markdown; approvals, questions and next steps; the model, level and autopilot; Scramjet's typed commands (`/tree`, forks, `/compact`, `!`, `/usage`, `/mcp`, `/sandbox`, `/login`, `@` files and others); notifications; several machines through home's relay (`peers.json`), one machine shown at a time; each place's address (`#/`, `#/m/<machine>`, `#/m/<machine>/s/<session>`) followed by back, forward and reload; an overview of every machine's open sessions, with terminals' and other ACP clients' sessions followed read-only (`watch`). Verified by `scripts/try.py browser` (headless Chromium, scripted model), with the far machine on this PC's Windows under WSL, and once with a real model on a small task.
 
 ## Current focus
 
@@ -26,7 +26,12 @@ Roughly in priority order; reorder freely as the user's needs become clearer.
    - `/tree`: the full screen draws it in place of the message box, the page in a dialog that keeps its buttons (go back, fork, label, summarize: the full screen's Enter, `/fork`, Shift+L and its `Summarize branch?` question); Ctrl+D/T/U/L/A are the browser's, so the filters are a list and Ctrl+O; Left and Right move in the search box, so PgUp/PgDn page; Shift+T's label times wait on `tree` sending a label's time (Needs Scramjet).
    - Keys still different: Alt+Up (restore queued messages to the box) has no call in `scramjet acp` (Needs Scramjet); Up recalls only the prompts the page shows (the branch shown, this session), where the full screen's recall every branch's and those of each session the process opened; Ctrl+P (the full screen's next model of its scope, which `scramjet acp` does not send) stays unbound, the browser's print (agreed 2026-11-19); Shift+Tab during a turn: `scramjet acp` takes the level at the turn's next pause (`Configure`), so presses before then send the same level again, where the full screen's advances its own count each press; the editor's Emacs keys (Ctrl+A/E/K/U/W/Y) are the browser's and the system's.
    - Not compared yet: the session list's keys (Ctrl+R/D/S/N/P/X; the page's list is the sidebar, not a dialog, and belongs to the shell's machine place, Stages 3; `session/list` sends no item count, no fork parent and no sign of a name given rather than the first prompt), and the model and level lists' Left/Right and Shift+Tab in a next step (selects here). `scripts/compare.py CASE` shows one scripted case on both sides (add cases to its `CASES`). Playwright's cached headless shell (1234) denies notifications and fails the journey there: `FLIGHTDECK_CHROMIUM` at the full `chromium-1234/chrome-linux64/chrome` passes.
-2. **The shell built** to the agreed design (Stages 3; `docs/DESIGN.md`, "The shell"), signed off 2026-11-19.
+2. **The shell built** to the agreed design (Stages 3; `docs/DESIGN.md`, "The shell"), signed off 2026-11-19, in steps:
+   - Done: the three addresses (0.55.0). `#/` and `#/m/<machine>` still show the same screen (the list, the overview beside it at desktop width and above it on a phone with peers); home's address is its own name, a peer of the same name unreachable by address.
+   - Next: the overview as a place of its own at `#/` (waiting first with what each asks, working, open; the start form with every machine's projects; the machines with link, open count, today's cost, version or why not reached), the machine place at `#/m/<machine>` (start, saved, usage, providers, reload).
+   - Then: the rail from 900px (waiting, each machine's sessions, notifications, sign-out), every machine's `/api/state` read every 5 s always; the header and its machine choice removed.
+   - Then: the phone's bar (back to the overview, where, `? N`, `⋯`) and the first wait elsewhere above the status line.
+   - Then: the session's panel (`Session ▸`: tokens, cost, context, compaction, name, export, MCP, sandbox), replacing the Usage, MCP and Sandbox dialogs; `/mcp`, `/sandbox`, `/usage` open its section.
 3. **An `https://` peer behind Tailscale Serve,** and a phone reaching it: waits for the user to install Tailscale (it needs `sudo`).
 4. **A real provider's sign-in from the page** (ChatGPT's or Copilot's device code): the user enters the code; ask at a steer.
 5. Scramjet's commands still refused from the page, each waiting for a need: `/settings`, `/scoped-models`, `/hotkeys`, `/keybindings`, `/release-notes`, `/import`.
@@ -49,7 +54,7 @@ What `scramjet acp` lacks, for the author to take to Scramjet; Flightdeck builds
 
 ## Open questions
 
-- The `Choice:` trailers in Flightdeck's history not yet reviewed by the author: the first 77 in cf46f41..56f7571, and those since but for the six reviewed at the steer of 2026-11-19 (its `Reviewed:` trailers), 125 in all (`git log --format='%h %s%n%(trailers:key=Choice)'`). The shell's design may supersede many of the earlier ones.
+- The `Choice:` trailers in Flightdeck's history not yet reviewed by the author: the first 77 in cf46f41..56f7571, and those since but for the six reviewed at the steer of 2026-11-19 (its `Reviewed:` trailers), 129 in all (`git log --format='%h %s%n%(trailers:key=Choice)'`). The shell's design may supersede many of the earlier ones.
 
 ## Retired
 
