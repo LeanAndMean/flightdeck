@@ -29,6 +29,12 @@ CASES = {
         [{'text': 'Ok.'}]],
     'confirm': [[{'call': 'get_scramjet_user_input', 'arguments': {'type': 'confirm', 'message': 'Delete the notes?'}}],
                 [{'text': 'Ok.'}]],
+    'suggest': [[{'text': 'Done with the notes.'}, {'call': 'suggest_scramjet_next_steps', 'arguments': {
+        'recommended_next_step': 1, 'next_steps': [
+            {'message': '/scramjet:troubleshoot the cookie', 'reason': 'The change touched the cookie', 'fresh_session': True},
+            {'message': '/scramjet:bug the banner wraps', 'reason': 'Report what you saw', 'fresh_session': False},
+            {'message': 'Explain the change', 'fresh_session': False}]}}],
+        [{'text': 'Suggested.'}]],
     'edit': [[{'call': 'edit', 'arguments': {'path': 'notes.txt', 'edits': [{'oldText': 'two\nfour', 'newText': '2\nthree\nfour'}]}}],
              [{'text': 'Edited.'}]],
 }

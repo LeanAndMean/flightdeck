@@ -1340,6 +1340,13 @@ function control(s, option) {
     label.prepend(box);
     return label;
   }
+  const select = selectOf(option);
+  select.value = option.currentValue;
+  select.onchange = () => set(select.value);
+  return select;
+}
+
+function selectOf(option) {
   const select = el('select');
   select.setAttribute('aria-label', option.name);
   for (const entry of option.options || []) {
@@ -1350,8 +1357,6 @@ function control(s, option) {
       select.append(group);
     } else select.append(choiceOf(entry));
   }
-  select.value = option.currentValue;
-  select.onchange = () => set(select.value);
   return select;
 }
 
@@ -1631,7 +1636,7 @@ function show(key, request, s) {
   const button = (text, reply, primary) => {
     const node = el('button', primary ? 'primary' : '', text);
     node.type = 'button';
-    node.onclick = () => answer(reply);
+    node.onclick = () => answer(typeof reply === 'function' ? reply() : reply);
     buttons.append(node);
     return node;
   };
@@ -1640,7 +1645,7 @@ function show(key, request, s) {
   later.onclick = () => { closeAsk(); later.blur(); };
   if (request.method === 'session/request_permission') permission(request.params, s, body, button);
   else if (request.method === 'elicitation/create') elicitation(request.params, body, button);
-  else if (request.method === EXT + 'next_step') nextStep(request.params, body, button);
+  else if (request.method === EXT + 'next_step') nextStep(request.params, s, body, button);
   else {
     $('ask-title').textContent = 'The agent asks: ' + request.method;
     body.append(el('pre', '', JSON.stringify(request.params, null, 2)));
@@ -1729,26 +1734,73 @@ function elicitation(params, body, button) {
   button('Decline', {result: {action: 'decline'}});
 }
 
-function nextStep(params, body, button) {
-  $('ask-title').textContent = params.kind === 'suggestion' ? 'Suggested next steps' : 'Next step';
+// As the full screen's list: each step numbered, a command's session to flip, and the model and
+// level it runs with.
+function nextStep(params, s, body, button) {
+  $('ask-title').textContent = params.kind === 'suggestion' ? 'Agent suggests a next step' : 'Select next step';
+  let held = !params.autoselectMs;
+  const line = el('p', 'reason');
+  const holding = () => {
+    if (held) return;
+    held = true;
+    rpc(EXT + 'hold', {sessionId: params.sessionId}).catch(report);
+    clearInterval($('ask').timer);
+    line.textContent = 'Held.';
+  };
+  const buttons = $('ask-buttons');
+  const route = el('div', 'route');
+  const pick = (id, current) => {
+    const known = s && option(s, id);
+    if (!known || choices(known).length < 2) return null;
+    const select = selectOf(known);
+    select.value = current;
+    select.dataset.start = select.value;
+    select.onchange = holding;
+    const label = el('label', '', known.name + ' ');
+    label.append(select);
+    route.append(label);
+    return select;
+  };
+  const model = pick('model', params.model);
+  const level = pick('thought_level', params.thinkingLevel || 'default');
   params.steps.forEach((step, index) => {
-    const node = button(step.message, {result: {index}}, index === params.recommended);
+    const command = step.message.startsWith('/');
+    let fresh = !!step.freshSession;
+    const recommended = index === params.recommended;
+    const title = el('span', '');
+    const label = () => { title.textContent = index + ': ' + step.message + (fresh ? ' (fresh session)' : ''); };
+    label();
+    const reply = () => {
+      const result = {index};
+      if (command) result.freshSession = fresh;
+      if (model && model.value !== model.dataset.start) result.model = model.value;
+      if (level && level.value !== level.dataset.start && level.value !== 'default') result.thinkingLevel = level.value;
+      return {result};
+    };
+    const node = button('', reply, recommended);
     node.classList.add('step');
-    if (step.reason) node.title = step.reason;
-    const why = el('span', 'reason', step.reason || '');
-    node.append(why);
+    node.append(title);
+    if (step.reason) {
+      node.title = step.reason;
+      node.append(el('span', 'reason', (recommended ? '[recommended] ' : '') + step.reason));
+    }
+    if (command) {
+      const flip = el('label', 'fresh');
+      const box = el('input');
+      box.type = 'checkbox';
+      box.checked = fresh;
+      box.onchange = () => { fresh = box.checked; label(); holding(); };
+      flip.append(box, ' Fresh session');
+      buttons.append(flip);
+    }
   });
+  if (route.childNodes.length) buttons.append(route);
   if (params.autoselectMs) {
     const deadline = Date.now() + params.autoselectMs;
-    const line = el('p', 'reason');
     body.append(line);
     const hold = el('button', 'small', 'Hold');
     hold.type = 'button';
-    hold.onclick = () => {
-      rpc(EXT + 'hold', {sessionId: params.sessionId}).catch(report);
-      clearInterval($('ask').timer);
-      line.textContent = 'Held.';
-    };
+    hold.onclick = holding;
     body.append(hold);
     const tick = () => {
       const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));

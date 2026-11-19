@@ -66,6 +66,12 @@ KEYED = [
         'type': 'select', 'message': 'Which **file** should I change?', 'recommended': 1,
         'options': [{'value': 'a', 'label': 'notes.txt', 'description': 'The notes'}, {'value': 'b', 'label': 'lines.rs'}]}}],
         [{'text': 'Picked.'}]]),
+    (('OFFER-JOURNEY',), [[{'call': 'suggest_scramjet_next_steps', 'arguments': {'recommended_next_step': 1, 'next_steps': [
+        {'message': '/scramjet:troubleshoot STEP-JOURNEY', 'reason': 'Look into it', 'fresh_session': False},
+        {'message': '/scramjet:bug the banner', 'reason': 'Report it', 'fresh_session': True}]}}],
+        [{'text': 'Suggested.'}]]),
+    (('STEP-JOURNEY',), [[{'text': 'The step ran.'}, {'call': 'report_scramjet_command_status', 'arguments': {
+        'status': 'completed', 'summary': 'Ran.'}}]]),
     # Its command waits for the journey, which sees it running first.
     (('TERMINAL-AGAIN',), [[{'call': 'bash', 'arguments': {'command': 'while [ ! -e go-on ]; do sleep 0.1; done; ls'}}],
                            [{'text': 'Listed from the terminal.'}]]),
@@ -257,7 +263,8 @@ def setup(scramjet, work, peers=(), port=None, windows=False, signin=False):
             file.write(MCP_SERVER)
         settings['mcpServers'] = {'notes': {'command': sys.executable, 'args': [server]},
                                   'broken': {'command': sys.executable, 'args': ['-c', 'raise SystemExit("nothing to serve")']}}
-    models = [{'id': 'scripted', 'name': 'Scripted model', 'contextWindow': 200000, 'input': ['text', 'image']}]
+    models = [{'id': 'scripted', 'name': 'Scripted model', 'contextWindow': 200000, 'input': ['text', 'image']},
+              {'id': 'thinker', 'name': 'Thinking model', 'reasoning': True, 'contextWindow': 200000, 'input': ['text']}]
     model = 'scripted/scripted'
     if signin:
         acme = os.path.join(work, 'acme')
@@ -1047,6 +1054,25 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         choices.first.click()
         expect(other.locator('.item.agent').last).to_have_text('Picked.')
         assert 'notes.txt' in scripted_provider.BODIES[-1].decode(), scripted_provider.BODIES[-1][-400:]
+        # A suggested step as the full screen lists it, its session flipped to a fresh one before it runs.
+        other.fill('#prompt', 'Suggest a step (OFFER-JOURNEY)')
+        other.click('#send')
+        expect(other.locator('#ask-title')).to_have_text('Agent suggests a next step')
+        steps = other.locator('#ask-buttons button.step')
+        expect(steps).to_have_count(2)
+        expect(steps.nth(0).locator('span').first).to_have_text('0: /scramjet:troubleshoot STEP-JOURNEY')
+        expect(steps.nth(1).locator('span').first).to_have_text('1: /scramjet:bug the banner (fresh session)')
+        expect(other.locator('#ask-buttons button.step.primary .reason')).to_have_text('[recommended] Report it')
+        other.locator('#ask-buttons label.fresh input').first.check()
+        other.select_option('#ask-buttons .route select', 'scripted/thinker')
+        expect(steps.nth(0).locator('span').first).to_have_text('0: /scramjet:troubleshoot STEP-JOURNEY (fresh session)')
+        shot(other, 'suggested')
+        steps.nth(0).click()
+        expect(other.locator('.item.agent').last).to_have_text('The step ran.')
+        expect(other.locator('#view')).to_contain_text('New session started')
+        ran = scripted_provider.BODIES[-1].decode()
+        assert 'STEP-JOURNEY' in ran and 'OFFER-JOURNEY' not in ran, ran[-400:]
+        assert json.loads(ran)['model'] == 'thinker', ran[:200]
         # Another machine, through home: a session there, a turn with its permission, a reload.
         other.select_option('#machine', 'far')
         expect(other.locator('#open')).to_contain_text('None yet.')
@@ -1162,7 +1188,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(page.locator('#overview-list li.session.waiting .machine')).to_have_text('far')
         expect(page.locator('#open')).to_be_visible()
         shot(page, 'phone-overview')
-        page.locator('#overview-list li.session', has_text='renamed copy').click()
+        page.locator('#overview-list li.session', has_text='STEP-JOURNEY').click()
         expect(page.locator('#view')).to_be_visible()
         expect(page.locator('#overview')).to_be_hidden()
         home_rows.first.click()

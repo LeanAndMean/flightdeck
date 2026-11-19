@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.43.0 — 2026-11-19
+
+### Changed
+
+- A next-step list is shown as the full screen shows it: headed `Agent suggests a next step` (`Select next step` after a command), each step numbered, a command that starts a fresh session marked `(fresh session)` and the recommended one's reason led by `[recommended]`. As in the full screen, each command's session can be flipped (`Fresh session`) and the model it runs with chosen before taking it; changing either holds the autopilot's countdown.
+
 ## 0.42.0 — 2026-11-19
 
 ### Changed

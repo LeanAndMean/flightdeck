@@ -296,6 +296,8 @@ dialog form > .row:last-child { margin-top: 1em; }
 #ask-buttons button.step { width: 100%; text-align: left; }
 #ask-buttons button.step .reason { display: block; font-weight: normal; }
 #ask-buttons button.step.primary { background: var(--selected); }
+#ask-buttons label.fresh { width: 100%; margin: -.3em 0 .3em 2ch; color: var(--dim); cursor: pointer; }
+#ask-buttons .route { width: 100%; display: flex; flex-wrap: wrap; gap: .4em 2ch; color: var(--dim); }
 .md { white-space: normal; }
 .md p, .md li, .md td, .md th { white-space: pre-line; }
 .md > :first-child { margin-top: 0; }
