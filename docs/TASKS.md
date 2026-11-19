@@ -38,7 +38,7 @@ What `scramjet acp` lacks, for the author to take to Scramjet; Flightdeck builds
 ## Open questions
 
 - **The shell's design** (Stages 1), proposed in `docs/DESIGN.md` ("The shell, proposed") with a prototype `docs/shell/shoot.py` photographs: the author's sign-off, or changes, before it is built (Stages 3). The session view (Stages 2) does not wait for it.
-- The `Choice:` trailers in Flightdeck's history not yet reviewed by the author: 77 in cf46f41..56f7571 (`git log --format='%h %s%n%(trailers:key=Choice)'`). The shell's design may supersede many of them.
+- The `Choice:` trailers in Flightdeck's history not yet reviewed by the author: 85, the first 77 in cf46f41..56f7571, the rest since (`git log --format='%h %s%n%(trailers:key=Choice)'`). The shell's design may supersede many of them.
 
 ## Retired
 
