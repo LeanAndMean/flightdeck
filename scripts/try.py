@@ -736,7 +736,8 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('.item.compaction summary')).to_have_text('Summary of the branch left')
         expect(other.locator('.item.compaction .md')).to_contain_text('No more replies.')
         expect(other.locator('.item.user')).to_have_count(1)
-        expect(other.locator('#usage')).to_contain_text('of 200k')
+        expect(other.locator('#usage')).to_contain_text(re.compile(r'\u2191[\d.]+k \u2193[\d.]+k? .*/200k \(\d+\.\d%\)'))
+        expect(other.locator('#place')).to_contain_text(os.path.join(work, 'home', 'project'))
         shot(other, 'branch-summarized')
         # /branch: the whole conversation goes on in a new session, named; then /usage.
         other.type('#prompt', '/bra')

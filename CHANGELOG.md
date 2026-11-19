@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.35.0 — 2026-11-19
+
+### Changed
+
+- Under the message box, the full screen's footer: the project's path and the session's name, then the session's tokens (`↑in ↓out (rate tok/s)`, cache reads and writes when there are any), what it cost and how full the context is (`5.5k/200k (2.8%)`, in the warning color past 70%, the error color past 90%), the model and level at its right; the buttons below. It replaces `3% of 200k · $0.00`.
+
 ## 0.34.0 — 2026-11-19
 
 ### Changed

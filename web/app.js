@@ -499,12 +499,10 @@ function update(s, u) {
       s.view.append(el('div', 'item notice ' + (u.severity || ''), u.title || ''));
       break;
     case 'usage_update': {
-      const share = u.size ? Math.round(100 * u.used / u.size) + '% of ' + Math.round(u.size / 1000) + 'k' : '';
-      const cost = u.cost && typeof u.cost.amount === 'number' ? ' · $' + u.cost.amount.toFixed(2) : '';
-      s.usage = share + cost;
+      s.usage = {used: u.used, size: u.size, cost: u.cost && typeof u.cost.amount === 'number' ? u.cost.amount : 0};
       const meta = (u._meta || {})['io.github.leanandmean.scramjet'] || {};
       if (meta.tokens) s.tokens = meta.tokens;
-      if (meta.outputRate) s.rate = meta.outputRate;
+      s.rate = meta.outputRate || null;
       break;
     }
     case 'config_option_update':
@@ -1153,7 +1151,8 @@ function renderControls() {
   $('send').hidden = false;
   $('cancel').hidden = !s.running && !s.bash;
   $('status').textContent = statusLine(s);
-  $('usage').textContent = $('usage').title = s.usage || 'Usage';
+  $('place-text').textContent = $('place').title = s.cwd + (s.title ? ' \u2022 ' + s.title : '');
+  renderUsage(s);
   const asking = !!s.question && !s.running;
   $('asked').hidden = !asking;
   $('asked').textContent = asking ? 'Your next message answers: ' + s.question.split('\n').find((line) => line.trim()) : '';
@@ -1827,7 +1826,7 @@ function showStatus(sessionId) {
   const s = sessions.get(sessionId);
   const lines = [name(s), 'Project: ' + s.cwd, 'Session: ' + s.id];
   for (const option of s.configOptions) lines.push(option.name + ': ' + shown(option));
-  if (s.usage) lines.push('Context: ' + s.usage);
+  if (s.usage) lines.push('Context: ' + context(s.usage).text);
   say(sessionId, lines.join('\n'));
 }
 
@@ -2027,7 +2026,33 @@ $('tree-open').onclick = () => current && openTree(current);
 function tokens(count) {
   if (count == null) return '';
   if (count < 1000) return String(count);
-  return count < 1e6 ? (count / 1000).toFixed(count < 1e4 ? 1 : 0) + 'k' : (count / 1e6).toFixed(1) + 'M';
+  return count < 1e6 ? (count / 1000).toFixed(count < 1e4 ? 1 : 0) + 'k' : (count / 1e6).toFixed(count < 1e7 ? 1 : 0) + 'M';
+}
+
+// How full the context is, as the full screen's footer shows it: `3.1k/200k (1.6%)`.
+function context(usage) {
+  if (!usage.size) return {text: tokens(usage.used), percent: null};
+  const percent = 100 * usage.used / usage.size;
+  return {text: tokens(usage.used) + '/' + tokens(usage.size) + ' (' + percent.toFixed(1) + '%)', percent};
+}
+
+// The footer's usage, as the full screen's: the tokens that are not zero, the output's with the
+// model's rate, what was spent, then the context, in the warning color past 70%, the error's past 90%.
+function renderUsage(s) {
+  const button = $('usage');
+  if (!s.usage) {
+    button.textContent = 'Usage';
+    return;
+  }
+  const t = s.tokens || {};
+  const rate = s.rate ? ' (' + Math.round(s.rate) + 'tok/s)' : '';
+  const counts = [['\u2191', t.input, ''], ['\u2193', t.output, rate], ['R', t.cacheRead, ''], ['W', t.cacheWrite, '']]
+    .filter(([, count]) => count > 0).map(([mark, count, after]) => mark + tokens(count) + after);
+  if (s.usage.cost > 0) counts.push('$' + s.usage.cost.toFixed(3));
+  const full = context(s.usage);
+  const shown = el('span', full.percent > 90 ? 'full' : full.percent > 70 ? 'nearly-full' : '', full.text);
+  button.replaceChildren(...(counts.length ? [counts.join(' ') + ' '] : []), shown);
+  button.title = 'Usage: ' + button.textContent;
 }
 
 function dollars(row) {
@@ -2067,7 +2092,7 @@ async function openUsage(sessionId) {
     const parts = [tokens(t.input) + ' in', tokens(t.output) + ' out'];
     if (t.cacheRead) parts.push(tokens(t.cacheRead) + ' cache read');
     if (t.cacheWrite) parts.push(tokens(t.cacheWrite) + ' cache written');
-    if (s.usage) parts.push(s.usage);
+    if (s.usage) parts.push('context ' + context(s.usage).text, '$' + s.usage.cost.toFixed(3));
     if (s.rate) parts.push(Math.round(s.rate) + ' tokens/s');
     body.append(el('p', '', parts.join(' · ')));
   }

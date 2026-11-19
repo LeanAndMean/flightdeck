@@ -72,12 +72,16 @@
     <div id="asked" hidden></div>
     <div id="prompt-line"><textarea id="prompt" rows="2" placeholder="Message, / for commands, ! to run one (Enter sends, Shift+Enter a new line)" aria-label="Message"></textarea></div>
     <ul id="attached" aria-label="Images to send" hidden></ul>
-    <div id="options"></div>
+    <div id="place"><bdi id="place-text"></bdi></div>
+    <div id="stats">
+      <button id="usage" type="button" class="link" aria-label="Usage">Usage</button>
+      <div id="options"></div>
+    </div>
     <div class="row">
       <button id="attach" type="button" aria-label="Attach images">Image</button>
       <input id="attach-file" type="file" accept="image/*" multiple hidden>
       <button id="tree-open" type="button" aria-label="The conversation's tree">Tree</button>
-      <span class="grow"><button id="usage" type="button" class="link">Usage</button></span>
+      <span class="grow"></span>
       <button id="cancel" type="button" hidden>Stop</button>
       <button id="send" type="submit">Send</button>
     </div>
