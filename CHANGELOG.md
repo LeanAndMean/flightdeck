@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.54.0 — 2026-11-19
+
+### Added
+
+- Shift+Tab in the message box sets the model's next thinking level, round to the first, as the full screen's (`Current model does not support thinking` for a model without levels); Ctrl+L opens the model list. The `/` menu's keys come first; Ctrl+P stays the browser's.
+
 ## 0.53.0 — 2026-11-19
 
 ### Changed

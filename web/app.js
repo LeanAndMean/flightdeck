@@ -1430,6 +1430,7 @@ function control(s, option) {
     return label;
   }
   const select = selectOf(option);
+  select.dataset.option = option.id;
   select.value = option.currentValue;
   select.onchange = () => set(select.value);
   return select;
@@ -3238,6 +3239,10 @@ $('prompt').onkeydown = (event) => {
   if (!found.items.length) {
     const plain = !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.isComposing;
     if (plain && (event.key === 'ArrowUp' || event.key === 'ArrowDown') && recall(event.key === 'ArrowUp')) event.preventDefault();
+    if (event.key === 'Tab' && event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
+      event.preventDefault();
+      cycleLevel();
+    }
     return;
   }
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -3252,6 +3257,32 @@ $('prompt').onkeydown = (event) => {
   }
   event.preventDefault();
 };
+
+// Shift+Tab as the full screen's: the model's next thinking level, round to the first.
+function cycleLevel() {
+  const s = sessions.get(current);
+  const levels = s && option(s, 'thought_level');
+  if (!s || s.watched !== null || !levels) return;
+  const all = choices(levels).map((choice) => choice.value).filter((value) => value !== 'default');
+  if (!all.length) return say(s.id, 'Current model does not support thinking');
+  const at = all.indexOf(levels.currentValue);
+  set(s, levels, all[at < 0 ? 0 : (at + 1) % all.length]).catch(report);
+}
+
+// Ctrl+L as the full screen's: the model list opened.
+document.addEventListener('keydown', (event) => {
+  if (!event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || event.key.toLowerCase() !== 'l') return;
+  if (event.defaultPrevented || document.querySelector('dialog[open]') || $('view').hidden) return;
+  const select = $('options').querySelector('select[data-option="model"]');
+  if (!select) return;
+  event.preventDefault();
+  select.focus();
+  try {
+    select.showPicker();
+  } catch {
+    // A browser without `showPicker` for a select leaves it focused, its arrows choosing.
+  }
+});
 
 // Escape stops the turn, as in the full screen, but where it closes a dialog or the `/` menu.
 document.addEventListener('keydown', (event) => {
