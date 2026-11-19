@@ -1620,9 +1620,13 @@ $('prompt-form').onsubmit = async (event) => {
   }
 };
 
+// As the full screen: Enter sends, Shift+Enter a new line; a touch keyboard's Enter a new line.
+const touchKeyboard = matchMedia('(pointer: coarse)');
+if (touchKeyboard.matches) $('prompt').placeholder = 'Message, / for commands, ! to run one';
+const PLACEHOLDER = $('prompt').placeholder;
+
 // What the box sends other than a prompt: `!command` runs it in the project and the model sees
 // its output with the next prompt, `!!command` keeps it from the model; `/compact [focus]`.
-const PLACEHOLDER = $('prompt').placeholder;
 const BUILTINS = [{name: 'branch', description: 'Go on in a new session with the whole conversation',
   input: {hint: '[name]'}},
 {name: 'usage', description: 'Tokens and cost: this session, today, this week, the last 30 days'},
@@ -2502,11 +2506,13 @@ $('prompt').oninput = () => {
 };
 
 $('prompt').onkeydown = (event) => {
-  if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+  const found = $('commands').hidden ? {items: []} : offered();
+  if (event.key === 'Enter' && !event.isComposing && (event.ctrlKey || event.metaKey
+      || (!found.items.length && !event.shiftKey && !touchKeyboard.matches))) {
+    event.preventDefault();
     $('prompt-form').requestSubmit();
     return;
   }
-  const found = $('commands').hidden ? {items: []} : offered();
   if (!found.items.length) return;
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
     chosen = (chosen + (event.key === 'ArrowDown' ? 1 : found.items.length - 1)) % found.items.length;

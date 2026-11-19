@@ -6,7 +6,7 @@ Last steer: none.
 
 ## Current state (2026-11-19)
 
-Flightdeck 0.31.0. One program per machine holds a `scramjet acp` and serves the page: starting, reopening, finding and deleting sessions; prompts with images; the stream with tool cards, diffs and Markdown; approvals, questions and next steps; the model, level and autopilot; Scramjet's typed commands (`/tree`, forks, `/compact`, `!`, `/usage`, `/mcp`, `/sandbox`, `/login`, `@` files and others); notifications; several machines through home's relay (`peers.json`), one machine shown at a time; an overview of every machine's open sessions, with terminals' and other ACP clients' sessions followed read-only (`watch`). Verified by `scripts/try.py browser` (headless Chromium, scripted model), with the far machine on this PC's Windows under WSL, and once with a real model on a small task.
+Flightdeck 0.32.0. One program per machine holds a `scramjet acp` and serves the page: starting, reopening, finding and deleting sessions; prompts with images; the stream with tool cards, diffs and Markdown; approvals, questions and next steps; the model, level and autopilot; Scramjet's typed commands (`/tree`, forks, `/compact`, `!`, `/usage`, `/mcp`, `/sandbox`, `/login`, `@` files and others); notifications; several machines through home's relay (`peers.json`), one machine shown at a time; an overview of every machine's open sessions, with terminals' and other ACP clients' sessions followed read-only (`watch`). Verified by `scripts/try.py browser` (headless Chromium, scripted model), with the far machine on this PC's Windows under WSL, and once with a real model on a small task.
 
 ## Current focus
 
@@ -16,8 +16,7 @@ None. `/darkstar:develop <focus>` records a user-given focus here until it is fi
 
 Roughly in priority order; reorder freely as the user's needs become clearer.
 
-1. **The session view against the full screen** (Stages 2). First pass (2026-11-19): one scripted conversation (a command, Markdown, an edit, a write, a failed read, the `/` menu) in the full screen under tmux (`tmux capture-pane -e`, drawn to HTML) and in the page, desktop width, dark. Tool cards (name, output previews) closed in 0.31.0. Still different, most useful first:
-   - Enter: the full screen sends on Enter (Shift+Enter a new line); the page sends on Ctrl+Enter. Candidate: Enter sends where the pointer is fine, a new line on touch keyboards.
+1. **The session view against the full screen** (Stages 2). First pass (2026-11-19): one scripted conversation (a command, Markdown, an edit, a write, a failed read, the `/` menu) in the full screen under tmux (`tmux capture-pane -e`, drawn to HTML) and in the page, desktop width, dark. Tool cards (name, output previews) closed in 0.31.0, Enter sending in 0.32.0. Still different, most useful first:
    - The status line: the full screen keeps `Waiting for you 4s` after a turn; the page shows nothing.
    - The footer: the full screen has the project's path and Git branch, then `↑in ↓out (tok/s) ctx/window (pct, auto)` with the model at the right; the page has its selects, buttons and `3% of 200k · $0.00`.
    - Code blocks: the full screen shows the fences, the language and syntax colors; the page a plain box. Tables: box-drawing lines against an HTML table. A read's output is syntax-colored there too.

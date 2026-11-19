@@ -511,8 +511,13 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('.item.user').first).to_contain_text('Run a command')
         expect(other.locator('#open li.session')).to_have_class(re.compile(r'\bcurrent\b'))
         expect(other.locator('#empty')).to_be_hidden()
+        # Enter sends, as in the full screen; Shift+Enter is a new line.
+        other.fill('#prompt', 'Ag')
+        other.keyboard.press('Shift+Enter')
+        expect(other.locator('#prompt')).to_have_value('Ag\n')
         other.fill('#prompt', 'Again')
-        other.keyboard.press('Control+Enter')
+        other.keyboard.press('Enter')
+        expect(other.locator('#prompt')).to_have_value('')
         other.evaluate('window.outOfSight = true')
         # An edit in the project, shown as its lines removed and added.
         edit = other.locator('.tool.completed').nth(1)

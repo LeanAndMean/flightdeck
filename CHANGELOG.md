@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.32.0 — 2026-11-19
+
+### Changed
+
+- Enter sends the message, as in Scramjet's full screen, and Shift+Enter starts a new line; Ctrl+Enter still sends. On a touch keyboard Enter stays a new line, the Send button sending.
+
 ## 0.31.0 — 2026-11-19
 
 ### Changed
