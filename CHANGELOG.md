@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.52.0 — 2026-11-19
+
+### Added
+
+- Ctrl+O shows every tool call's and compaction summary's whole output, as the full screen's, and their previews again when pressed again (outside dialogs); each `show all` link names the key.
+
 ## 0.51.0 — 2026-11-19
 
 ### Added

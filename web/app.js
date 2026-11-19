@@ -710,8 +710,11 @@ function markState(node, [glyph, word]) {
 
 // As many lines as the full screen shows of a result before Ctrl+O: a command's last, others' first.
 const PREVIEW = {read: 10, write: 10, grep: 15, find: 20, ls: 20, summary: 10};
+// The full screen's Ctrl+O: every preview shown whole, until pressed again.
+let wholeOutput = false;
 
 function showOutput(node, output, content) {
+  node.redraw = () => showOutput(node, output, content);
   const file = fileText(node, content);
   if (file && file.read && MARKDOWN_FILE.test(file.path)) {
     documentView(node, output, file);
@@ -723,7 +726,7 @@ function showOutput(node, output, content) {
   const lines = text ? text.split('\n') : [];
   const shell = node.dataset.kind === 'execute';
   const most = shell ? 5 : PREVIEW[node.firstChild.firstChild.textContent] || 6;
-  if (node.dataset.whole || lines.length <= most) {
+  if (node.dataset.whole || wholeOutput || lines.length <= most) {
     output.replaceChildren(...(file ? show(lines) : nodes));
     return;
   }
@@ -732,6 +735,7 @@ function showOutput(node, output, content) {
   const note = el('button', 'link more', shell ? '\u2026 ' + more + ' earlier lines, show all'
     : '\u2026 (' + more + ' more lines, ' + lines.length + ' total, show all)');
   note.type = 'button';
+  note.title = 'Ctrl+O shows every output whole';
   note.onclick = () => {
     node.dataset.whole = '1';
     output.replaceChildren(...(file ? show(lines) : nodes));
@@ -765,7 +769,7 @@ const MARKDOWN_FILE = /\.(md|mdown|markdown|markdn)$/i;
 function documentView(node, output, file) {
   const lines = file.code.split('\n');
   while (lines.length && lines[lines.length - 1].trim() === '') lines.pop();
-  const kept = node.dataset.whole ? lines : lines.slice(0, PREVIEW.read);
+  const kept = node.dataset.whole || wholeOutput ? lines : lines.slice(0, PREVIEW.read);
   const doc = el('div', 'md');
   doc.append(markdown.render(kept.join('\n')));
   colorBlocks(doc);
@@ -774,6 +778,7 @@ function documentView(node, output, file) {
     const note = el('button', 'link more', '\u2026 (' + (lines.length - kept.length) + ' more source lines, ' +
       lines.length + ' total, show all)');
     note.type = 'button';
+    note.title = 'Ctrl+O shows every output whole';
     note.onclick = () => {
       node.dataset.whole = '1';
       documentView(node, output, file);
@@ -786,8 +791,9 @@ function documentView(node, output, file) {
 
 // A summary as the full screen shows it before Ctrl+O: its first lines, rendered.
 function summaryView(node, summary) {
+  node.redraw = () => summaryView(node, summary);
   const lines = summary.replace(/\s+$/, '').split('\n');
-  const kept = node.dataset.whole ? lines : lines.slice(0, PREVIEW.summary);
+  const kept = node.dataset.whole || wholeOutput ? lines : lines.slice(0, PREVIEW.summary);
   const doc = node.lastChild;
   doc.replaceChildren(markdown.render(kept.join('\n')));
   colorBlocks(doc);
@@ -795,6 +801,7 @@ function summaryView(node, summary) {
     const note = el('button', 'link more', '\u2026 (' + (lines.length - kept.length) + ' more lines, ' +
       lines.length + ' total, show all)');
     note.type = 'button';
+    note.title = 'Ctrl+O shows every output whole';
     note.onclick = () => {
       node.dataset.whole = '1';
       summaryView(node, summary);
@@ -3218,6 +3225,23 @@ $('cancel').onclick = () => {
   if (s.bash) rpc(EXT + 'abort_bash', {sessionId: s.id}).catch(report);
   if (s.running) rpc('session/cancel', {sessionId: s.id}).catch(report);
 };
+
+// Ctrl+O as the full screen's: every call's and summary's whole output, or their previews again.
+document.addEventListener('keydown', (event) => {
+  if (!event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || event.key.toLowerCase() !== 'o') return;
+  if (event.defaultPrevented || document.querySelector('dialog[open]')) return;
+  event.preventDefault();
+  const follow = nearBottom();
+  wholeOutput = !wholeOutput;
+  for (const s of sessions.values()) {
+    for (const node of s.view.querySelectorAll('.tool, .compaction')) {
+      if (!node.redraw) continue;
+      delete node.dataset.whole;
+      node.redraw();
+    }
+  }
+  if (follow) scrollDown();
+});
 
 // The full screen's list keys: Up and Down move round the steps or options, from the
 // recommended one, and Tab flips the focused command step's session.

@@ -1128,6 +1128,16 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         shot(other, 'preview')
         counted.locator('.more').click()
         expect(counted.locator('.output')).to_have_text('\n'.join(str(n) for n in range(1, 13)))
+        # Ctrl+O as the full screen's: every output whole, then every preview again, the one shown whole too.
+        other.locator('#prompt').focus()
+        other.keyboard.press('Control+o')
+        expect(counted.locator('.output')).to_have_text('\n'.join(str(n) for n in range(1, 13)))
+        other.keyboard.press('Control+o')
+        expect(counted.locator('.output')).to_have_text('\u2026 7 earlier lines, show all\n8\n9\n10\n11\n12')
+        expect(counted.locator('.more')).to_have_attribute('title', 'Ctrl+O shows every output whole')
+        other.keyboard.press('Control+o')
+        expect(counted.locator('.output')).to_have_text('\n'.join(str(n) for n in range(1, 13)))
+        other.keyboard.press('Control+o')
         # A question as the full screen asks it: its heading, the message rendered, each option's description.
         other.fill('#prompt', 'Pick a file (PICK-JOURNEY)')
         other.click('#send')
