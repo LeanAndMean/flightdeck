@@ -62,6 +62,10 @@ KEYED = [
     (('JOURNEY-REVIEWER', 'TASK-B'), [[{'text': 'Nothing to report in the notes, said slowly word by word.', 'pace': 0.4}]]),
     (('TERMINAL-JOURNEY',), [[{'text': 'Typed in a terminal.'}]]),
     (('ZED-JOURNEY',), [[{'text': 'Typed in Zed.'}]]),
+    (('PICK-JOURNEY',), [[{'call': 'get_scramjet_user_input', 'arguments': {
+        'type': 'select', 'message': 'Which **file** should I change?', 'recommended': 1,
+        'options': [{'value': 'a', 'label': 'notes.txt', 'description': 'The notes'}, {'value': 'b', 'label': 'lines.rs'}]}}],
+        [{'text': 'Picked.'}]]),
     # Its command waits for the journey, which sees it running first.
     (('TERMINAL-AGAIN',), [[{'call': 'bash', 'arguments': {'command': 'while [ ! -e go-on ]; do sleep 0.1; done; ls'}}],
                            [{'text': 'Listed from the terminal.'}]]),
@@ -1030,6 +1034,19 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         shot(other, 'preview')
         counted.locator('.more').click()
         expect(counted.locator('.output')).to_have_text('\n'.join(str(n) for n in range(1, 13)))
+        # A question as the full screen asks it: its heading, the message rendered, each option's description.
+        other.fill('#prompt', 'Pick a file (PICK-JOURNEY)')
+        other.click('#send')
+        expect(other.locator('#ask-title')).to_have_text('Choose an option')
+        expect(other.locator('#ask-body .md strong')).to_have_text('file')
+        choices = other.locator('#ask-buttons button.step')
+        expect(choices).to_have_count(2)
+        expect(choices.first.locator('.reason')).to_have_text('The notes')
+        expect(other.locator('#ask-buttons button.step.primary')).to_have_text('lines.rs')
+        shot(other, 'pick')
+        choices.first.click()
+        expect(other.locator('.item.agent').last).to_have_text('Picked.')
+        assert 'notes.txt' in scripted_provider.BODIES[-1].decode(), scripted_provider.BODIES[-1][-400:]
         # Another machine, through home: a session there, a turn with its permission, a reload.
         other.select_option('#machine', 'far')
         expect(other.locator('#open')).to_contain_text('None yet.')

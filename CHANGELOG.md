@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.42.0 — 2026-11-19
+
+### Changed
+
+- A question the agent asks is headed `Choose an option` (`Confirm` for yes or no), as in the full screen, with its message rendered as Markdown under the heading instead of as the raw title, and its options in a list with each one's description on the line below instead of in a tooltip.
+
 ## 0.41.0 — 2026-11-19
 
 ### Changed

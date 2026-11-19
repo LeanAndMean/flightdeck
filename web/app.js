@@ -1695,18 +1695,27 @@ function signInPage(params, body, button) {
 
 function elicitation(params, body, button) {
   if (params.mode === 'url') return signInPage(params, body, button);
-  $('ask-title').textContent = params.message;
   const property = ((params.requestedSchema || {}).properties || {}).answer || {};
+  const message = el('div', 'md');
+  message.append(markdown.render(params.message || ''));
+  colorBlocks(message);
+  body.append(message);
+  const choice = (text, description, answer, primary) => {
+    const node = button(text, {result: {action: 'accept', content: {answer}}}, primary);
+    node.classList.add('step');
+    if (description) node.append(el('span', 'reason', description));
+  };
   if (property.type === 'boolean') {
-    button('Yes', {result: {action: 'accept', content: {answer: true}}}, property.default !== false);
-    button('No', {result: {action: 'accept', content: {answer: false}}}, property.default === false);
+    $('ask-title').textContent = 'Confirm';
+    choice('Yes', '', true, property.default !== false);
+    choice('No', '', false, property.default === false);
   } else if (property.oneOf) {
-    for (const choice of property.oneOf) {
-      const node = button(choice.title || choice.const, {result: {action: 'accept', content: {answer: choice.const}}},
-        choice.const === property.default);
-      if (choice.description) node.title = choice.description;
+    $('ask-title').textContent = 'Choose an option';
+    for (const option of property.oneOf) {
+      choice(option.title || option.const, option.description, option.const, option.const === property.default);
     }
   } else {
+    $('ask-title').textContent = 'Answer';
     const input = el('textarea');
     input.rows = 3;
     input.style.width = '100%';
