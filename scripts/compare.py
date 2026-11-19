@@ -33,7 +33,7 @@ CASES = {
         'recommended_next_step': 1, 'next_steps': [
             {'message': '/scramjet:troubleshoot the cookie', 'reason': 'The change touched the cookie', 'fresh_session': True},
             {'message': '/scramjet:bug the banner wraps', 'reason': 'Report what you saw', 'fresh_session': False},
-            {'message': 'Explain the change', 'fresh_session': False}]}}],
+            {'message': 'Explain the change', 'reason': 'Say why', 'fresh_session': False}]}}],
         [{'text': 'Suggested.'}]],
     'thinking': [[{'thinking': 'The user wants **the notes**.\nI should read `notes.txt` first.'},
                   {'text': 'I will read the notes.'}, {'call': 'read', 'arguments': {'path': 'notes.txt'}}],

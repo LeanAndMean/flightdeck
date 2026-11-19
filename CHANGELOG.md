@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.47.0 — 2026-11-19
+
+### Changed
+
+- A suggested text step (one that is not a command), when chosen, goes into the message box unsent, as into the full screen's editor, when the list is the shown session's.
+
 ## 0.46.0 — 2026-11-19
 
 ### Changed

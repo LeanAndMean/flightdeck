@@ -1805,8 +1805,8 @@ function elicitation(params, body, button) {
   button('Decline', {result: {action: 'decline'}});
 }
 
-// As the full screen's list: each step numbered, a command's session to flip, and the model and
-// level it runs with.
+// As the full screen's list: each step numbered, a command's session to flip, the model and
+// level it runs with, and a text step put in the message box when chosen.
 function nextStep(params, s, body, button) {
   $('ask-title').textContent = params.kind === 'suggestion' ? 'Agent suggests a next step' : 'Select next step';
   let held = !params.autoselectMs;
@@ -1850,6 +1850,11 @@ function nextStep(params, s, body, button) {
     };
     const node = button('', reply, recommended);
     node.classList.add('step');
+    // A text step goes into the message box unsent, as into the full screen's editor.
+    if (!command && s && s.id === current) {
+      const answer = node.onclick;
+      node.onclick = () => { answer(); edit(step.message); };
+    }
     node.append(title);
     if (step.reason) {
       node.title = step.reason;

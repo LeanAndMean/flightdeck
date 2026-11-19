@@ -71,6 +71,10 @@ KEYED = [
         {'message': '/scramjet:troubleshoot STEP-JOURNEY', 'reason': 'Look into it', 'fresh_session': False},
         {'message': '/scramjet:bug the banner', 'reason': 'Report it', 'fresh_session': True}]}}],
         [{'text': 'Suggested.'}]]),
+    (('TEXT-STEP-JOURNEY',), [[{'call': 'suggest_scramjet_next_steps', 'arguments': {'next_steps': [
+        {'message': '/scramjet:bug the banner', 'reason': 'Report it', 'fresh_session': False},
+        {'message': 'Explain the change', 'reason': 'Say why', 'fresh_session': False}]}}],
+        [{'text': 'Suggested a text.'}]]),
     (('STEP-JOURNEY',), [[{'text': 'The step ran.'}, {'call': 'report_scramjet_command_status', 'arguments': {
         'status': 'completed', 'summary': 'Ran.'}}]]),
     # Its command waits for the journey, which sees it running first.
@@ -1100,6 +1104,17 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         ran = scripted_provider.BODIES[-1].decode()
         assert 'STEP-JOURNEY' in ran and 'OFFER-JOURNEY' not in ran, ran[-400:]
         assert json.loads(ran)['model'] == 'thinker', ran[:200]
+        # A text step goes into the message box, unsent, as into the full screen's editor.
+        other.fill('#prompt', 'Suggest a text (TEXT-STEP-JOURNEY)')
+        other.click('#send')
+        expect(other.locator('#ask-title')).to_have_text('Agent suggests a next step')
+        expect(other.locator('#ask-buttons label.fresh')).to_have_count(1)
+        other.locator('#ask-buttons button.step').nth(1).click()
+        expect(other.locator('#ask')).to_be_hidden()
+        expect(other.locator('#prompt')).to_have_value('Explain the change')
+        expect(other.locator('#prompt')).to_be_focused()
+        expect(other.locator('.item.agent').last).to_contain_text('Suggested a text.')
+        other.fill('#prompt', '')
         # Another machine, through home: a session there, a turn with its permission, a reload.
         other.select_option('#machine', 'far')
         expect(other.locator('#open')).to_contain_text('None yet.')
