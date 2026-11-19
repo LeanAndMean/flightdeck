@@ -1087,6 +1087,7 @@ function renderList() {
   const s = sessions.get(current);
   $('title').textContent = s ? name(s) : atOverview ? 'Overview' : $('title').dataset.machine || $('title').textContent;
   renderCrumbs(s);
+  renderPanel();
   renderRail();
   badge();
   gatherSoon();
@@ -1094,7 +1095,7 @@ function renderList() {
 
 // The line atop a session from 900px: its machine (pressed, its place), its project and its name.
 function renderCrumbs(s) {
-  const line = $('crumbs');
+  const line = $('crumbs-text');
   if (!s) return line.replaceChildren();
   const place = el('button', 'link', machine || homeName);
   place.type = 'button';
@@ -1196,6 +1197,7 @@ function renderRail() {
 function renderBar(waiting, several) {
   const s = sessions.get(current);
   $('back').hidden = atOverview;
+  $('more').hidden = !s;
   $('where-machine').hidden = !s || !several;
   $('where-machine').textContent = machine || homeName;
   $('waits').hidden = !waiting.length;
@@ -2491,7 +2493,7 @@ const PLACEHOLDER = $('prompt').placeholder;
 // its output with the next prompt, `!!command` keeps it from the model; `/compact [focus]`.
 const BUILTINS = [{name: 'branch', description: 'Go on in a new session with the whole conversation',
   input: {hint: '[name]'}},
-{name: 'usage', description: 'Tokens and cost: this session, today, this week, the last 30 days'},
+{name: 'usage', description: "This session's tokens, cost and context, in its panel"},
 {name: 'compact', description: 'Compact the conversation, keeping its recent messages',
   input: {hint: '[what the summary should keep]'}},
 {name: 'tree', description: 'Go back to an earlier message, or fork the conversation from it'},
@@ -2528,7 +2530,7 @@ function typedAction(text) {
     return {what: '/compact', run: (sessionId) => rpc(EXT + 'compact', {sessionId, ...(instructions ? {instructions} : {})})};
   }
   if (/^\s*\/tree\s*$/.test(text)) return {what: '/tree', run: openTree};
-  if (/^\s*\/usage\s*$/.test(text)) return {what: '/usage', run: openUsage};
+  if (/^\s*\/usage\s*$/.test(text)) return {what: '/usage', run: (sessionId) => showPanel(sessionId, 'panel-usage')};
   const branch = /^\s*\/branch(?:\s+([\s\S]*))?$/.exec(text);
   if (branch) {
     const name = (branch[1] || '').trim();
@@ -2559,12 +2561,13 @@ function typedAction(text) {
     if (action && !['reconnect', 'enable', 'disable'].includes(action)) {
       return {what: '/mcp', run: () => Promise.reject(new Error('Usage: /mcp [reconnect|enable|disable [server|all]]'))};
     }
-    return {what: '/mcp', run: (sessionId) => openMcp(sessionId, action, server)};
+    const params = action ? {action, ...(server && server !== 'all' ? {server} : {})} : {};
+    return {what: '/mcp', run: (sessionId) => showPanel(sessionId, 'panel-mcp', params)};
   }
   const sandbox = sandboxChange(text);
   if (sandbox) {
     if (sandbox.usage) return {what: sandbox.what, run: () => Promise.reject(new Error(sandbox.usage))};
-    return {what: sandbox.what, run: (sessionId) => openSandbox(sessionId, sandbox.change)};
+    return {what: sandbox.what, run: (sessionId) => showPanel(sessionId, 'panel-sandbox', {}, sandbox.change)};
   }
   if (/^\s*\/login\s*$/.test(text)) return {what: '/login', run: () => openSignIn(false)};
   if (/^\s*\/logout\s*$/.test(text)) return {what: '/logout', run: () => openSignIn(true)};
@@ -3099,6 +3102,7 @@ function context(usage) {
 // The footer's usage, as the full screen's: the tokens that are not zero, the output's with the
 // model's rate, what was spent, then the context, in the warning color past 70%, the error's past 90%.
 function renderUsage(s) {
+  if (panel.open && panel.for === s.id) renderPanelUsage(s);
   const button = $('usage');
   if (!s.usage) {
     button.textContent = 'Usage';
@@ -3142,34 +3146,106 @@ function windowName(window) {
   return [window.limit, length].filter(Boolean).join(' ') || 'Limit';
 }
 
-async function openUsage(sessionId) {
-  const body = $('usage-body');
-  body.replaceChildren();
+// The session's panel: what belongs to it beyond the conversation (its tokens, compaction, name,
+// export, MCP servers and sandbox), closed until opened; beside the conversation from 1200px,
+// in its place below that. A section named is read again; a session newly shown, all of them.
+const panel = {open: false, for: null};
+
+function showPanel(sessionId, section, mcp = {}, sandbox = {}) {
+  const fresh = !panel.open || panel.for !== sessionId;
+  panel.open = true;
+  panel.for = sessionId;
+  renderPanel();
+  if (section) $(section).scrollIntoView({block: 'start'});
   const s = sessions.get(sessionId);
-  if (s && s.tokens) {
-    body.append(el('h3', '', 'This session'));
-    const t = s.tokens;
-    const parts = [tokens(t.input) + ' in', tokens(t.output) + ' out'];
-    if (t.cacheRead) parts.push(tokens(t.cacheRead) + ' cache read');
-    if (t.cacheWrite) parts.push(tokens(t.cacheWrite) + ' cache written');
-    if (s.usage) parts.push('context ' + context(s.usage).text, '$' + s.usage.cost.toFixed(3));
-    if (s.rate) parts.push(Math.round(s.rate) + ' tokens/s');
-    body.append(el('p', '', parts.join(' · ')));
+  if (!s || s.watched !== null) return Promise.resolve();
+  if (fresh) {
+    for (const id of ['panel-said', 'mcp-note', 'mcp-count', 'sandbox-note']) $(id).textContent = '';
+    $('mcp-body').replaceChildren();
+    $('sandbox-body').replaceChildren();
   }
-  const note = el('p', 'reason', 'Reading the saved sessions…');
-  body.append(note);
-  $('usage-dialog').showModal();
-  let result;
-  try {
-    result = await rpc(EXT + 'usage', {});
-  } catch (error) {
-    note.textContent = error.message;
-    return;
-  }
-  note.remove();
-  body.append(el('h3', '', 'This machine'));
-  machineUsage(body, result);
+  return Promise.all([
+    (fresh || section === 'panel-mcp') && openMcp(sessionId, mcp),
+    (fresh || section === 'panel-sandbox') && openSandbox(sessionId, sandbox),
+  ]);
 }
+
+function hidePanel() {
+  panel.open = false;
+  renderPanel();
+  if (current) $('prompt').focus();
+}
+
+function renderPanel() {
+  const s = sessions.get(current);
+  const shown = panel.open && !!s && !$('view').hidden;
+  $('panel').hidden = !shown;
+  document.body.classList.toggle('panel', shown);
+  if (!shown) return;
+  if (panel.for !== s.id) return showPanel(s.id);
+  const watched = s.watched !== null;
+  for (const id of ['panel-mcp', 'panel-sandbox']) $(id).hidden = watched;
+  for (const id of ['panel-compact', 'panel-export', 'panel-rename', 'panel-rename-go']) $(id).disabled = watched;
+  $('panel-watched').hidden = !watched;
+  $('panel-name').textContent = name(s);
+  if (document.activeElement !== $('panel-rename')) $('panel-rename').value = s.title || '';
+  renderPanelUsage(s);
+}
+
+function renderPanelUsage(s) {
+  const body = $('usage-body');
+  if (!s.tokens) return body.replaceChildren(el('p', 'reason', 'No reply yet.'));
+  const t = s.tokens;
+  const parts = [tokens(t.input) + ' in', tokens(t.output) + ' out'];
+  if (t.cacheRead) parts.push(tokens(t.cacheRead) + ' cache read');
+  if (t.cacheWrite) parts.push(tokens(t.cacheWrite) + ' cache written');
+  if (s.usage) parts.push('$' + s.usage.cost.toFixed(3));
+  const more = [];
+  if (s.usage) more.push('Context ' + context(s.usage).text);
+  if (s.rate) more.push(Math.round(s.rate) + ' tokens/s');
+  body.replaceChildren(el('p', '', parts.join(' \u00B7 ')), ...(more.length ? [el('p', 'reason', more.join(' \u00B7 '))] : []));
+}
+
+// A panel action's outcome is said under its buttons, and in the conversation where it says more.
+function panelAction(button, working, run) {
+  button.onclick = async () => {
+    const sessionId = panel.for;
+    button.disabled = true;
+    $('panel-said').textContent = working;
+    try {
+      $('panel-said').textContent = await run(sessionId) || '';
+    } catch (error) {
+      $('panel-said').textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  };
+}
+
+panelAction($('panel-compact'), 'Compacting\u2026', async (sessionId) => {
+  await rpc(EXT + 'compact', {sessionId});
+  return 'Compacted.';
+});
+panelAction($('panel-export'), 'Exporting\u2026', async (sessionId) => {
+  await exportSession(sessionId, '');
+  return '';
+});
+panelAction($('panel-rename-go'), 'Renaming\u2026', async (sessionId) => {
+  const wanted = $('panel-rename').value.trim();
+  if (!wanted) throw new Error('Give the new name.');
+  await rpc(EXT + 'rename', {sessionId, name: wanted});
+  $('panel-rename').blur();
+  return 'Renamed.';
+});
+$('panel-rename').onkeydown = (event) => {
+  if (event.key !== 'Enter') return;
+  event.preventDefault();
+  $('panel-rename-go').click();
+};
+$('panel-toggle').onclick = () => current && showPanel(current);
+$('more').onclick = () => panel.open ? hidePanel() : current && showPanel(current);
+$('panel-hide').onclick = hidePanel;
+$('panel-machine').onclick = () => go(address(machine));
 
 // The machine's saved sessions' usage, by period and by model, and its providers' quotas.
 function machineUsage(body, result) {
@@ -3196,45 +3272,45 @@ function machineUsage(body, result) {
   }
 }
 
-$('usage').onclick = () => current && openUsage(current);
+$('usage').onclick = () => current && showPanel(current, 'panel-usage');
 
 const MCP_STATES = {starting: 'starting', ready: 'ready', failed: 'not available', disabled: 'disabled'};
 
 // `/mcp`: the session's servers, each with what it offers or why it failed, and its actions;
 // an action given first (`/mcp reconnect`) runs before they are shown.
-async function openMcp(sessionId, action, server) {
-  const dialog = $('mcp-dialog');
-  $('mcp-note').textContent = action ? 'Working…' : '';
-  $('mcp-body').replaceChildren();
-  if (!dialog.open) dialog.showModal();
+async function openMcp(sessionId, first) {
+  $('mcp-note').textContent = first.action ? 'Working\u2026' : '';
   // One at a time: the agent refuses an action while another runs.
   const run = async (params) => {
-    const buttons = [...dialog.querySelectorAll('#mcp-body button'), $('mcp-reconnect-all')];
+    const buttons = [...$('mcp-body').querySelectorAll('button'), $('mcp-reconnect-all')];
     for (const button of buttons) button.disabled = true;
     let result;
     try {
       result = await rpc(EXT + 'mcp', {sessionId, ...params});
     } catch (error) {
+      if (panel.for !== sessionId) return;
       $('mcp-note').textContent = error.code === -32601 ?
         'This needs Scramjet 2.236.0 or later on that machine.' : error.message;
       return;
     } finally {
       for (const button of buttons) button.disabled = false;
     }
+    if (panel.for !== sessionId) return;
     $('mcp-note').textContent = '';
     renderMcp(sessionId, result.servers || [], run);
   };
   $('mcp-reconnect-all').onclick = () => {
-    $('mcp-note').textContent = 'Reconnecting…';
+    $('mcp-note').textContent = 'Reconnecting\u2026';
     run({action: 'reconnect'});
   };
-  await run(action ? {action, ...(server && server !== 'all' ? {server} : {})} : {});
+  await run(first);
 }
 
 function renderMcp(sessionId, servers, run) {
   const body = $('mcp-body');
   body.replaceChildren();
   $('mcp-reconnect-all').hidden = !servers.some((server) => server.state !== 'disabled');
+  $('mcp-count').textContent = servers.length ? String(servers.length) : '';
   if (!servers.length) {
     body.append(el('p', 'reason', 'No MCP servers. They are listed in mcpServers in Scramjet\'s settings on that machine.'));
     return;
@@ -3306,21 +3382,20 @@ function sandboxChange(text) {
 // `/sandbox`: the session's sandbox, its mode, network and the directories granted, each changed
 // here; a change given first (`/sandbox read-only`, `/add-dir DIR`) is made before it is shown.
 async function openSandbox(sessionId, change) {
-  const dialog = $('sandbox-dialog');
-  $('sandbox-note').textContent = Object.keys(change).length ? 'Working…' : '';
-  $('sandbox-body').replaceChildren();
-  if (!dialog.open) dialog.showModal();
+  $('sandbox-note').textContent = Object.keys(change).length ? 'Working\u2026' : '';
   let shown = null;
   const run = async (params) => {
-    for (const control of dialog.querySelectorAll('#sandbox-body button, #sandbox-body select, #sandbox-body input')) control.disabled = true;
+    for (const control of $('sandbox-body').querySelectorAll('button, select, input')) control.disabled = true;
     try {
       shown = await rpc(EXT + 'sandbox', {sessionId, ...params});
     } catch (error) {
+      if (panel.for !== sessionId) return;
       $('sandbox-note').textContent = error.code === -32601 ?
         'This needs Scramjet 2.239.0 or later on that machine.' : error.message;
       if (shown) renderSandbox(shown, run);
       return;
     }
+    if (panel.for !== sessionId) return;
     $('sandbox-note').textContent = [shown.message, ...(shown.warnings || []).map((warning) => 'Warning: ' + warning)]
       .filter(Boolean).join('\n');
     renderSandbox(shown, run);
@@ -3329,7 +3404,7 @@ async function openSandbox(sessionId, change) {
   if (!shown) {
     try {
       shown = await rpc(EXT + 'sandbox', {sessionId});
-      renderSandbox(shown, run);
+      if (panel.for === sessionId) renderSandbox(shown, run);
     } catch {
       // Said already by the change's failure.
     }

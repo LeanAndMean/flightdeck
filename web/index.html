@@ -15,6 +15,7 @@
   <button id="back" type="button" aria-label="The overview" title="The overview">&#8249;</button>
   <span id="where"><button id="where-machine" type="button" class="link" hidden></button><span id="title">Flightdeck</span></span>
   <button id="waits" type="button" title="What waits for you, on the overview" hidden></button>
+  <button id="more" type="button" aria-label="This session's panel" title="This session's panel" hidden>&#8943;</button>
   <span id="link" title="Connection">&#9679;</span>
 </header>
 
@@ -104,7 +105,7 @@
 </nav>
 
 <main id="view" hidden>
-  <div id="crumbs"></div>
+  <div id="crumbs"><span id="crumbs-text"></span><button id="panel-toggle" type="button" class="link" title="This session's tokens, compaction, name, export, MCP servers and sandbox">Session &#9656;</button></div>
   <div id="transcript"></div>
   <button id="elsewhere" type="button" hidden></button>
   <div id="status"></div>
@@ -129,6 +130,29 @@
     </div>
   </form>
 </main>
+
+<aside id="panel" hidden aria-label="This session">
+  <div id="panel-head"><b>Session</b> <bdi id="panel-name" class="dim"></bdi><button id="panel-hide" type="button" title="Back to the conversation">&#9666; Hide</button></div>
+  <section id="panel-usage">
+    <h2>This conversation</h2>
+    <div id="usage-body"></div>
+    <div class="row"><button id="panel-compact" type="button">Compact</button><button id="panel-export" type="button">Export</button><span class="grow"></span></div>
+    <div class="row"><input id="panel-rename" spellcheck="false" aria-label="The session's name" placeholder="Name"><button id="panel-rename-go" type="button">Rename</button></div>
+    <p id="panel-said" class="reason"></p>
+    <p><button id="panel-machine" type="button" class="link">This machine's usage &#8250;</button></p>
+  </section>
+  <section id="panel-mcp">
+    <h2>MCP servers <span id="mcp-count" class="count"></span> <button id="mcp-reconnect-all" type="button" class="link">Reconnect all</button></h2>
+    <p id="mcp-note" class="reason"></p>
+    <div id="mcp-body"></div>
+  </section>
+  <section id="panel-sandbox">
+    <h2>Sandbox</h2>
+    <p id="sandbox-note" class="reason"></p>
+    <div id="sandbox-body"></div>
+  </section>
+  <p id="panel-watched" class="reason">Its terminal holds it: its MCP servers and sandbox are that process's.</p>
+</aside>
 
 <dialog id="tree">
   <form method="dialog">
@@ -161,36 +185,6 @@
       </div>
     </div>
     <div class="row"><button id="tree-close" type="button">Close</button></div>
-  </form>
-</dialog>
-
-<dialog id="usage-dialog">
-  <form method="dialog">
-    <h2>Usage</h2>
-    <div id="usage-body" class="usage-body"></div>
-    <div class="row"><button type="submit">Close</button></div>
-  </form>
-</dialog>
-
-<dialog id="mcp-dialog">
-  <form method="dialog">
-    <h2>MCP servers</h2>
-    <p id="mcp-note" class="reason"></p>
-    <div id="mcp-body"></div>
-    <div class="row">
-      <button id="mcp-reconnect-all" type="button">Reconnect all</button>
-      <span class="grow"></span>
-      <button type="submit">Close</button>
-    </div>
-  </form>
-</dialog>
-
-<dialog id="sandbox-dialog">
-  <form method="dialog">
-    <h2>Sandbox</h2>
-    <p id="sandbox-note" class="reason"></p>
-    <div id="sandbox-body"></div>
-    <div class="row"><span class="grow"></span><button type="submit">Close</button></div>
   </form>
 </dialog>
 

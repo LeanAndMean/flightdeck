@@ -336,8 +336,24 @@ dialog form > .row:last-child { margin-top: 1em; }
 #rail .machine .reason { margin: 0 0 0 2.5ch; }
 #rail-foot { display: flex; align-items: baseline; gap: 2ch; margin-top: auto; padding-top: .6em; border-top: 1px solid var(--rule); }
 #rail-foot .signout { margin-left: auto; }
-#crumbs { padding: .35em 1ch; border-bottom: 1px solid var(--rule); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#crumbs { padding: .35em 1ch; border-bottom: 1px solid var(--rule); white-space: nowrap; gap: 2ch; align-items: baseline; }
+#crumbs-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #crumbs button.link { min-height: 0; padding: 0; border: 0; color: var(--accent); }
+#crumbs #panel-toggle { flex: none; }
+/* The session's panel, closed until opened: in the conversation's place below 1200px, beside it from there. */
+#panel { flex: 1; min-height: 0; overflow: auto; padding: 0 1ch 1em; }
+#panel[hidden], body.panel main { display: none; }
+#panel-head { display: flex; align-items: baseline; gap: 1ch; padding: .35em 0; border-bottom: 1px solid var(--rule);
+  position: sticky; top: 0; background: var(--bg); white-space: nowrap; }
+#panel-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--dim); }
+#panel-hide { flex: none; }
+#panel section[hidden], #panel p[hidden] { display: none; }
+#panel .row { justify-content: flex-start; margin: .4em 0; }
+#panel p { margin: .3em 0; overflow-wrap: anywhere; }
+#panel-rename { flex: 1; min-width: 0; }
+#panel-said:empty { display: none; }
+#panel-machine { min-height: 0; }
+#more { padding: .25em 1ch; }
 #crumbs .dim { color: var(--dim); }
 @media (min-width: 900px) {
   :root { font-size: 13.5px; }
@@ -347,10 +363,16 @@ dialog form > .row:last-child { margin-top: 1em; }
   #rail > * { flex: none; }
   #rail > #brand { align-self: flex-start; }
   #overview .notify-row, #overview .notify-note, #overview .browser-foot { display: none; }
-  #crumbs { display: block; }
-  main, #overview, #sessions { grid-column: 2; grid-row: 1; }
+  #crumbs { display: flex; }
+  main, #overview, #sessions, #panel { grid-column: 2; grid-row: 1; }
   #overview, body.in.machine #sessions { padding: .2em 2ch 1em; }
   body.in.machine #sessions > * { max-width: 100ch; }
+}
+@media (min-width: 1200px) {
+  body.in.panel { grid-template-columns: 40ch minmax(0, 1fr) 52ch; }
+  body.panel main:not([hidden]) { display: flex; }
+  #panel { grid-column: 3; border-left: 1px solid var(--rule); }
+  body.panel #panel-toggle { display: none; }
 }
 #ask-buttons button.step { width: 100%; text-align: left; }
 #ask-buttons button.step .reason { display: block; font-weight: normal; }
@@ -424,7 +446,8 @@ dialog form > .row:last-child { margin-top: 1em; }
 .agent > button.copy { display: block; min-height: 0; margin-top: .3em; color: var(--dim); border: 0; padding: 0; }
 .agent > button.copy:hover { color: var(--accent); }
 button.copy::after { content: attr(data-label); }
-#mcp-body .mcp-server { border-top: 1px solid var(--line); padding: .4em 0; }
+#mcp-body .mcp-server { border-top: 1px solid var(--rule); padding: .4em 0; }
+#mcp-body .mcp-server:first-child { border-top: 0; }
 #mcp-body h3 { margin: .2em 0; font-size: 1em; color: var(--accent); }
 #mcp-body p { margin: .2em 0; overflow-wrap: anywhere; }
 #mcp-body .reason, #mcp-body .where { color: var(--dim); }

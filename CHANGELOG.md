@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.62.0 — 2026-11-19
+
+### Changed
+
+- A session has its own panel, closed until opened by `Session ▸` at the end of its line (from 900px), `⋯` in a phone's bar, the footer's usage, or `/usage`, `/mcp` and `/sandbox` at their section: its tokens, cost, context and rate; Compact, Export and its name to change; its MCP servers; its sandbox. From 1200px wide it stands beside the conversation, below that in its place, `◂ Hide` going back. It replaces the Usage, MCP and Sandbox dialogs; the machine's usage, which the Usage dialog also showed, is a link away on the machine's place.
+
 ## 0.61.0 — 2026-11-19
 
 ### Changed
