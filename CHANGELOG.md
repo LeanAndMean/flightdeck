@@ -4,6 +4,16 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.31.0 — 2026-11-19
+
+### Changed
+
+- A tool call's card opens as Scramjet's full screen shows the call: the tool's name before its summary, and its output without a tap, as many lines as the full screen previews (a command's last 5, a read's or write's first 10, grep's 15, find's and ls's 20, others' 6), a press on the note showing the rest.
+
+### Fixed
+
+- On a desktop, the `/` menu's long descriptions no longer widen the page past the window.
+
 ## 0.30.0 — 2026-11-16
 
 ### Changed

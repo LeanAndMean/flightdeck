@@ -569,9 +569,11 @@ async function copyText(text) {
 
 function tool(s, u) {
   const node = item(s, 'c' + u.toolCallId, () => {
+    // Open, as the full screen shows every call's output under its heading.
     const details = el('details', 'item tool');
+    details.open = true;
     const summary = el('summary');
-    summary.append(el('span', 'name'), el('span', 'state'));
+    summary.append(el('span', 'tool-name'), el('span', 'name'), el('span', 'state'));
     // The title already names what most calls do: their whole input waits behind its own toggle.
     const input = el('details', 'input-box');
     input.append(el('summary', '', 'Input'), el('pre', 'input'));
@@ -581,8 +583,10 @@ function tool(s, u) {
     details.append(summary, input, el('pre', 'output'), children);
     return details;
   });
-  const [name, state] = node.firstChild.children;
+  const [toolName, name, state] = node.firstChild.children;
   const [input, output, children] = [node.children[1], node.children[2], node.children[3]];
+  if (u.name) toolName.textContent = u.name;
+  if (u.kind) node.dataset.kind = u.kind;
   if (u.title) name.textContent = u.title;
   if (u.status) {
     node.classList.remove('pending', 'in_progress', 'completed', 'failed');
@@ -598,19 +602,34 @@ function tool(s, u) {
     subagents(children, runs);
     children.hidden = false;
     output.hidden = true;
-    // Each child's row shows without a tap, once, as a diff does.
-    if (!node.dataset.shownChildren) {
-      node.dataset.shownChildren = '1';
-      node.open = true;
-    }
   } else if (Array.isArray(u.content) && children.hidden) {
-    output.replaceChildren(...toolContent(u.content));
-    // An edit's diff shows without a tap, as on Scramjet's screen; once, so a card closed stays closed.
-    if (!node.dataset.shownDiff && output.querySelector('.diff')) {
-      node.dataset.shownDiff = '1';
-      node.open = true;
-    }
+    showOutput(node, output, u.content);
   }
+}
+
+// As many lines as the full screen shows of a result before Ctrl+O: a command's last, others' first.
+const PREVIEW = {read: 10, write: 10, grep: 15, find: 20, ls: 20};
+
+function showOutput(node, output, content) {
+  const nodes = toolContent(content);
+  const text = nodes.every((part) => typeof part === 'string') && nodes.join('').replace(/\n+$/, '');
+  const lines = text ? text.split('\n') : [];
+  const shell = node.dataset.kind === 'execute';
+  const most = shell ? 5 : PREVIEW[node.firstChild.firstChild.textContent] || 6;
+  if (node.dataset.whole || lines.length <= most) {
+    output.replaceChildren(...nodes);
+    return;
+  }
+  const more = lines.length - most;
+  const kept = shell ? lines.slice(more) : lines.slice(0, most);
+  const note = el('button', 'link more', shell ? '\u2026 ' + more + ' earlier lines, show all'
+    : '\u2026 (' + more + ' more lines, ' + lines.length + ' total, show all)');
+  note.type = 'button';
+  note.onclick = () => {
+    node.dataset.whole = '1';
+    output.replaceChildren(...nodes);
+  };
+  output.replaceChildren(...(shell ? [note, '\n', kept.join('\n')] : [kept.join('\n'), '\n', note]));
 }
 
 // A subagent call's children, a row each: agent, task, state and usage; opened, what it did.

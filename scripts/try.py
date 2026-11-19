@@ -8,7 +8,7 @@ and Flightdeck in front of it on a free local port.
 permission, a reload in the middle of a turn, notifications, an edit's and a new file's diffs, images attached and sent, `!` commands, `/compact`, a saved
 session reopened, its tree: going back to edit a prompt, a label, a fork; a question answered,
 `/branch`, `/usage`, `/rename`, `/export`, `/reload`, `/status`, `/model`, `/autopilot`, `/new`,
-`/resume`, `/mcp`, `/sandbox`, a subagent call's children, the saved list paged, filtered and a session deleted) and saves screenshots
+`/resume`, `/mcp`, `/sandbox`, a subagent call's children, a long output previewed, the saved list paged, filtered and a session deleted) and saves screenshots
 in the scratch directory, whose path is printed; it is removed only by hand. `FLIGHTDECK_CHROMIUM`
 names a Chromium other than Playwright's own. `markdown` renders the `MARKDOWN` cases in Chromium
 and needs no Scramjet.
@@ -53,6 +53,7 @@ SCRIPT = [
 # children's replies (the agent's instructions carry JOURNEY-REVIEWER), and the answer after.
 REVIEWER = '---\nname: reviewer\ndescription: Reviews for the journey\ntools: ls\n---\n\nJOURNEY-REVIEWER: you review.\n'
 KEYED = [
+    (('PREVIEW-JOURNEY',), [[{'call': 'bash', 'arguments': {'command': 'seq 1 12'}}], [{'text': 'Counted.'}]]),
     (('JOURNEY-REVIEWER', 'TASK-A'), [[{'call': 'ls', 'arguments': {'path': '.'}}],
                                       [{'text': 'Two files: **notes.txt** and docs.'}]]),
     (('JOURNEY-REVIEWER', 'TASK-B'), [[{'text': 'Nothing to report in the notes, said slowly word by word.', 'pace': 0.4}]]),
@@ -468,17 +469,21 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         order = page.locator('#transcript .item.user, #transcript .item.agent').all_text_contents()
         assert order[-2:] == ['Also say goodbye', 'Goodbye.'], order
         assert page.locator('.item.agent').count() == 3, page.locator('.item.agent').count()
-        # A long command's title takes two lines until its card is opened, its state beside it.
+        # A call's card is open, as the full screen shows it: the tool's name, its whole title and
+        # its output; its input waits behind its own toggle.
         title = page.locator('.tool summary .name').first
         lines = "(node) => Math.round(node.getBoundingClientRect().height / parseFloat(getComputedStyle(node).lineHeight))"
-        assert title.evaluate(lines) == 2, title.evaluate(lines)
-        expect(page.locator('.tool summary .state').first).to_have_text('done')
-        page.click('.tool summary')
         assert title.evaluate(lines) > 2, title.evaluate(lines)
-        # The command's card shows its output; its input waits behind its own toggle.
-        expect(page.locator('.tool .output').first).to_be_visible()
+        expect(page.locator('.tool summary .tool-name').first).to_have_text('bash')
+        expect(page.locator('.tool summary .state').first).to_have_text('done')
+        expect(page.locator('.tool .output').first).to_have_text('hello from the agent')
         expect(page.locator('.tool pre.input').first).to_be_hidden()
         shot(page, 'turn-done')
+        # Closed, a long title takes two lines, its state beside it.
+        page.click('.tool summary')
+        assert title.evaluate(lines) == 2, title.evaluate(lines)
+        expect(page.locator('.tool .output').first).to_be_hidden()
+        page.click('.tool summary')
         # A second browser, a desktop's, sees the same session.
         desk = chromium.new_context(viewport={'width': 1280, 'height': 800}, color_scheme=scheme,
                                     permissions=['clipboard-read', 'clipboard-write', 'notifications'])
@@ -619,6 +624,11 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.click('#cancel')
         expect(other.locator('.item.notice').last).to_have_text('Stopped')
         expect(other.locator('#cancel')).to_be_hidden()
+        # Every command offered, the longest descriptions cut at the page's width rather than widening it.
+        other.type('#prompt', '/')
+        expect(other.locator('#commands')).to_be_visible()
+        assert other.evaluate('document.documentElement.scrollWidth <= innerWidth'), other.evaluate('document.documentElement.scrollWidth')
+        other.fill('#prompt', '')
         other.type('#prompt', '/comp')
         expect(other.locator('#commands li').first).to_contain_text('/compact')
         other.fill('#prompt', '/compact keep the images')
@@ -936,6 +946,17 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('.item.agent').last).to_have_text('Both reviewers are done.')
         kids.nth(1).scroll_into_view_if_needed()
         shot(other, 'subagents')
+        # A long output previewed as the full screen does, a command's last five lines, then whole.
+        other.fill('#prompt', 'Count to twelve (PREVIEW-JOURNEY)')
+        other.click('#send')
+        expect(other.locator('#ask')).to_be_visible()
+        other.click('#ask-buttons button.primary')
+        counted = other.locator('.item.tool').last
+        expect(counted.locator('.output')).to_have_text('\u2026 7 earlier lines, show all\n8\n9\n10\n11\n12')
+        expect(other.locator('.item.agent').last).to_have_text('Counted.')
+        shot(other, 'preview')
+        counted.locator('.more').click()
+        expect(counted.locator('.output')).to_have_text('\n'.join(str(n) for n in range(1, 13)))
         # Another machine, through home: a session there, a turn with its permission, a reload.
         other.select_option('#machine', 'far')
         expect(other.locator('#open')).to_contain_text('None yet.')

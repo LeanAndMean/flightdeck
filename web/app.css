@@ -150,12 +150,16 @@ details > summary::-webkit-details-marker { display: none; }
 .tool.completed { background: var(--tool-ok); }
 .tool.failed { background: var(--tool-bad); }
 .tool pre { margin: .5em 0 0; max-height: 24em; overflow: auto; color: var(--muted); }
+.tool pre.output:empty { display: none; }
+.tool .more { min-height: 0; font: inherit; }
 .tool .state { color: var(--dim); flex: none; margin-left: auto; }
 /* A long title (a command line) takes two lines until the card is opened; its state stays in sight. */
 .tool > summary { display: flex; align-items: baseline; gap: 1ch; }
 .tool > summary::before { content: '\25B8'; color: var(--dim); flex: none; }
 .tool[open] > summary::before { content: '\25BE'; }
-.tool > summary .name { font-weight: bold; min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical;
+.tool > summary .tool-name { font-weight: bold; flex: none; }
+.tool > summary .tool-name:empty { display: none; }
+.tool > summary .name { min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical;
   -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .tool[open] > summary .name { display: block; -webkit-line-clamp: none; line-clamp: none; }
 .tool .input-box { margin-top: .3em; }
@@ -254,7 +258,7 @@ dialog form > .row:last-child { margin-top: 1em; }
 @media (max-width: 600px) { #ask-buttons > button { flex: 1 1 auto; } }
 @media (min-width: 900px) {
   :root { font-size: 13.5px; }
-  body.in { display: grid; grid-template-columns: 40ch 1fr; grid-template-rows: auto 1fr; }
+  body.in { display: grid; grid-template-columns: 40ch minmax(0, 1fr); grid-template-rows: auto 1fr; }
   header { grid-column: 1 / 3; }
   #brand { display: inline; }
   #menu:not(.waiting) { display: none; }
