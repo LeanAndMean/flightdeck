@@ -148,7 +148,7 @@ function start(state) {
   for (const s of state.sessions) {
     const known = session(s.sessionId);
     Object.assign(known, {cwd: s.cwd, title: s.title, running: s.running, question: s.question || null,
-      watched: s.watched ?? null, watchEnded: s.watchEnded || null});
+      watched: s.watched ?? null, watchEnded: s.watchEnded || null, handed: s.running ? null : s.endedAt || null});
   }
   asked.clear();
   for (const message of state.asked) asked.set(JSON.stringify(message.id), message);
@@ -202,7 +202,7 @@ function session(id) {
     s = {id, cwd: '', title: null, running: false, configOptions: [], built: false, loading: false,
       pending: [], lastSeq: 0, view: el('div'), items: new Map(), status: '', usage: '', commands: [],
       bash: false, question: null, tokens: null, rate: null, queue: el('div', 'queue'), prompts: new Map(),
-      watched: null, watchEnded: null};
+      watched: null, watchEnded: null, handed: null};
     sessions.set(id, s);
   }
   return s;
@@ -270,11 +270,15 @@ function live(event) {
   if (event.kind === 'prompt' || event.kind === 'job') {
     s.running = true;
     s.question = null;
+    s.handed = null;
   }
   if (event.kind === 'acp' && event.message.method === EXT + 'question') s.question = event.message.params.question;
   if (event.kind === 'turn') {
     s.running = !!event.running;
-    if (!s.running) turnEnded(s, event);
+    if (!s.running) {
+      s.handed = event.at || Date.now();
+      turnEnded(s, event);
+    }
   }
   if (event.kind === 'acp' && event.message.method === EXT + 'user_command') {
     s.bash = event.message.params.result === undefined;
@@ -1106,6 +1110,21 @@ async function build(s) {
   return s.loading;
 }
 
+// As the full screen's status line; from a turn's end until the user sends or types, the wait.
+function statusLine(s) {
+  if (s.running) return s.status || 'Working…';
+  if (s.bash) return 'Running a ! command…';
+  if (!s.handed) return '';
+  const seconds = Math.max(0, Math.floor((Date.now() - s.handed) / 1000));
+  return 'Waiting for you' + (seconds === 0 ? '' : seconds < 60 ? ' ' + seconds + 's'
+    : ' ' + Math.floor(seconds / 60) + 'm ' + String(seconds % 60).padStart(2, '0') + 's');
+}
+
+setInterval(() => {
+  const s = sessions.get(current);
+  if (s && s.handed && !s.running && s.watched === null) $('status').textContent = statusLine(s);
+}, 1000);
+
 function renderControls() {
   const s = sessions.get(current);
   if (!s) return;
@@ -1122,7 +1141,7 @@ function renderControls() {
   }
   $('send').hidden = false;
   $('cancel').hidden = !s.running && !s.bash;
-  $('status').textContent = s.running ? (s.status || 'Working…') : s.bash ? 'Running a ! command…' : '';
+  $('status').textContent = statusLine(s);
   $('usage').textContent = $('usage').title = s.usage || 'Usage';
   const asking = !!s.question && !s.running;
   $('asked').hidden = !asking;
@@ -1602,6 +1621,8 @@ $('prompt-form').onsubmit = async (event) => {
   if (sessions.get(current) && sessions.get(current).watched !== null) return;
   const typed = typedAction(text);
   if (typed && images.length) return report(new Error('Images go with a message, not with ' + typed.what + '.'));
+  if (sessions.get(current)) sessions.get(current).handed = null;
+  renderControls();
   $('prompt').value = '';
   attached = [];
   renderCommands();
@@ -2500,6 +2521,11 @@ function pick(found, entry) {
 }
 
 $('prompt').oninput = () => {
+  const s = sessions.get(current);
+  if (s && s.handed) {
+    s.handed = null;
+    renderControls();
+  }
   chosen = 0;
   lookFiles();
   renderCommands();

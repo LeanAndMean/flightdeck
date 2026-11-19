@@ -459,7 +459,7 @@ async fn rpc(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
                     Err(error) => ("error", error),
                 };
                 let mut turn = json!({"kind": "turn", "sessionId": session, key: value,
-                    "running": running});
+                    "running": running, "at": crate::agent::now()});
                 match method == COMPACT {
                     true => turn["job"] = json!("compact"),
                     false => turn["promptId"] = json!(id),

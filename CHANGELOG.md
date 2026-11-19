@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.33.0 — 2026-11-19
+
+### Added
+
+- The status line says `Waiting for you`, with the seconds since the turn ended, from a turn's end until a message is sent or typed, as Scramjet's full screen does; a reload keeps counting from the turn's end.
+
 ## 0.32.0 — 2026-11-19
 
 ### Changed

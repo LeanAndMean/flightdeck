@@ -484,6 +484,15 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         assert title.evaluate(lines) == 2, title.evaluate(lines)
         expect(page.locator('.tool .output').first).to_be_hidden()
         page.click('.tool summary')
+        # As the full screen's status line: the wait since the turn ended, which a reload keeps
+        # counting and typing ends.
+        expect(page.locator('#status')).to_have_text(re.compile(r'^Waiting for you( \d+s)?$'))
+        expect(page.locator('#status')).to_have_text(re.compile(r'^Waiting for you ([2-9]|\d\d)s$'))
+        page.reload()
+        expect(page.locator('#status')).to_have_text(re.compile(r'^Waiting for you ([2-9]|\d\d)s$'))
+        page.fill('#prompt', 'x')
+        expect(page.locator('#status')).to_have_text('')
+        page.fill('#prompt', '')
         # A second browser, a desktop's, sees the same session.
         desk = chromium.new_context(viewport={'width': 1280, 'height': 800}, color_scheme=scheme,
                                     permissions=['clipboard-read', 'clipboard-write', 'notifications'])

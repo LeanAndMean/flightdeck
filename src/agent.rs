@@ -36,6 +36,8 @@ pub struct Session {
     pub updated: u64,
     /// How its last turn ended: the prompt's `stopReason`, or `failed`.
     pub ended: Option<String>,
+    /// When its last turn ended, in milliseconds since the epoch.
+    pub ended_at: Option<u64>,
     /// Followed read-only (`watch`): what holds it, `{pid, client}`.
     pub watched: Option<Value>,
     /// Why its watch ended, once it has.
@@ -46,7 +48,7 @@ pub struct Session {
 const WATCH_RESET: &str = "_io.github.leanandmean.scramjet/watch_reset";
 const WATCH_ENDED: &str = "_io.github.leanandmean.scramjet/watch_ended";
 
-fn now() -> u64 {
+pub fn now() -> u64 {
     let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
     since.map_or(0, |since| since.as_millis() as u64)
 }
@@ -148,7 +150,7 @@ impl Agent {
             .map(|(id, session)| {
                 json!({"sessionId": id, "cwd": session.cwd, "title": session.title,
                     "running": session.running > 0, "question": session.question,
-                    "updated": session.updated, "ended": session.ended,
+                    "updated": session.updated, "ended": session.ended, "endedAt": session.ended_at,
                     "watched": session.watched, "watchEnded": session.watch_ended})
             })
             .collect();
@@ -413,6 +415,7 @@ impl Agent {
             question: None,
             updated: now(),
             ended: None,
+            ended_at: None,
             watched: None,
             watch_ended: None,
         };
@@ -460,6 +463,7 @@ impl Agent {
             false => {
                 session.running = session.running.saturating_sub(1);
                 session.ended = how.map(str::to_owned);
+                session.ended_at = Some(now());
             }
         }
         session.running > 0
