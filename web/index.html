@@ -38,11 +38,31 @@
   </div>
 </section>
 
-<section id="overview" class="none" aria-label="Open sessions everywhere">
-  <h2>Open everywhere <span id="overview-count" class="count"></span></h2>
-  <ul id="overview-list"></ul>
-  <div id="empty"><p>No session open.</p><p class="reason">Choose one on the left, or start one in a project.</p></div>
+<section id="overview" hidden aria-label="Every machine">
+  <h2 class="waiting">Waiting for you <span id="waiting-count" class="count"></span></h2>
+  <ul id="waiting" class="rows"></ul>
+  <h2>Working <span id="working-count" class="count"></span></h2>
+  <ul id="working" class="rows"></ul>
+  <h2>Open <span id="idle-count" class="count"></span></h2>
+  <ul id="idle" class="rows"></ul>
+  <p id="none-open" class="reason" hidden>No session open on any machine.</p>
+  <h2>Start a session</h2>
+  <form id="start-form">
+    <select id="start-machine" aria-label="Machine"></select>
+    <input id="start-cwd" spellcheck="false" aria-label="Project directory">
+    <button type="submit" class="primary">Start</button>
+  </form>
+  <div id="start-projects" class="projects"></div>
+  <div id="start-note"></div>
+  <h2>Machines <span id="machines-count" class="count"></span></h2>
+  <ul id="machines"></ul>
+  <h2>This browser</h2>
+  <label id="thinking-row"><input id="hide-thinking" type="checkbox"> Hide the model's thinking</label>
+  <label id="notify-row" hidden><input id="notify" type="checkbox"> Notify me when an agent finishes or waits for me</label>
+  <div id="notify-note" class="reason"></div>
 </section>
+
+<section id="empty"><p>No session chosen.</p><p class="reason">Choose one on the left, or start one in a project.</p></section>
 
 <nav id="sessions" hidden>
   <h2>New session</h2>
@@ -50,7 +70,7 @@
     <input id="cwd" spellcheck="false" aria-label="Project directory">
     <button type="submit" class="primary">Start</button>
   </form>
-  <div id="projects"></div>
+  <div id="projects" class="projects"></div>
   <div id="nav-note"></div>
   <h2>Open here <span id="open-count" class="count"></span></h2>
   <ul id="open"></ul>
@@ -58,10 +78,6 @@
   <input id="saved-filter" type="search" spellcheck="false" placeholder="Filter by name or project" aria-label="Filter saved sessions">
   <ul id="saved"></ul>
   <button id="saved-more" type="button" hidden>More</button>
-  <h2>This browser</h2>
-  <label id="thinking-row"><input id="hide-thinking" type="checkbox"> Hide the model's thinking</label>
-  <label id="notify-row" hidden><input id="notify" type="checkbox"> Notify me when an agent finishes or waits for me</label>
-  <div id="notify-note" class="reason"></div>
 </nav>
 
 <main id="view" hidden>

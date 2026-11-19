@@ -96,16 +96,20 @@ async function boot() {
   picker.hidden = !peers.length;
   let wanted = route();
   if (!wanted) {
-    // No address: the machine and session shown last in this browser.
+    // No address: on a desktop the session shown last in this browser, else the overview.
     const last = localStorage.getItem('machine') || '';
     const on = peers.some((peer) => peer.name === last) ? last : '';
     const id = localStorage.getItem(on ? 'current@' + on : 'current');
-    history.replaceState(null, '', address(on, id));
+    history.replaceState(null, '', id && window.innerWidth >= 900 ? address(on, id) : '#/');
     wanted = route();
   }
   atOverview = wanted.machine === undefined;
   if (wanted.machine) choose(wanted.machine);
   else start(home);
+}
+
+function baseOf(name) {
+  return name ? '/m/' + encodeURIComponent(name) + '/api' : '/api';
 }
 
 function keyed(key) {
@@ -172,7 +176,7 @@ async function choose(name) {
   current = null;
   seq = 0;
   machine = name;
-  base = name ? '/m/' + encodeURIComponent(name) + '/api' : '/api';
+  base = baseOf(name);
   localStorage.setItem('machine', name);
   $('machine').value = name;
   $('cwd').value = '';
@@ -192,7 +196,7 @@ function unreachable(message) {
   document.body.classList.add('in');
   $('login').hidden = true;
   $('view').hidden = true;
-  $('sessions').hidden = false;
+  $('sessions').hidden = atOverview;
   $('link').className = 'down';
   $('open').replaceChildren(el('li', 'error', message));
   $('saved').replaceChildren();
@@ -1067,14 +1071,14 @@ function renderList() {
   if (!sessions.size) list.append(el('li', 'empty', 'None yet.'));
   renderSaved();
   const s = sessions.get(current);
-  $('title').textContent = s ? name(s) : $('title').dataset.machine || $('title').textContent;
+  $('title').textContent = s ? name(s) : atOverview ? 'Overview' : $('title').dataset.machine || $('title').textContent;
   badge();
   gatherSoon();
 }
 
-// Every open session on every machine reached through home, read from each one's state while
-// the overview is in sight.
-const overview = {timer: 0, soon: 0, reading: 0};
+// Every machine reached through home, its open sessions and today's cost, read from each one's
+// state while the overview is in sight; the cost, which reads the saved sessions, once a minute.
+const overview = {timer: 0, soon: 0, reading: 0, machines: null, costs: new Map()};
 
 function gatherSoon() {
   clearTimeout(overview.soon);
@@ -1085,22 +1089,48 @@ async function gather() {
   clearTimeout(overview.soon);
   clearTimeout(overview.timer);
   overview.timer = setTimeout(gather, 5000);
-  if (document.hidden || !document.body.classList.contains('in') || $('overview').offsetParent === null) return;
+  if (document.hidden || !document.body.classList.contains('in') || $('overview').hidden) return;
   const reading = ++overview.reading;
-  const machines = [{name: '', path: '/api/state'}].concat(peers.map((peer) =>
-    ({name: peer.name, path: '/m/' + encodeURIComponent(peer.name) + '/api/state'})));
-  const states = await Promise.all(machines.map((m) =>
-    api(m.path).catch((error) => ({error: {message: error.message}}))));
+  const names = [''].concat(peers.map((peer) => peer.name));
+  const states = await Promise.all(names.map((on) =>
+    api(baseOf(on) + '/state').catch((error) => ({error: {message: error.message}}))));
   if (reading !== overview.reading) return;
-  renderOverview(machines.map((m, i) => ({name: m.name, state: states[i]})));
+  overview.machines = names.map((on, i) => ({name: on, state: states[i]}));
+  renderOverview();
+  for (const m of overview.machines) if (!m.state.error) readCost(m.name);
 }
 
-const ASKS = {'session/request_permission': 'Waiting for your approval'};
+function readCost(on) {
+  const known = overview.costs.get(on);
+  if (known && Date.now() - known.at < 60000) return;
+  overview.costs.set(on, {at: Date.now(), today: known ? known.today : null});
+  api(baseOf(on) + '/rpc', {method: EXT + 'usage', params: {}}).then((reply) => {
+    if (!reply.result) return;
+    overview.costs.get(on).today = reply.result.today;
+    renderOverview();
+  }, () => {});
+}
+
+const firstLine = (text) => (typeof text === 'string' ? text.trim().split('\n')[0] : '');
+
+// What a request waits for, in a word, and what it asks: the command or call to allow, the question.
+function asking(request) {
+  const p = request.params || {};
+  if (request.method === 'session/request_permission') {
+    const call = p.toolCall || {};
+    const input = call.rawInput && typeof call.rawInput === 'object' ? call.rawInput : {};
+    const what = typeof input.command === 'string' ? input.command : call.title;
+    return {word: 'approval', asks: what ? 'Allow: ' + firstLine(what) : 'Allow a tool call'};
+  }
+  if (request.method === 'elicitation/create') return {word: 'question', asks: firstLine(p.message) || 'Waiting for your answer'};
+  if (request.method === EXT + 'next_step') return {word: 'next step', asks: 'Choose the next step'};
+  return {word: 'request', asks: request.method};
+}
 
 function stateOf(s, request) {
-  if (request) return {key: 'waiting', mark: '?', word: 'waiting', asks: ASKS[request.method] || 'Waiting for your answer'};
-  if (s.question && !s.running) return {key: 'waiting', mark: '?', word: 'waiting', asks: 'Waiting for your answer'};
-  if (s.running) return {key: 'running', mark: '\u25CF', word: 'running'};
+  if (request) return {key: 'waiting', mark: '?', ...asking(request)};
+  if (s.question && !s.running) return {key: 'waiting', mark: '?', word: 'question', asks: firstLine(s.question)};
+  if (s.running) return {key: 'running', mark: '\u25CF', word: 'working'};
   if (s.ended === 'failed') return {key: 'failed', mark: '\u2717', word: 'failed'};
   if (s.ended === 'end_turn') return {key: 'done', mark: '\u2713', word: 'done'};
   if (s.ended) return {key: 'stopped', mark: '\u25A0', word: s.ended === 'cancelled' ? 'stopped' : s.ended.replace(/_/g, ' ')};
@@ -1115,66 +1145,128 @@ function heldBy(holder, terminal) {
 // A session a terminal or another ACP client holds, as its process records it: Scramjet's `live_sessions`.
 function terminalState(t) {
   if (t.state === 'waiting') return {key: 'waiting', mark: '?', word: 'waiting', asks: 'Waiting in ' + heldBy(t, 'its terminal')};
-  if (t.state === 'running') return {key: 'running', mark: '\u25CF', word: 'running'};
+  if (t.state === 'running') return {key: 'running', mark: '\u25CF', word: 'working'};
   return {key: 'idle', mark: '\u00B7', word: 'open'};
 }
 
-const RANK = {waiting: 0, running: 1};
-
-function renderOverview(machines) {
+// Each machine's open sessions as the overview's rows: Flightdeck's, then its terminals' and other clients'.
+function sessionRows(m) {
   const rows = [];
-  const failed = [];
-  for (const m of machines) {
-    if (m.state.error) {
-      failed.push(el('li', 'error', (m.name || 'This machine') + ': ' + m.state.error.message));
-      continue;
-    }
-    for (const s of m.state.sessions) {
-      // A terminal's session followed here shows as the terminal's row.
-      if (s.watched !== null && s.watched !== undefined) continue;
-      const request = m.state.asked.find((asking) => asking.params && asking.params.sessionId === s.sessionId);
-      rows.push({machine: m.name, label: m.name || m.state.machine, s, state: stateOf(s, request)});
-    }
-    for (const t of m.state.terminals || []) {
-      const updated = Math.max(Date.parse(t.updatedAt) || 0, Date.parse(t.since) || 0) || null;
-      const s = {sessionId: t.sessionId, cwd: t.cwd, title: t.title, updated};
-      rows.push({machine: m.name, label: m.name || m.state.machine, s, terminal: t, state: terminalState(t)});
-    }
+  const label = m.name || m.state.machine;
+  for (const s of m.state.sessions) {
+    // A terminal's session followed here shows as the terminal's row.
+    if (s.watched !== null && s.watched !== undefined) continue;
+    const request = m.state.asked.find((asking) => asking.params && asking.params.sessionId === s.sessionId);
+    rows.push({machine: m.name, label, s, state: stateOf(s, request)});
   }
-  rows.sort((a, b) => (RANK[a.state.key] ?? 2) - (RANK[b.state.key] ?? 2) || (b.s.updated || 0) - (a.s.updated || 0));
-  const list = $('overview-list');
-  list.replaceChildren();
-  for (const row of rows) {
-    const s = row.s;
-    const title = name({id: s.sessionId, title: s.title, cwd: s.cwd});
-    const item = el('li', 'session ' + row.state.key);
-    item.append(el('span', 'mark', row.state.mark), el('div', 'name', title), el('span', 'state', row.state.word));
-    item.children[1].title = title;
-    const where = el('div', 'where');
-    if (machines.length > 1) where.append(el('span', 'machine', row.label));
-    const path = el('span', 'path');
-    path.append(el('bdi', '', s.cwd + (s.updated ? ' \u00B7 ' + age(s.updated) : '')));
-    path.lastChild.dir = 'ltr';
-    where.append(path);
-    where.title = row.label + ': ' + s.cwd + (s.updated ? '\n' + new Date(s.updated).toLocaleString() : '');
-    item.append(where);
-    if (row.state.asks) item.append(el('div', 'asks', row.state.asks));
-    if (row.terminal) {
-      item.classList.add('terminal');
-      where.prepend(el('span', 'tag', heldBy(row.terminal, 'terminal')));
-      if (row.machine === machine && s.sessionId === current) item.classList.add('current');
-      item.onclick = () => watchTerminal(row.machine, row.terminal).catch(report);
-      list.append(item);
-      continue;
-    }
-    if (row.machine === machine && s.sessionId === current) item.classList.add('current');
+  for (const t of m.state.terminals || []) {
+    const updated = Math.max(Date.parse(t.updatedAt) || 0, Date.parse(t.since) || 0) || null;
+    const s = {sessionId: t.sessionId, cwd: t.cwd, title: t.title, updated};
+    rows.push({machine: m.name, label, s, terminal: t, state: terminalState(t)});
+  }
+  return rows;
+}
+
+function overviewRow(row, several) {
+  const s = row.s;
+  const title = name({id: s.sessionId, title: s.title, cwd: s.cwd});
+  const item = el('li', 'session ' + row.state.key);
+  item.append(el('span', 'mark', row.state.mark), el('div', 'name', title), el('span', 'state', row.state.word));
+  item.children[1].title = title;
+  const where = el('div', 'where');
+  if (several) where.append(el('span', 'machine', row.label));
+  const path = el('span', 'path');
+  path.append(el('bdi', '', s.cwd + (s.updated ? ' \u00B7 ' + age(s.updated) : '')));
+  path.lastChild.dir = 'ltr';
+  where.append(path);
+  where.title = row.label + ': ' + s.cwd + (s.updated ? '\n' + new Date(s.updated).toLocaleString() : '');
+  item.append(where);
+  if (row.state.asks) {
+    item.append(el('div', 'asks', row.state.asks));
+    item.lastChild.title = row.state.asks;
+  }
+  if (row.machine === machine && s.sessionId === previous) item.classList.add('current');
+  if (row.terminal) {
+    item.classList.add('terminal');
+    where.prepend(el('span', 'tag', heldBy(row.terminal, 'terminal')));
+    item.onclick = () => watchTerminal(row.machine, row.terminal).catch(report);
+  } else {
     item.onclick = () => opened({machine: row.machine, session: s.sessionId});
-    list.append(item);
   }
-  if (!rows.length) list.append(el('li', 'empty', 'None open.'));
-  list.append(...failed);
-  $('overview-count').textContent = rows.length ? String(rows.length) : '';
-  $('overview').classList.toggle('none', !rows.length && !failed.length);
+  return item;
+}
+
+function machineRow(m, open) {
+  const label = m.name || (m.state.machine || homeName);
+  const item = el('li', 'session ' + (m.state.error ? 'down' : 'up'));
+  item.append(el('span', 'mark ' + (m.state.error ? 'down' : 'up'), '\u25CF'), el('span', 'name', label),
+    el('span', 'state', m.state.error ? 'not reached' : m.name ? '' : 'home'));
+  if (m.state.error) {
+    item.append(el('div', 'where', 'Not reached: ' + m.state.error.message + '. Trying again.'));
+  } else {
+    const parts = [open + ' open'];
+    const cost = overview.costs.get(m.name);
+    if (cost && cost.today) parts.push('today ' + dollars(cost.today));
+    if (m.state.agent && m.state.agent.version) parts.push('Scramjet ' + m.state.agent.version);
+    if (m.state.version) parts.push('Flightdeck ' + m.state.version);
+    item.append(el('div', 'where', parts.join(' \u00B7 ')));
+  }
+  item.onclick = () => go(address(m.name));
+  return item;
+}
+
+function renderOverview() {
+  const machines = overview.machines;
+  if (!machines) return;
+  const several = machines.length > 1;
+  const lists = {waiting: [], working: [], idle: []};
+  const counts = new Map();
+  for (const m of machines) {
+    if (m.state.error) continue;
+    const rows = sessionRows(m);
+    counts.set(m.name, rows.length);
+    for (const row of rows) {
+      const list = row.state.key === 'waiting' ? 'waiting' : row.state.key === 'running' ? 'working' : 'idle';
+      lists[list].push(row);
+    }
+  }
+  for (const [id, rows] of Object.entries(lists)) {
+    rows.sort((a, b) => (b.s.updated || 0) - (a.s.updated || 0));
+    $(id).replaceChildren(...rows.map((row) => overviewRow(row, several)));
+    $(id + '-count').textContent = rows.length ? String(rows.length) : '';
+  }
+  $('none-open').hidden = Object.values(lists).some((rows) => rows.length);
+  $('machines').replaceChildren(...machines.map((m) => machineRow(m, counts.get(m.name) || 0)));
+  $('machines-count').textContent = several ? String(machines.length) : '';
+  renderStart();
+}
+
+function stateOn(on) {
+  const m = overview.machines && overview.machines.find((known) => known.name === on);
+  return m && !m.state.error ? m.state : null;
+}
+
+// The start form's machines, the one shown first chosen; its projects, the chosen machine's.
+function renderStart() {
+  const picker = $('start-machine');
+  const reached = overview.machines.filter((m) => !m.state.error);
+  const names = reached.map((m) => m.name);
+  if (picker.dataset.names !== JSON.stringify(names)) {
+    const chosen = picker.dataset.names ? picker.value : machine;
+    picker.replaceChildren(...reached.map((m) => choiceOf({value: m.name, name: m.name || m.state.machine})));
+    picker.dataset.names = JSON.stringify(names);
+    picker.value = names.includes(chosen) ? chosen : names.includes(machine) ? machine : names[0] || '';
+    $('start-cwd').value = '';
+  }
+  picker.hidden = names.length < 2;
+  const on = picker.value;
+  const state = stateOn(on);
+  if (!state) return;
+  const last = localStorage.getItem(on ? 'cwd@' + on : 'cwd');
+  if (!$('start-cwd').value) $('start-cwd').value = last || state.project;
+  const known = [last, state.project, ...state.sessions.map((s) => s.cwd), ...(state.terminals || []).map((t) => t.cwd),
+    ...(on === machine ? saved.rows.map((row) => row.cwd) : [])];
+  chips($('start-projects'), known, $('start-cwd'), renderStart);
 }
 
 // The saved sessions, a page of the agent's list at a time; the filter looks through those read.
@@ -1230,23 +1322,25 @@ function renderSaved() {
 // The projects a new session could start in, so a phone need not type a path: the one used
 // last, the machine's own, then those of open and saved sessions, newest first.
 function renderProjects() {
-  const known = [localStorage.getItem(keyed('cwd')), project,
-    ...[...sessions.values()].map((s) => s.cwd), ...saved.rows.map((row) => row.cwd)];
+  chips($('projects'), [localStorage.getItem(keyed('cwd')), project,
+    ...[...sessions.values()].map((s) => s.cwd), ...saved.rows.map((row) => row.cwd)], $('cwd'), renderProjects);
+}
+
+function chips(box, known, input, again) {
   const projects = [...new Set(known.filter(Boolean))].slice(0, 8);
-  const box = $('projects');
   box.replaceChildren();
   if (projects.length < 2) return;
   const tail = (cwd, parts) => cwd.split(/[\\/]/).filter(Boolean).slice(-parts).join('/') || cwd;
   for (const cwd of projects) {
     const short = tail(cwd, 1);
     const same = projects.filter((other) => tail(other, 1) === short).length > 1;
-    const button = el('button', 'small' + (cwd === $('cwd').value.trim() ? ' chosen' : ''),
+    const button = el('button', 'small' + (cwd === input.value.trim() ? ' chosen' : ''),
       same ? tail(cwd, 2) : short);
     button.type = 'button';
     button.title = cwd;
     button.onclick = () => {
-      $('cwd').value = cwd;
-      renderProjects();
+      input.value = cwd;
+      again();
     };
     box.append(button);
   }
@@ -1325,7 +1419,9 @@ function showList(replace) {
   localStorage.removeItem(keyed('current'));
   mark(atOverview ? '#/' : address(machine), replace);
   $('view').hidden = true;
-  $('sessions').hidden = false;
+  $('sessions').hidden = atOverview;
+  $('overview').hidden = !atOverview;
+  document.body.classList.toggle('overview', atOverview);
   renderList();
 }
 
@@ -1337,6 +1433,8 @@ async function select(id, keepList) {
   localStorage.setItem(keyed('current'), id);
   mark(address(machine, id), keepList);
   $('view').hidden = false;
+  $('overview').hidden = true;
+  document.body.classList.remove('overview');
   if (!keepList || window.innerWidth < 900) $('sessions').hidden = true;
   $('transcript').replaceChildren(s.view, s.queue);
   renderList();
@@ -2044,18 +2142,44 @@ $('new-form').onsubmit = async (event) => {
 };
 
 $('cwd').oninput = renderProjects;
+$('start-cwd').oninput = renderStart;
+$('start-machine').onchange = () => {
+  $('start-cwd').value = '';
+  renderStart();
+};
+
+// A session started on any machine, then shown there.
+$('start-form').onsubmit = async (event) => {
+  event.preventDefault();
+  const on = $('start-machine').value;
+  const state = stateOn(on);
+  const cwd = $('start-cwd').value.trim() || (state && state.project) || '';
+  localStorage.setItem(on ? 'cwd@' + on : 'cwd', cwd);
+  try {
+    if (on === machine) {
+      await newSession(cwd);
+    } else {
+      const reply = await api(baseOf(on) + '/rpc', {method: 'session/new', params: {cwd, mcpServers: []}});
+      if (reply.error) throw new Error(reply.error.message || JSON.stringify(reply.error));
+      go(address(on, reply.result.sessionId));
+    }
+    $('start-note').replaceChildren();
+  } catch (error) {
+    $('start-note').replaceChildren(failure(error));
+  }
+};
 $('refresh').onclick = refreshSaved;
 $('saved-more').onclick = () => refreshSaved(true);
 $('saved-filter').oninput = renderSaved;
 $('machine').onchange = () => go(address($('machine').value));
 $('brand').onclick = () => go('#/');
 $('menu').onclick = () => {
-  // A phone's list is a place of its own, the session's address left for it; at desktop width
-  // the list stands beside the session.
+  // On a phone it leaves for the overview, and from there returns to the session left; at
+  // desktop width the list stands beside the session.
   if (window.innerWidth < 900) {
-    if (current) go(address(machine));
+    if (!atOverview) go('#/');
     else if (previous && sessions.has(previous)) go(address(machine, previous));
-    else refreshSaved();
+    else go(address(machine));
   }
   if (!showing && asked.size) nextAsk();
 };

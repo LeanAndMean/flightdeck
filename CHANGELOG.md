@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.56.0 — 2026-11-19
+
+### Changed
+
+- The overview is a place of its own at `#/`, the shell's first: what waits for you first, each row saying what (`Allow:` and the command or call, the question, the next step), then what works, then what is open, across every machine; a form to start a session on any machine, its known projects offered; the machines, each with its open sessions, today's cost, Scramjet's and Flightdeck's versions, or why it is not reached, pressed to reach its list. `This browser`'s settings moved to its foot. A machine's address shows its list and, at desktop width, a note where no session is chosen. On a phone the page opens on the overview and the menu button leads to it; a desktop with no address opens the session shown last in this browser, else the overview.
+
 ## 0.55.0 — 2026-11-19
 
 ### Added
