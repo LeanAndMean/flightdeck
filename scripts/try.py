@@ -89,8 +89,12 @@ MARKDOWN = [
     ('one\ntwo\n\nthree', '<p>one\ntwo</p><p>three</p>'),
     ('# Title #\n### Small', '<h1>Title</h1><h3>Small</h3>'),
     ('```rust\nfn main() {}\n  <b>x</b>\n```\nafter',
-     '<pre><code data-language="rust">fn main() {}\n  &lt;b&gt;x&lt;/b&gt;</code></pre><p>after</p>'),
-    ('```\nstill streaming', '<pre><code>still streaming</code></pre>'),
+     '<pre><span class="fence">```rust</span><code data-info="rust">fn main() {}\n  &lt;b&gt;x&lt;/b&gt;</code>'
+     '<span class="fence">```</span></pre><p>after</p>'),
+    ('~~~ ts {title="a b"}\nlet a\n~~~~', '<pre><span class="fence">```ts {title="a b"}</span>'
+     '<code data-info="ts {title=&quot;a b&quot;}">let a</code><span class="fence">```</span></pre>'),
+    ('```\nstill streaming', '<pre class="open"><span class="fence">```</span><code>still streaming</code>'
+     '<span class="fence">```</span></pre>'),
     ('- a\n- b\n  - c\n- d', '<ul class="tight"><li><p>a</p></li><li><p>b</p><ul class="tight"><li><p>c</p></li></ul></li>'
      '<li><p>d</p></li></ul>'),
     ('1. one\n  - under\n2. two', '<ol class="tight"><li><p>one</p><ul class="tight"><li><p>under</p></li></ul></li>'
@@ -567,6 +571,9 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(answer.locator('a').first).to_have_attribute('href', 'https://example.com/docs')
         expect(answer.locator('.target').first).to_have_text(' (https://example.com/docs)')
         expect(answer.locator('pre code')).to_have_text('<b>not markup</b>')
+        # Its fences as the full screen shows them, its tags colored as text, never markup.
+        expect(answer.locator('pre .fence')).to_have_text(['```html', '```'])
+        expect(answer.locator('pre code .syntax-keyword').first).to_have_text('b')
         assert answer.locator('b, img').count() == 0
         expect(page.locator('.item.agent').last.locator('pre code')).to_have_text('<b>not markup</b>')
         # Copied: a code block, the whole message as Markdown, and `/copy` the last one.

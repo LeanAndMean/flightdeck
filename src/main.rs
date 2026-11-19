@@ -1,4 +1,5 @@
 mod agent;
+mod highlight;
 mod peers;
 mod web;
 

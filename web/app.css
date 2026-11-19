@@ -10,6 +10,8 @@
   --good: #2d552d; --bad: #992d2d; --warn: #6b4b0a;
   --user: #e2e2e2; --tool: #e4e4ec; --tool-ok: #dbe7db; --tool-bad: #ecdede; --custom: #e2dcee; --selected: #d4d4e0;
   --on-accent: #fff; --rule: #d4d4d4;
+  --code: #2d552d; --fence: #505050; --s-comment: #006000; --s-keyword: #0000b8; --s-function: #5a3d0a;
+  --s-variable: #001060; --s-string: #8a1010; --s-number: #085040; --s-type: #185a70;
   --control: calc(1.35em + .5em + 2px);
   font: 14px/1.35 var(--mono);
 }
@@ -18,7 +20,9 @@
     --accent: #38e1ff; --border: #5b8cff; --heading: #ff9e5a; --link: #5b8cff;
     --good: #3fd88a; --bad: #ff5f6d; --warn: #ffcc66;
     --user: #161b26; --tool: #12151d; --tool-ok: #12241b; --tool-bad: #26141a; --custom: #1a1628; --selected: #1f2736;
-    --on-accent: #0c0c0c; --rule: #232831; }
+    --on-accent: #0c0c0c; --rule: #232831;
+    --code: #cccccc; --fence: #606a78; --s-comment: #818b9d; --s-keyword: #569cd6; --s-function: #ff9e5a;
+    --s-variable: #a679e0; --s-string: #98c379; --s-number: #ff9e5a; --s-type: #38e1ff; }
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--fg); height: 100dvh; display: flex; flex-direction: column; }
@@ -303,8 +307,15 @@ dialog form > .row:last-child { margin-top: 1em; }
 .md li.task .check { margin-left: -2ch; color: var(--accent); }
 .md .tight > li > p { margin: 0; }
 .md code { color: var(--accent); }
-.md pre { background: var(--tool); border-left: 2px solid var(--line); padding: .4em 1ch; overflow-x: auto; white-space: pre; margin: .5em 0 1em; }
-.md pre code { color: var(--fg); }
+/* As the full screen's: the fences, and the code two columns in, in its syntax colors. */
+.md pre { overflow-x: auto; white-space: pre; margin: .5em 0 1em; }
+.md pre .fence { display: block; color: var(--fence); }
+.md pre code { display: block; padding-left: 2ch; color: var(--code); }
+.md pre code:has(> span) { color: var(--fg); }
+.syntax-comment { color: var(--s-comment); } .syntax-keyword { color: var(--s-keyword); }
+.syntax-function { color: var(--s-function); } .syntax-variable { color: var(--s-variable); }
+.syntax-string { color: var(--s-string); } .syntax-number { color: var(--s-number); } .syntax-type { color: var(--s-type); }
+.syntax-inserted { color: var(--good); } .syntax-deleted { color: var(--bad); }
 .md blockquote { margin: .5em 0; padding-left: 1ch; border-left: 2px solid var(--border); color: var(--muted); font-style: italic; }
 .md hr { border: 0; border-top: 1px solid var(--line); margin: 1em 0; }
 .md a { color: var(--link); }
@@ -333,7 +344,7 @@ dialog form > .row:last-child { margin-top: 1em; }
 #tree .reason { color: var(--dim); margin: 0; }
 .md .code-block { position: relative; }
 .md .code-block pre { padding-right: 9ch; }
-.md .code-block button.copy { position: absolute; top: .3em; right: .5ch; margin: 0; padding: 0 .5ch; color: var(--dim); }
+.md .code-block button.copy { position: absolute; top: 0; right: .5ch; margin: 0; padding: 0 .5ch; color: var(--dim); }
 .agent > :nth-last-child(2) { margin-bottom: 0; }
 .agent > button.copy { display: block; min-height: 0; margin-top: .3em; color: var(--dim); border: 0; padding: 0; }
 .agent > button.copy:hover { color: var(--accent); }

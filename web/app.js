@@ -491,6 +491,7 @@ function update(s, u) {
       // What the model keeps of the conversation before it, as Markdown.
       if (Array.isArray(u.summary)) {
         node.lastChild.replaceChildren(markdown.render(u.summary.map(chunkText).join('\n')));
+        colorBlocks(node.lastChild);
       }
       node.classList.toggle('empty', !node.lastChild.childNodes.length);
       break;
@@ -531,17 +532,53 @@ function renderDirty() {
   for (const node of dirty) {
     node.replaceChildren(markdown.render(node.raw));
     if (node.classList.contains('agent')) copyButtons(node);
+    colorBlocks(node);
   }
   dirty.clear();
   if (follow) scrollDown();
 }
+
+// Code colored by home's highlighter, as the full screen colors it, once its block is closed:
+// a block still streaming changes at every chunk. Runs come as text, each class from a fixed set.
+const colored = new Map();
+let colorFailed = false;
+
+function colorBlocks(node) {
+  for (const code of node.querySelectorAll('pre:not(.open) > code[data-info]')) colorCode(code, code.dataset.info, '');
+}
+
+async function colorCode(code, info, path) {
+  const text = code.textContent;
+  const key = JSON.stringify([info, path, text]);
+  if (!colored.has(key)) {
+    if (colored.size >= 500) colored.clear();
+    colored.set(key, api('/api/highlight', {info, path, code: text}).then((reply) => reply.spans, (error) => {
+      colored.delete(key);
+      throw error;
+    }));
+  }
+  let spans;
+  try {
+    spans = await colored.get(key);
+    colorFailed = false;
+  } catch (error) {
+    // Once, not for every block of every frame, until one is colored again.
+    if (!colorFailed) report(error);
+    colorFailed = true;
+    return;
+  }
+  if (!spans || !code.isConnected || code.textContent !== text) return;
+  code.replaceChildren(...spans.map(([kind, run]) => SYNTAX.has(kind) ? el('span', 'syntax-' + kind, run) : run));
+}
+
+const SYNTAX = new Set(['comment', 'string', 'number', 'keyword', 'function', 'type', 'variable', 'inserted', 'deleted']);
 
 // A Copy button under each of the agent's messages (its Markdown) and on each code block.
 function copyButtons(node) {
   for (const pre of node.querySelectorAll('pre')) {
     const block = el('div', 'code-block');
     pre.replaceWith(block);
-    block.append(pre, copyButton(pre.textContent));
+    block.append(pre, copyButton(pre.querySelector('code').textContent));
   }
   node.append(copyButton(node.raw));
 }
@@ -682,6 +719,7 @@ function subagents(list, runs) {
       } else if (typeof entry.text === 'string') {
         const text = el('div', 'md');
         text.append(markdown.render(entry.text));
+        colorBlocks(text);
         body.push(text);
       }
     }

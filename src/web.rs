@@ -65,6 +65,7 @@ pub fn router(app: Arc<App>) -> Router {
             post(rpc).layer(DefaultBodyLimit::max(PROMPT_BYTES)),
         )
         .route("/api/answer", post(answer))
+        .route("/api/highlight", post(highlight))
         .route("/m/{name}/api/{*rest}", get(relay).post(relay))
         .layer(middleware::from_fn_with_state(app.clone(), guard))
         .with_state(app)
@@ -581,6 +582,19 @@ async fn answer(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Respons
     }
 }
 
+/// A code block or file's code as classed runs, `{"spans": [[class, text], ...]}`, or
+/// `{"spans": null}` when its language is not known.
+async fn highlight(Json(body): Json<Value>) -> Response {
+    let text = |key: &str| body[key].as_str().unwrap_or("").to_owned();
+    let (info, path, code) = (text("info"), text("path"), text("code"));
+    let spans =
+        tokio::task::spawn_blocking(move || crate::highlight::spans(&info, &path, &code)).await;
+    match spans {
+        Ok(spans) => Json(json!({"spans": spans})).into_response(),
+        Err(_) => refused(StatusCode::INTERNAL_SERVER_ERROR, "Highlighting failed"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -669,6 +683,24 @@ mod tests {
         ))
         .await;
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test]
+    async fn code_comes_back_in_classed_runs() {
+        let origin = Some("http://127.0.0.1:7717");
+        let body = r#"{"info":"rust","code":"let x = 1;"}"#;
+        let response = send(post("/api/highlight", origin, body)).await;
+        let bytes = axum::body::to_bytes(response.into_body(), 1 << 16)
+            .await
+            .unwrap();
+        let reply: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(reply["spans"][0], json!(["keyword", "let"]));
+        let body = r#"{"info":"nonsense","code":"x"}"#;
+        let response = send(post("/api/highlight", origin, body)).await;
+        let bytes = axum::body::to_bytes(response.into_body(), 1 << 16)
+            .await
+            .unwrap();
+        assert_eq!(bytes, r#"{"spans":null}"#);
     }
 
     #[tokio::test]

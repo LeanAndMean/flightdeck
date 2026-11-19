@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.36.0 — 2026-11-19
+
+### Changed
+
+- A code block as the full screen shows it: its fences and the language after the opening one, the code two columns in and colored by the full screen's grammars (syntect, bat's syntax definitions) in the theme's syntax colors, once its closing fence has come; no shaded box. Its Copy button copies the code without the fences.
+
 ## 0.35.0 — 2026-11-19
 
 ### Changed

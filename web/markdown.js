@@ -3,7 +3,7 @@
 // open only for http, https and mailto and show their target; images are never loaded.
 
 const markdown = (() => {
-  const FENCE = /^ {0,3}(`{3,}|~{3,})\s*([^\s`]*)/;
+  const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
   const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/;
   const RULE = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
   const QUOTE = /^ {0,3}> ?/;
@@ -57,11 +57,14 @@ const markdown = (() => {
         while (i < lines.length && !new RegExp('^ {0,3}' + fence[0] + '{' + fence.length + ',}\\s*$').test(lines[i])) {
           body.push(lines[i++]);
         }
+        const closed = i < lines.length;
         i++;
-        const pre = node('pre');
+        // As the full screen's: the fences as ``` and the info after the opening one.
+        const info = match[2].trim();
+        const pre = node('pre', closed ? '' : 'open');
         const code = node('code', '', body.join('\n'));
-        if (match[2]) code.dataset.language = match[2];
-        pre.append(code);
+        if (info) code.dataset.info = info;
+        pre.append(node('span', 'fence', '```' + info), code, node('span', 'fence', '```'));
         into.append(pre);
       } else if ((match = HEADING.exec(line))) {
         const heading = node('h' + match[1].length);
