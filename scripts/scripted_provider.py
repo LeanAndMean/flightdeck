@@ -1,7 +1,7 @@
 """A scripted Chat Completions provider for trying Flightdeck without a real model: each request
 gets the next reply of a script, streamed. Standard library only.
 
-A reply is a list of parts: {"text": "...", "pace": seconds per word} or
+A reply is a list of parts: {"text": "...", "pace": seconds per word}, {"thinking": "..."} or
 {"call": "bash", "arguments": {...}}. After the script, every reply says `No more replies.`
 `keyed` holds other scripts, each taken by the requests whose body has all of its markers, first
 match first, before the main script; one run out gives way to the next match.
@@ -25,7 +25,9 @@ def _pieces(reply, number):
     pieces = [(0, _chunk({'role': 'assistant'}))]
     calls = 0
     for part in reply:
-        if 'text' in part:
+        if 'thinking' in part:
+            pieces.append((0, _chunk({'reasoning_content': part['thinking']})))
+        elif 'text' in part:
             pace = part.get('pace', 0)
             words = re.findall(r'\S+\s*', part['text']) if pace else [part['text']]
             pieces += [(pace, _chunk({'content': word})) for word in words]

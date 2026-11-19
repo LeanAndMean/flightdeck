@@ -40,7 +40,8 @@ SCRIPT = [
     [{'text': 'I will run it.'}, {'call': 'bash', 'arguments': {'command': 'echo hello from the agent  # ' + LONG}}],
     [{'text': 'The command printed hello. ' + 'This answer streams slowly, word by word. ' * 6, 'pace': 0.15}],
     [{'text': 'Goodbye.'}],
-    [{'call': 'edit', 'arguments': {'path': 'notes.txt', 'edits': [{'oldText': 'two\nfour', 'newText': '2\nthree\nfour'}]}},
+    [{'thinking': 'Edit **the notes**, then read `lines.rs`.'},
+     {'call': 'edit', 'arguments': {'path': 'notes.txt', 'edits': [{'oldText': 'two\nfour', 'newText': '2\nthree\nfour'}]}},
      {'call': 'write', 'arguments': {'path': 'new.py', 'content': 'def hello():\n    return "world"\n'}},
      {'call': 'read', 'arguments': {'path': 'lines.rs'}},
      {'call': 'read', 'arguments': {'path': 'docs/readme.md', 'limit': 12}}],
@@ -624,6 +625,23 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
             .then((pages) => pages[0].postMessage({machine: '', session}))''', chosen)
         expect(other.locator('#view')).to_be_visible()
         assert other.evaluate('current') == chosen
+        # The model's thinking shows as the full screen's, as Markdown, until this browser hides
+        # it (the full screen's Ctrl+T) behind a line.
+        thought = other.locator('.item.thought')
+        expect(thought.locator('strong')).to_have_text('the notes')
+        expect(thought.locator('code')).to_have_text('lines.rs')
+        before = "(node) => getComputedStyle(node, '::before').content"
+        assert thought.evaluate(before) == 'none', thought.evaluate(before)
+        other.check('#hide-thinking')
+        expect(thought.locator('p')).to_be_hidden()
+        assert thought.evaluate(before) == '"Thinking..."', thought.evaluate(before)
+        thought.scroll_into_view_if_needed()
+        shot(other, 'thinking-hidden')
+        other.reload()
+        expect(other.locator('#hide-thinking')).to_be_checked()
+        expect(thought.locator('p')).to_be_hidden()
+        other.uncheck('#hide-thinking')
+        expect(thought.locator('p')).to_be_visible()
         # Rendered as Markdown, links showing their target, nothing loaded or run.
         answer = other.locator('.item.agent').last
         expect(answer.locator('li strong')).to_have_text('bold')

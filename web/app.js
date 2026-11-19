@@ -502,12 +502,9 @@ function update(s, u) {
       break;
     }
     case 'agent_thought_chunk': {
-      const node = item(s, 't' + u.messageId, () => {
-        const details = el('details', 'item thought');
-        details.append(el('summary', '', 'Thinking'), el('div'));
-        return details;
-      });
-      node.lastChild.append(chunkText(u.content));
+      const node = item(s, 't' + u.messageId, () => Object.assign(el('div', 'item thought md'), {raw: ''}));
+      node.raw += chunkText(u.content);
+      later(node);
       break;
     }
     case 'tool_call':
@@ -2827,10 +2824,17 @@ $('ask').oncancel = (event) => {
   closeAsk();
 };
 
+// The full screen's Ctrl+T, which a browser keeps for a new tab.
+$('hide-thinking').checked = localStorage.getItem('thinking') === 'hidden';
+document.body.classList.toggle('hide-thinking', $('hide-thinking').checked);
+$('hide-thinking').onchange = () => {
+  localStorage.setItem('thinking', $('hide-thinking').checked ? 'hidden' : 'shown');
+  document.body.classList.toggle('hide-thinking', $('hide-thinking').checked);
+};
+
 // Notifications need a secure page: `https://`, as through Tailscale Serve, or `127.0.0.1`.
 if ('Notification' in window && window.isSecureContext) {
   $('notify-row').hidden = false;
-  $('browser-heading').hidden = false;
   $('notify').checked = notifying();
   $('notify').onchange = () => setNotify($('notify').checked).catch(report);
   if (navigator.serviceWorker) {

@@ -35,6 +35,9 @@ CASES = {
             {'message': '/scramjet:bug the banner wraps', 'reason': 'Report what you saw', 'fresh_session': False},
             {'message': 'Explain the change', 'fresh_session': False}]}}],
         [{'text': 'Suggested.'}]],
+    'thinking': [[{'thinking': 'The user wants **the notes**.\nI should read `notes.txt` first.'},
+                  {'text': 'I will read the notes.'}, {'call': 'read', 'arguments': {'path': 'notes.txt'}}],
+                 [{'thinking': 'Four lines.'}, {'text': 'Read.'}]],
     'edit': [[{'call': 'edit', 'arguments': {'path': 'notes.txt', 'edits': [{'oldText': 'two\nfour', 'newText': '2\nthree\nfour'}]}}],
              [{'text': 'Edited.'}]],
 }

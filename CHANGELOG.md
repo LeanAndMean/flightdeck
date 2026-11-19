@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.44.0 — 2026-11-19
+
+### Changed
+
+- The model's thinking is shown as the full screen shows it: in the conversation, in italics and muted, rendered as Markdown, rather than folded under `Thinking`. `Hide the model's thinking`, under `This browser`, stands in for the full screen's Ctrl+T (a browser's new tab): each block becomes a `Thinking...` line, in this browser until unchecked.
+
 ## 0.43.0 — 2026-11-19
 
 ### Changed

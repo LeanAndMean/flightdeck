@@ -115,7 +115,7 @@ li.session button.action.confirm { border-color: var(--bad); color: var(--bad); 
   li.session:hover button.action { opacity: 1; }
 }
 #saved-more { margin: .5em 0 0 2.5ch; }
-#notify-row:not([hidden]) { display: flex; align-items: baseline; gap: 1ch; color: var(--dim); }
+#notify-row:not([hidden]), #thinking-row { display: flex; align-items: baseline; gap: 1ch; color: var(--dim); }
 #notify-note { color: var(--dim); }
 /* Every open session on every machine, those waiting for the user first. On a phone it stands
    above the list when there are several machines; on a desktop where no session is chosen. */
@@ -144,11 +144,14 @@ main[hidden] { display: none; }
 .user.queued { opacity: .75; outline: 1px dashed var(--dim); outline-offset: -1px; }
 .queued-note { color: var(--dim); font-weight: normal; text-indent: 0; margin-bottom: .3em; }
 .thought, .sent { color: var(--muted); font-style: italic; }
-.thought summary, .tool summary, .sent summary { cursor: pointer; }
+.md.thought strong { color: inherit; }
+.hide-thinking .thought > * { display: none; }
+.hide-thinking .thought::before { content: 'Thinking...'; color: var(--dim); }
+.tool summary, .sent summary { cursor: pointer; }
 details > summary { list-style: none; }
 details > summary::-webkit-details-marker { display: none; }
-.thought > summary::before, .sent > summary::before, .compaction > summary::before, .input-box > summary::before { content: '\25B8\00A0'; }
-.thought[open] > summary::before, .sent[open] > summary::before, .compaction[open] > summary::before,
+.sent > summary::before, .compaction > summary::before, .input-box > summary::before { content: '\25B8\00A0'; }
+.sent[open] > summary::before, .compaction[open] > summary::before,
   .input-box[open] > summary::before { content: '\25BE\00A0'; }
 .tool { background: var(--tool); padding: .5em 1ch; }
 .tool.completed { background: var(--tool-ok); }
