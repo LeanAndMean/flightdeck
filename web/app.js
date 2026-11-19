@@ -169,7 +169,7 @@ function follow() {
   if (!atOverview && wanted.machine !== machine) return choose(wanted.machine);
   if (!wanted.session) return showList();
   if (!sessions.has(wanted.session)) return showList(true);
-  select(wanted.session).then(() => { if (!showing) nextAsk(); });
+  select(wanted.session);
 }
 
 // Another machine: this one's sessions, requests and stream are dropped, that one's read.
@@ -1597,6 +1597,7 @@ function showList(replace) {
   renderList();
   if (!atOverview) renderMachine();
   if (starting && !atOverview) focusStart();
+  nextAsk();
 }
 
 // A machine's place: its line, then, below its sessions, its usage, its providers and its
@@ -1710,6 +1711,7 @@ async function select(id, keepList) {
   renderList();
   renderControls();
   renderCommands();
+  nextAsk();
   await build(s);
   renderControls();
   scrollDown();
@@ -2138,14 +2140,17 @@ async function setNotify(on) {
   }
 }
 
-// The agent's requests, one at a time.
+// The shown session's requests, one at a time, and any naming no session; the others wait in the
+// rail, the overview and the line above the status.
 function nextAsk() {
   badge();
   refreshStatus();
   renderRail();
-  if (showing || !asked.size) return;
-  const entries = [...asked.entries()];
-  const [key, request] = entries.find(([, r]) => r.params && r.params.sessionId === current) || entries[0];
+  if (showing && !here(asked.get(showing))) closeAsk();
+  if (showing) return;
+  const found = [...asked.entries()].find(([, r]) => here(r));
+  if (!found) return;
+  const [key, request] = found;
   showing = key;
   const s = sessions.get(request.params.sessionId);
   if (s && !s.built) {
@@ -2155,13 +2160,18 @@ function nextAsk() {
   }
 }
 
+function here(request) {
+  if (!request) return false;
+  const id = request.params && request.params.sessionId;
+  return !id || id === current;
+}
+
 function show(key, request, s) {
   if (showing !== key || !asked.has(key)) return;
   const body = $('ask-body');
   const buttons = $('ask-buttons');
   body.replaceChildren();
   buttons.replaceChildren();
-  if (s && s.id !== current) body.append(el('p', 'reason', 'In ' + name(s)));
   const answer = (reply) => {
     api('answer', {id: request.id, ...reply}).catch(report);
     forget(key);

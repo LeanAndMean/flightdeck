@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.63.0 — 2026-11-19
+
+### Changed
+
+- An approval, a question or a next step opens its dialog only in its own session. A request in another session of the shown machine no longer pops up over the session shown, the machine's place or the overview (where it stayed after going back); it waits in the rail, the overview, the phone's `? N` and the line above the status until its session is opened. The dialog's `In <session>` line is gone with it.
+
 ## 0.62.0 — 2026-11-19
 
 ### Changed
