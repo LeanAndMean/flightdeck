@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.51.0 — 2026-11-19
+
+### Added
+
+- The next-step list and a question's options take the full screen's list keys: Up and Down move round them from the recommended one, Home and End go to the first and last, Enter chooses, Tab flips a command step's fresh session, and a line under the buttons names the keys (not on a touch screen).
+
 ## 0.50.0 — 2026-11-19
 
 ### Added

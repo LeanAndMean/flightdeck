@@ -1734,6 +1734,11 @@ function show(key, request, s) {
     button('Refuse', {error: {code: -32601, message: 'Not supported by this client'}});
   }
   buttons.append(later);
+  const steps = buttons.querySelectorAll('button.step');
+  if (steps.length) {
+    const tab = [...steps].some((step) => step.fresh) ? ' · Tab fresh session' : '';
+    buttons.append(el('p', 'reason keys', '↑↓ move · Enter select' + tab + ' · Esc later'));
+  }
   $('ask').showModal();
   // Not the first button, which may allow: a stray Enter must not answer.
   later.focus();
@@ -1879,6 +1884,7 @@ function nextStep(params, s, body, button) {
       box.onchange = () => { fresh = box.checked; label(); holding(); };
       flip.append(box, ' Fresh session');
       buttons.append(flip);
+      node.fresh = box;
     }
   });
   if (route.childNodes.length) buttons.append(route);
@@ -3211,6 +3217,26 @@ $('cancel').onclick = () => {
   if (!s) return;
   if (s.bash) rpc(EXT + 'abort_bash', {sessionId: s.id}).catch(report);
   if (s.running) rpc('session/cancel', {sessionId: s.id}).catch(report);
+};
+
+// The full screen's list keys: Up and Down move round the steps or options, from the
+// recommended one, and Tab flips the focused command step's session.
+$('ask').onkeydown = (event) => {
+  if (event.altKey || event.ctrlKey || event.metaKey) return;
+  const steps = [...$('ask-buttons').querySelectorAll('button.step')];
+  if (!steps.length) return;
+  const at = steps.indexOf(document.activeElement);
+  if (event.key === 'Tab' && !event.shiftKey && at >= 0 && steps[at].fresh) {
+    event.preventDefault();
+    steps[at].fresh.click();
+    return;
+  }
+  const last = steps.length - 1;
+  const to = {ArrowUp: at > 0 ? at - 1 : last, ArrowDown: at < last ? at + 1 : 0, Home: 0, End: last}[event.key];
+  if (to === undefined || event.target.matches('textarea, input[type=text], select')) return;
+  event.preventDefault();
+  const primary = steps.findIndex((step) => step.classList.contains('primary'));
+  steps[at < 0 && event.key.startsWith('Arrow') ? Math.max(primary, 0) : to].focus();
 };
 
 $('ask').oncancel = (event) => {

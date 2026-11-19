@@ -1138,7 +1138,13 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(choices.first.locator('.reason')).to_have_text('The notes')
         expect(other.locator('#ask-buttons button.step.primary')).to_have_text('lines.rs')
         shot(other, 'pick')
-        choices.first.click()
+        # As in the full screen's list: Down from the dialog's start selects the recommended option, and wraps.
+        other.keyboard.press('ArrowDown')
+        expect(choices.nth(1)).to_be_focused()
+        other.keyboard.press('ArrowDown')
+        expect(choices.first).to_be_focused()
+        expect(other.locator('#ask-buttons .keys')).to_have_text('↑↓ move · Enter select · Esc later')
+        other.keyboard.press('Enter')
         expect(other.locator('.item.agent').last).to_have_text('Picked.')
         assert 'notes.txt' in scripted_provider.BODIES[-1].decode(), scripted_provider.BODIES[-1][-400:]
         # A suggested step as the full screen lists it, its session flipped to a fresh one before it runs.
@@ -1150,7 +1156,17 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(steps.nth(0).locator('span').first).to_have_text('0: /scramjet:troubleshoot STEP-JOURNEY')
         expect(steps.nth(1).locator('span').first).to_have_text('1: /scramjet:bug the banner (fresh session)')
         expect(other.locator('#ask-buttons button.step.primary .reason')).to_have_text('[recommended] Report it')
-        other.locator('#ask-buttons label.fresh input').first.check()
+        expect(other.locator('#ask-buttons .keys')).to_contain_text('Tab fresh session')
+        # Up from the start selects the recommended step; Tab flips the selected step's session.
+        other.keyboard.press('ArrowUp')
+        expect(steps.nth(1)).to_be_focused()
+        other.keyboard.press('Tab')
+        expect(steps.nth(1).locator('span').first).to_have_text('1: /scramjet:bug the banner')
+        expect(steps.nth(1)).to_be_focused()
+        other.keyboard.press('ArrowUp')
+        other.keyboard.press('Tab')
+        expect(steps.nth(0).locator('span').first).to_have_text('0: /scramjet:troubleshoot STEP-JOURNEY (fresh session)')
+        expect(other.locator('#ask-buttons label.fresh input').first).to_be_checked()
         other.select_option('#ask-buttons .route select', 'scripted/thinker')
         expect(steps.nth(0).locator('span').first).to_have_text('0: /scramjet:troubleshoot STEP-JOURNEY (fresh session)')
         shot(other, 'suggested')
