@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.58.0 — 2026-11-19
+
+### Added
+
+- The overview's working rows say what each session does now, as the full screen's status line words it, and for how long: `Working`, `Thinking`, `Responding`, `Running` with the call's tool and title (`Running bash cargo test`), or Scramjet's own status text, a wait's seconds counted down. Each machine's server keeps it from what it relays, and `/api/state` sends it as a session's `activity`.
+
 ## 0.57.0 — 2026-11-19
 
 ### Added

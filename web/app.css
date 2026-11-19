@@ -101,7 +101,7 @@ li.session.current .name { color: var(--accent); font-weight: bold; }
 li.session + li.session { margin-top: .2em; }
 li.session .mark { text-align: center; color: var(--accent); }
 li.session .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-li.session .where, li.session .asks { grid-column: 2 / 4; }
+li.session .where, li.session .asks, li.session .doing { grid-column: 2 / 4; }
 li.session .where { color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
 li.session .tag { color: var(--dim); font-size: .9em; }
 li.empty { color: var(--dim); padding: .3em 0 .3em 2.5ch; }
@@ -135,6 +135,7 @@ li.session button.action.confirm { border-color: var(--bad); color: var(--bad); 
 #overview li.session .where .machine { flex: none; color: var(--accent); }
 #overview li.session .where .path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; }
 #overview li.session .asks { color: var(--warn); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#overview li.session .doing { color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #overview li.session .where .tag { flex: none; font-size: inherit; }
 #overview li.session .note { grid-column: 2 / 4; color: var(--dim); }
 #machines li.session .mark.up { color: var(--good); }

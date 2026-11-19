@@ -1189,6 +1189,11 @@ function overviewRow(row, several) {
   if (row.state.asks) {
     item.append(el('div', 'asks', row.state.asks));
     item.lastChild.title = row.state.asks;
+  } else if (row.state.key === 'running' && s.activity) {
+    const a = s.activity;
+    const left = a.until ? ' ' + Math.max(0, Math.ceil((a.until - Date.now()) / 1000)) + 's' : elapsed(a.since);
+    item.append(el('div', 'doing', a.what + left));
+    item.lastChild.title = s.activity.what;
   }
   if (row.machine === machine && s.sessionId === previous) item.classList.add('current');
   if (row.terminal) {

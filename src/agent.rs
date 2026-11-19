@@ -42,11 +42,70 @@ pub struct Session {
     pub watched: Option<Value>,
     /// Why its watch ended, once it has.
     pub watch_ended: Option<String>,
+    /// What its running turn does now, as the full screen's status line words it.
+    pub activity: Option<Activity>,
 }
 
 /// Scramjet's notifications about a session followed read-only.
 const WATCH_RESET: &str = "_io.github.leanandmean.scramjet/watch_reset";
 const WATCH_ENDED: &str = "_io.github.leanandmean.scramjet/watch_ended";
+const STATUS: &str = "_io.github.leanandmean.scramjet/status";
+
+#[derive(Clone, PartialEq)]
+pub struct Activity {
+    pub what: String,
+    /// When it began, in milliseconds since the epoch.
+    pub since: u64,
+    /// When a wait it counts down ends.
+    pub until: Option<u64>,
+}
+
+impl Activity {
+    fn new(what: String, wait: Option<u64>) -> Activity {
+        let since = now();
+        let until = wait.map(|ms| since + ms);
+        Activity { what, since, until }
+    }
+}
+
+/// What `method` says a running turn does now, if it says anything, and how long a wait lasts.
+fn doing(method: &str, params: &Value) -> Option<(String, Option<u64>)> {
+    if method == STATUS {
+        let text = params["text"].as_str()?;
+        // A wait's text ends with its seconds left.
+        let counted = || {
+            let rest = text
+                .strip_suffix('s')?
+                .trim_end_matches(|c: char| c.is_ascii_digit());
+            (rest.len() < text.len() - 1).then_some(rest.strip_suffix(' ')?)
+        };
+        return Some(match params["delayMs"].as_u64().filter(|ms| *ms > 0) {
+            Some(ms) => (counted().unwrap_or(text).to_owned(), Some(ms)),
+            None => (text.to_owned(), None),
+        });
+    }
+    if method != "session/update" {
+        return None;
+    }
+    let update = &params["update"];
+    let call = |update: &Value| {
+        let title = update["title"].as_str()?;
+        Some(match update["name"].as_str() {
+            Some(name) if name != title => format!("Running {name} {title}"),
+            _ => format!("Running {title}"),
+        })
+    };
+    match (update["sessionUpdate"].as_str()?, update["status"].as_str()) {
+        ("agent_thought_chunk", _) => Some(("Thinking".into(), None)),
+        ("agent_message_chunk", _) => Some(("Responding".into(), None)),
+        ("tool_call" | "tool_call_update", Some("completed" | "failed")) => {
+            Some(("Working".into(), None))
+        }
+        ("tool_call", _) => call(update).map(|what| (what, None)),
+        ("tool_call_update", Some("in_progress")) => call(update).map(|what| (what, None)),
+        _ => None,
+    }
+}
 
 pub fn now() -> u64 {
     let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
@@ -151,9 +210,12 @@ impl Agent {
         let sessions: Vec<Value> = (inner.sessions.iter())
             .map(|(id, session)| {
                 json!({"sessionId": id, "cwd": session.cwd, "title": session.title,
-                    "running": session.running > 0, "question": session.question,
-                    "updated": session.updated, "ended": session.ended, "endedAt": session.ended_at,
-                    "watched": session.watched, "watchEnded": session.watch_ended})
+                "running": session.running > 0, "question": session.question,
+                "updated": session.updated, "ended": session.ended, "endedAt": session.ended_at,
+                "watched": session.watched, "watchEnded": session.watch_ended,
+                "activity": session.activity.as_ref().map(|now| {
+                    json!({"what": now.what, "since": now.since, "until": now.until})
+                })})
             })
             .collect();
         let asked: Vec<&Value> = inner.asked.values().collect();
@@ -365,6 +427,15 @@ impl Agent {
         {
             known.question = params["question"].as_str().map(str::to_owned);
         }
+        if let Some(session) = &session
+            && let Some((what, wait)) = doing(&method, params)
+            && let Some(known) = self.lock().known(session)
+            && known.running > 0
+            && (known.activity.as_ref())
+                .is_none_or(|now| now.what != what || now.until.is_some() || wait.is_some())
+        {
+            known.activity = Some(Activity::new(what, wait));
+        }
         if method == WATCH_RESET
             && let Some(session) = &session
         {
@@ -422,6 +493,7 @@ impl Agent {
             ended_at: None,
             watched: None,
             watch_ended: None,
+            activity: None,
         };
         let mut inner = self.lock();
         inner.renamed.remove(id);
@@ -463,9 +535,15 @@ impl Agent {
             true => {
                 session.running += 1;
                 session.question = None;
+                if session.activity.is_none() {
+                    session.activity = Some(Activity::new("Working".into(), None));
+                }
             }
             false => {
                 session.running = session.running.saturating_sub(1);
+                if session.running == 0 {
+                    session.activity = None;
+                }
                 session.ended = how.map(str::to_owned);
                 session.ended_at = Some(now());
             }
@@ -593,6 +671,46 @@ mod tests {
         let updated = agent.state()["sessions"][0]["updated"].as_u64().unwrap();
         assert!(updated > opened, "{updated} after {opened}");
         assert_eq!(agent.state()["sessions"][0]["ended"], Value::Null);
+    }
+
+    #[test]
+    fn a_running_session_tells_what_it_does_now() {
+        let agent = agent();
+        agent.opened("a", "/p", None);
+        let said = |method: &str, params: Value| {
+            let line = json!({"jsonrpc": "2.0", "method": method, "params": params});
+            agent.received(&line.to_string());
+            agent.state()["sessions"][0]["activity"]["what"].clone()
+        };
+        let update = |update: Value| json!({"sessionId": "a", "update": update});
+        let thought = update(json!({"sessionUpdate": "agent_thought_chunk"}));
+        assert_eq!(said("session/update", thought.clone()), Value::Null);
+        agent.started("a");
+        assert_eq!(agent.state()["sessions"][0]["activity"]["what"], "Working");
+        assert_eq!(said("session/update", thought), "Thinking");
+        let call = json!({"sessionUpdate": "tool_call", "toolCallId": "1", "name": "bash",
+            "title": "cargo test", "status": "pending"});
+        assert_eq!(
+            said("session/update", update(call)),
+            "Running bash cargo test"
+        );
+        let going = json!({"sessionUpdate": "tool_call_update", "toolCallId": "1", "status": "in_progress"});
+        assert_eq!(
+            said("session/update", update(going)),
+            "Running bash cargo test"
+        );
+        let done =
+            json!({"sessionUpdate": "tool_call_update", "toolCallId": "1", "status": "completed"});
+        assert_eq!(said("session/update", update(done)), "Working");
+        let wait = json!({"sessionId": "a", "text": "Retrying in 12s", "delayMs": 12000});
+        assert_eq!(said(STATUS, wait), "Retrying in");
+        let activity = &agent.state()["sessions"][0]["activity"];
+        let (since, until) = (activity["since"].as_u64(), activity["until"].as_u64());
+        assert_eq!(until.unwrap() - since.unwrap(), 12000);
+        let plain = json!({"sessionId": "a", "text": "Compacting 2s"});
+        assert_eq!(said(STATUS, plain), "Compacting 2s");
+        agent.ended("a", "end_turn");
+        assert_eq!(agent.state()["sessions"][0]["activity"], Value::Null);
     }
 
     #[test]

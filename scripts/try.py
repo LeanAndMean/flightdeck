@@ -67,6 +67,9 @@ KEYED = [
         [{'call': 'write', 'arguments': {'path': '../made.py', 'content': 'print("made")\n'}}],
         [{'call': 'mcp_call', 'arguments': {'server': 'notes', 'tool': 'lookup', 'arguments': {'note': 'first'}}}],
         [{'text': 'Done outside.'}]]),
+    # Its command waits for the journey, which sees what it does from the overview.
+    (('WORKING-JOURNEY',), [[{'call': 'bash', 'arguments': {'command': 'while [ ! -e go-working ]; do sleep 0.1; done'}}],
+                            [{'text': 'Worked.'}]]),
     (('TERMINAL-JOURNEY',), [[{'text': 'Typed in a terminal.'}]]),
     (('ZED-JOURNEY',), [[{'text': 'Typed in Zed.'}]]),
     (('PICK-JOURNEY',), [[{'call': 'get_scramjet_user_input', 'arguments': {
@@ -1208,6 +1211,20 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.keyboard.press('Control+o')
         expect(counted.locator('.output')).to_have_text('\n'.join(str(n) for n in range(1, 13)))
         other.keyboard.press('Control+o')
+        # The overview says what a working session does now: its running call.
+        other.fill('#prompt', 'Wait for a file (WORKING-JOURNEY)')
+        other.click('#send')
+        expect(other.locator('#ask')).to_be_visible()
+        other.click('#ask-buttons button.primary')
+        expect(other.locator('.tool.in_progress')).to_have_count(1)
+        other.click('#brand')
+        doing = other.locator('#working li.session .doing')
+        expect(doing).to_have_text(re.compile(r'^Running bash while \[ ! -e go-working \]; do sleep 0\.1; done( \d+s)?$'), timeout=15000)
+        shot(other, 'overview-working')
+        open(os.path.join(home_project, 'go-working'), 'w').close()
+        expect(other.locator('#working li.session')).to_have_count(0, timeout=15000)
+        other.go_back()
+        expect(other.locator('.item.agent').last).to_have_text('Worked.')
         # An approval shows the call as its card would, whole: an edit's diff, a write's file, and
         # the input as JSON only for an MCP tool's call.
         other.fill('#prompt', 'Change things outside (OUTSIDE-JOURNEY)')
