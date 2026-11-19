@@ -306,6 +306,7 @@ function live(event) {
     renderList();
   }
   if (event.kind === 'acp' && event.message.method === EXT + 'watch_ended') s.watchEnded = event.message.params.message;
+  track(s, event);
   if (event.kind === 'prompt' || event.kind === 'job') {
     s.running = true;
     s.question = null;
@@ -376,7 +377,6 @@ function apply(s, event) {
       break;
     }
     case 'turn':
-      s.status = '';
       unqueued(s, event);
       if (event.job === 'compact') {
         // Cancelled (-32800): the compaction's own update says so.
@@ -437,7 +437,6 @@ function unqueued(s, event) {
 function message(s, m) {
   if (m.method === 'session/update') return update(s, m.params.update);
   if (m.method === EXT + 'queued') return queued(s, m.params);
-  if (m.method === EXT + 'status') s.status = m.params.text || '';
   if (m.method === EXT + 'user_command') {
     const p = m.params;
     if (p.result === undefined) {
@@ -495,7 +494,6 @@ function update(s, u) {
       break;
     }
     case 'agent_message_chunk': {
-      s.status = '';
       const node = item(s, 'a' + u.messageId, () => Object.assign(el('div', 'item agent md'), {raw: ''}));
       node.raw += chunkText(u.content);
       later(node);
@@ -1256,10 +1254,50 @@ async function build(s) {
   return s.loading;
 }
 
-function waitingSince(since) {
+function elapsed(since) {
   const seconds = Math.max(0, Math.floor((Date.now() - since) / 1000));
-  return 'Waiting for you' + (seconds === 0 ? '' : seconds < 60 ? ' ' + seconds + 's'
-    : ' ' + Math.floor(seconds / 60) + 'm ' + String(seconds % 60).padStart(2, '0') + 's');
+  return seconds === 0 ? '' : seconds < 60 ? ' ' + seconds + 's'
+    : ' ' + Math.floor(seconds / 60) + 'm ' + String(seconds % 60).padStart(2, '0') + 's';
+}
+
+function waitingSince(since) {
+  return 'Waiting for you' + elapsed(since);
+}
+
+function doing(what) {
+  return {what, since: Date.now(), until: null, escape: 'interrupt'};
+}
+
+// What the turn does now, as the full screen's status line words it, from when the page learned
+// of it. The page cannot see a call being written (the full screen's `Preparing NAME`).
+function track(s, event) {
+  if (event.kind === 'prompt' || event.kind === 'job') {
+    if (!s.activity) s.activity = doing('Working');
+    return;
+  }
+  if (event.kind === 'turn') {
+    if (!event.running) s.activity = null;
+    return;
+  }
+  if (event.kind !== 'acp' || !s.activity) return;
+  const m = event.message;
+  if (m.method === EXT + 'status') {
+    const p = m.params;
+    // A wait's text ends with its seconds left, which the line counts down.
+    s.activity = {what: p.delayMs ? p.text.replace(/ \d+s$/, '') : p.text, since: Date.now(),
+      until: p.delayMs ? Date.now() + p.delayMs : null, escape: p.state === 'waiting' ? 'interrupt' : 'cancel'};
+    return;
+  }
+  const u = m.method === 'session/update' && m.params.update;
+  if (!u) return;
+  const what = {agent_thought_chunk: 'Thinking', agent_message_chunk: 'Responding'}[u.sessionUpdate]
+    || u.sessionUpdate === 'tool_call_update' && {in_progress: 'Running', completed: 'Working', failed: 'Working'}[u.status];
+  if (what && (s.activity.what !== what || s.activity.until)) s.activity = doing(what);
+}
+
+function activityLine(a) {
+  const left = a.until ? ' ' + Math.max(0, Math.ceil((a.until - Date.now()) / 1000)) + 's' : elapsed(a.since);
+  return a.what + left + ' (Esc to ' + a.escape + ')';
 }
 
 // When the session's oldest approval or question still waiting came.
@@ -1273,27 +1311,42 @@ function askedSince(s) {
   return since;
 }
 
-// As the full screen's status line: the wait while the turn asks, and from a turn's end until
-// the user sends or types.
+// As the full screen's status line: what the turn does after a spinner, the wait while the turn
+// asks, and from a turn's end until the user sends or types. `[spinning, text]`.
 function statusLine(s) {
   if (s.running) {
     const since = askedSince(s);
-    return since === null ? s.status || 'Working…' : waitingSince(since);
+    if (since !== null) return [false, waitingSince(since)];
+    return [true, activityLine(s.activity || doing('Working'))];
   }
-  if (s.bash) return 'Running a ! command…';
-  if (!s.handed) return '';
-  return waitingSince(s.handed);
+  if (s.bash) return [false, 'Running a ! command…'];
+  if (!s.handed) return [false, ''];
+  return [false, waitingSince(s.handed)];
+}
+
+const SPINNER = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏';
+
+function drawStatus(s) {
+  const [spinning, text] = statusLine(s);
+  const box = $('status');
+  if (!spinning) {
+    if (box.textContent !== text || box.firstElementChild) box.textContent = text;
+    return;
+  }
+  if (!box.firstElementChild) box.replaceChildren(el('span', 'spinner'), document.createTextNode(''));
+  box.firstChild.textContent = SPINNER[Math.floor(Date.now() / 80) % SPINNER.length];
+  box.lastChild.textContent = ' ' + text;
 }
 
 function refreshStatus() {
   const s = sessions.get(current);
-  if (s && s.watched === null) $('status').textContent = statusLine(s);
+  if (s && s.watched === null) drawStatus(s);
 }
 
 setInterval(() => {
   const s = sessions.get(current);
-  if (s && (s.handed && !s.running || s.running && askedSince(s) !== null)) refreshStatus();
-}, 1000);
+  if (s && (s.running || s.handed)) refreshStatus();
+}, 80);
 
 function renderControls() {
   const s = sessions.get(current);
@@ -1311,7 +1364,7 @@ function renderControls() {
   }
   $('send').hidden = false;
   $('cancel').hidden = !s.running && !s.bash;
-  $('status').textContent = statusLine(s);
+  drawStatus(s);
   $('place-text').textContent = $('place').title = s.cwd + (s.title ? ' \u2022 ' + s.title : '');
   renderUsage(s);
   const asking = !!s.question && !s.running;
@@ -2811,6 +2864,13 @@ $('prompt').onkeydown = (event) => {
   }
   event.preventDefault();
 };
+
+// Escape stops the turn, as in the full screen, but where it closes a dialog or the `/` menu.
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog[open]')) return;
+  const s = sessions.get(current);
+  if (s && s.watched === null && (s.running || s.bash)) $('cancel').click();
+});
 
 $('cancel').onclick = () => {
   const s = sessions.get(current);

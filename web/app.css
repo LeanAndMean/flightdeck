@@ -215,6 +215,7 @@ details > summary::-webkit-details-marker { display: none; }
 .shell-output { border-left: 2px solid var(--line); margin-left: 1ch; padding-left: 1ch; max-height: 24em; overflow: auto; color: var(--muted); }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); font-size: 1em; }
 #status { padding: 0 1ch; color: var(--dim); min-height: 1.35em; }
+#status .spinner { color: var(--accent); }
 #watching { padding: .5em 1ch calc(.6em + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); color: var(--dim); }
 /* The message box between two rules after a "> ", as the full screen's editor; what it sends with below it.
    The rules are quiet until the box has the focus. */

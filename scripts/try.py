@@ -485,6 +485,8 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(page.locator('.tool.completed')).to_be_visible()
         expect(page.locator('#status')).not_to_contain_text('Waiting for you')
         expect(page.locator('.item.agent').last).to_contain_text('streams slowly')
+        expect(page.locator('#status')).to_have_text(re.compile(r'^[\u2800-\u28ff] Responding( \d+s)? \(Esc to interrupt\)$'))
+        expect(page.locator('#status .spinner')).to_have_count(1)
         shot(page, 'streaming')
         # Back in the middle of the turn: the page reloads and catches up from the relay.
         page.reload()
@@ -722,7 +724,8 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('#cancel')).to_be_visible()
         expect(other.locator('#status')).to_contain_text('! command')
         shot(other, 'bang-running')
-        other.click('#cancel')
+        # Escape stops it, as in the full screen.
+        other.keyboard.press('Escape')
         expect(other.locator('.item.notice').last).to_have_text('Stopped')
         expect(other.locator('#cancel')).to_be_hidden()
         # Every command offered, the longest descriptions cut at the page's width rather than widening it.

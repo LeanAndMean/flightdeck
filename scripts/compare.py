@@ -38,6 +38,11 @@ CASES = {
     'thinking': [[{'thinking': 'The user wants **the notes**.\nI should read `notes.txt` first.'},
                   {'text': 'I will read the notes.'}, {'call': 'read', 'arguments': {'path': 'notes.txt'}}],
                  [{'thinking': 'Four lines.'}, {'text': 'Read.'}]],
+    # With `--wait 3`, both sides are caught mid-reply.
+    'stream': [[{'text': 'The notes have **four lines**. Here is what each one says, and how they relate:\n\n'
+                          '1. The first line, `one`, opens the file.\n2. The second line, `two`, follows it.\n'
+                          '3. The third and fourth lines close it, and nothing comes after them in the file at all.',
+                  'pace': 0.25}]],
     'edit': [[{'call': 'edit', 'arguments': {'path': 'notes.txt', 'edits': [{'oldText': 'two\nfour', 'newText': '2\nthree\nfour'}]}}],
              [{'text': 'Edited.'}]],
 }

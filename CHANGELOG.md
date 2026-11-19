@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.45.0 — 2026-11-19
+
+### Changed
+
+- The status line says what a turn does as the full screen's does: a spinner in the accent color, then `Working`, `Waiting for reply`, `Thinking`, `Responding` or `Running`, the seconds since it began (counted from when the page learned of it), and `(Esc to interrupt)`, or `(Esc to cancel)` during a compaction or a wait to retry, whose seconds count down. Escape stops the turn or a `!` command, as there, but where it closes a dialog or the `/` menu.
+
 ## 0.44.0 — 2026-11-19
 
 ### Changed
