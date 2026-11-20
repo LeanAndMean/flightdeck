@@ -7,7 +7,7 @@ and Flightdeck in front of it on a free local port.
 `browser` drives headless Chromium through a journey (sign in, a session, a turn with a
 permission, a reload in the middle of a turn, notifications, an edit's and a new file's diffs, images attached and sent, `!` commands, `/compact`, a saved
 session reopened, its tree: going back to edit a prompt, a label, a fork; a question answered,
-`/branch`, `/usage`, `/rename`, `/export`, `/reload`, `/status`, `/model`, `/autopilot`, `/new`,
+`/branch`, `/usage`, `/rename`, `/export`, `/reload`, `/status`, `/model`, `/hotkeys`, `/autopilot`, `/new`,
 `/resume`, `/mcp`, `/sandbox`, a subagent call's children, a long output previewed, the saved list paged, filtered and a session deleted) and saves screenshots
 in the scratch directory, whose path is printed; it is removed only by hand. `FLIGHTDECK_CHROMIUM`
 names a Chromium other than Playwright's own. `markdown` renders the `MARKDOWN` cases in Chromium
@@ -1083,6 +1083,16 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.fill('#prompt', '/model Scripted model')
         other.click('#send')
         expect(other.locator('.item.notice').last).to_have_text('Model: scripted/scripted')
+        # /hotkeys (and /help) list the page's own keys, as the full screen prints its list.
+        other.fill('#prompt', '/help')
+        other.click('#send')
+        keys = other.locator('.item.notice.hotkeys').last
+        expect(keys.locator('.heading').first).to_have_text('Keyboard Shortcuts')
+        expect(keys.locator('.heading')).to_contain_text(['Editing', 'Other', 'Lists', 'In next steps and questions', 'In /tree'])
+        expect(keys.locator('code', has_text='Ctrl+O').first).to_be_visible()
+        row = keys.locator('.keys').first.evaluate('g => getComputedStyle(g).display')
+        assert row == 'grid', row
+        shot(other, 'hotkeys')
         # Shift+Tab and Ctrl+L as the full screen's: the next thinking level, the model list.
         other.locator('#prompt').focus()
         other.keyboard.press('Shift+Tab')

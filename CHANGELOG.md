@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.71.0 — 2026-11-20
+
+### Added
+
+- `/hotkeys` (and `/help`, `/keymap`) lists the page's keyboard shortcuts in the conversation, as the full screen prints its list: bold headings, each section's keys in a column. The keys are the page's own, as a browser keeps some of Scramjet's; it no longer answers that the command runs only on Scramjet's own screen.
+
 ## 0.70.0 — 2026-11-20
 
 ### Added

@@ -249,6 +249,11 @@ details > summary::-webkit-details-marker { display: none; }
 .tool .diff .del, #ask-body .diff .del { color: var(--bad); }
 .tool .diff .add, #ask-body .diff .add { color: var(--good); }
 .notice { color: var(--dim); }
+/* `/hotkeys` as the full screen prints it: bold headings, each section's keys in a column. */
+.hotkeys .heading { font-weight: bold; margin-top: 1.35em; }
+.hotkeys .heading:first-child { margin-top: 0; }
+.hotkeys .keys { display: grid; grid-template-columns: max-content 1fr; column-gap: 2ch; margin-left: 2ch; }
+.hotkeys .heading-note { margin-top: 1.35em; }
 /* The full screen's header banner, in its colors. */
 .banner .name { color: var(--accent); }
 .banner .version, .banner .key, .banner .list { color: var(--dim); }

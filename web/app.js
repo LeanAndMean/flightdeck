@@ -2741,7 +2741,8 @@ const BUILTINS = [{name: 'branch', description: 'Go on in a new session with the
 {name: 'add-dir', description: 'Let the agent change another directory too, for this session',
   input: {hint: '<directory>'}},
 {name: 'login', description: 'Sign in to a provider'},
-{name: 'logout', description: 'Sign out of a provider'}];
+{name: 'logout', description: 'Sign out of a provider'},
+{name: 'hotkeys', description: 'Show all keyboard shortcuts'}];
 
 function typedAction(text) {
   const bang = /^\s*(!!?)([\s\S]*)$/.exec(text);
@@ -2818,6 +2819,7 @@ function typedAction(text) {
   }
   if (/^\s*\/fork\s*$/.test(text)) return {what: '/fork', run: openTree};
   if (/^\s*\/(?:status|session)\s*$/.test(text)) return {what: '/status', run: showStatus};
+  if (/^\s*\/(?:hotkeys|help|keymap)\s*$/.test(text)) return {what: '/hotkeys', run: showHotkeys};
   return null;
 }
 
@@ -2887,6 +2889,64 @@ function showStatus(sessionId) {
   for (const option of s.configOptions) lines.push(option.name + ': ' + shown(option));
   if (s.usage) lines.push('Context: ' + context(s.usage).text);
   say(sessionId, lines.join('\n'));
+}
+
+// `/hotkeys` as the full screen prints it, with the page's own keys: a browser keeps some of
+// Scramjet's (Ctrl+T, Ctrl+P, Ctrl+D), and Scramjet's keybindings file does not reach the page.
+function hotkeySections() {
+  const enter = touchKeyboard.matches
+    ? [['Ctrl+Enter', 'Send message (during a turn: steer)'], ['Enter', 'New line']]
+    : [['Enter', 'Send message (during a turn: steer)'], ['Shift+Enter', 'New line']];
+  return [
+    ['Editing', enter.concat([
+      ['Up / Down', 'Browse your earlier messages, from the first or last row'],
+      ['Alt+Enter', 'Queue follow-up message (or send)']])],
+    ['Other', [
+      ['Escape', 'Cancel autocomplete / interrupt the turn'],
+      ['Shift+Tab', 'Cycle thinking level'],
+      ['Ctrl+L', 'Open model selector'],
+      ['Ctrl+O', 'Toggle tool output expansion'],
+      ['/', 'Slash commands'],
+      ['@', "A file of the project"],
+      ['!', 'Run bash command'],
+      ['!!', 'Run bash command (excluded from context)']]],
+    ['Lists', [
+      ['Up / Down', 'Move selection'],
+      ['Tab / Enter', 'Choose the selected row'],
+      ['Escape', 'Cancel']]],
+    ['In next steps and questions', [
+      ['Up / Down', 'Move selection'],
+      ['Home / End', 'Select the first / last row'],
+      ['Enter', 'Choose the selected row'],
+      ['Tab', 'Run the step in a fresh session, or in this one'],
+      ['Left / Right', "Cycle the step's model"],
+      ['Shift+Tab', "Cycle the step's thinking level"],
+      ['Escape', 'Later: close, the request kept']]],
+    ['In /tree', [
+      ['Up / Down', 'Move selection'],
+      ['Page Up / Page Down', 'Move selection a page'],
+      ['Ctrl+Left / Alt+Left', 'Fold the branch, or up to the one before'],
+      ['Ctrl+Right / Alt+Right', 'Unfold the branch, or down to the next'],
+      ['Ctrl+O / Ctrl+Shift+O', 'Next / previous filter'],
+      ['Enter', 'Go back to the entry'],
+      ['Escape', 'Cancel']]]];
+}
+
+function showHotkeys(sessionId) {
+  const s = sessions.get(sessionId);
+  if (!s) return;
+  const node = el('div', 'item notice hotkeys');
+  node.append(el('div', 'heading', 'Keyboard Shortcuts'));
+  for (const [heading, rows] of hotkeySections()) {
+    node.append(el('div', 'heading', heading));
+    const grid = el('div', 'keys');
+    for (const [keys, what] of rows) grid.append(el('code', '', keys), el('span', '', what));
+    node.append(grid);
+  }
+  node.append(el('div', 'heading-note', "These are Flightdeck's keys; Scramjet's keybindings file does not change them. " +
+    "For Ctrl+T, check Hide the model's thinking under This browser."));
+  s.view.append(node);
+  if (sessionId === current) scrollDown();
 }
 
 async function newSession(cwd, title) {
