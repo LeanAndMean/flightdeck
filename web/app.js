@@ -177,6 +177,7 @@ async function choose(name) {
   clearTimeout(retry);
   if (source) source.close();
   closeAsk();
+  leave();
   sessions.clear();
   asked.clear();
   current = null;
@@ -347,6 +348,7 @@ function idOf(event) {
 function live(event) {
   const id = idOf(event);
   if (event.kind === 'exited') {
+    leave();
     sessions.clear();
     asked.clear();
     closeAsk();
@@ -1726,6 +1728,7 @@ async function watchTerminal(on, t) {
 }
 
 function showList(replace) {
+  leave();
   if (current) previous = current;
   current = null;
   localStorage.removeItem(keyed('current'));
@@ -1840,6 +1843,7 @@ $('reload-settings').onclick = async () => {
 async function select(id, keepList) {
   const s = sessions.get(id);
   if (!s) return;
+  if (id !== current) leave();
   current = id;
   atOverview = false;
   localStorage.setItem(keyed('current'), id);
@@ -4052,15 +4056,37 @@ $('prompt').oninput = () => {
   renderCommands();
 };
 
-// As the full screen's Up and Down: the session's prompts and `!` commands, oldest first, from
-// the first row and the last; the text typed is kept until Down comes back to it.
+// As the full screen's Up and Down: prompts and `!` commands, oldest first, from the first row
+// and the last; the text typed is kept until Down comes back to it.
 let browsing = null;
 
-function recalled(s) {
+// Each session's own prompts, then before them those of the sessions this page showed earlier
+// (on any machine, the last left nearest), as the full screen's Up keeps every session's its
+// process opened.
+let left = [];
+
+function own(s) {
   const past = [];
   for (const node of [...s.view.children, ...s.queue.children]) {
     const typed = node.classList.contains('user') ? node.typed ?? node.textContent : node.typed;
-    if (typed && typed.trim() && past[past.length - 1] !== typed) past.push(typed);
+    if (typed && typed.trim()) past.push(typed);
+  }
+  return past;
+}
+
+function leave() {
+  const s = sessions.get(current);
+  if (!s) return;
+  const key = machine + '\n' + current;
+  left = left.filter((earlier) => earlier.key !== key);
+  left.push({key, s});
+}
+
+function recalled(s) {
+  const key = machine + '\n' + s.id;
+  const past = [];
+  for (const typed of [...left.filter((earlier) => earlier.key !== key).flatMap((earlier) => own(earlier.s)), ...own(s)]) {
+    if (past[past.length - 1] !== typed) past.push(typed);
   }
   return past;
 }

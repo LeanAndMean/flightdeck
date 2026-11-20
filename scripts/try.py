@@ -1716,6 +1716,14 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('#prompt')).to_be_visible()
         assert re.search(r'#/m/[^/]+/s/[^/]+$', other.url) and '#/m/far/' not in other.url, other.url
         expect(other.locator('#open li.session')).to_have_count(2)
+        # Up in a session with no prompts yet: those of the sessions this page showed before, the last left first.
+        other.press('#prompt', 'ArrowUp')
+        expect(other.locator('#prompt')).to_have_value('Run a command over there')
+        other.press('#prompt', 'ArrowUp')
+        expect(other.locator('#prompt')).not_to_have_value('Run a command over there')
+        other.press('#prompt', 'ArrowDown')
+        other.press('#prompt', 'ArrowDown')
+        expect(other.locator('#prompt')).to_have_value('')
         other.go_back()
         other.go_back()
         expect(other).to_have_url(FAR_SESSION)

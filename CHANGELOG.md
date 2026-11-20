@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.75.0 — 2026-11-20
+
+### Changed
+
+- Up in the message box recalls, after the shown session's own prompts, those of the sessions this page showed before it (on any machine, the last left nearest), as the full screen's Up keeps the prompts of every session its process opened.
+
 ## 0.74.0 — 2026-11-20
 
 ### Added
