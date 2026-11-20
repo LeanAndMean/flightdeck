@@ -239,11 +239,11 @@ details > summary::-webkit-details-marker { display: none; }
 .child .call { overflow-wrap: anywhere; }
 .child .call::before { content: '\2192\00A0'; color: var(--dim); }
 .child .warning, .child .error { color: var(--warn); }
-/* A diff on the page's own background, so its colors read the same in every band. */
-.tool .diff, #ask-body .diff { color: var(--fg); background: var(--bg); padding: .2em 0; }
+/* As tinted draws a diff: its marks' colors alone, on the card's band. */
+.tool .diff, #ask-body .diff { color: var(--muted); }
 .tool .diff .path, #ask-body .path { color: var(--dim); }
-.tool .diff .del, #ask-body .diff .del { color: var(--bad); background: color-mix(in srgb, var(--bad) 14%, transparent); }
-.tool .diff .add, #ask-body .diff .add { color: var(--good); background: color-mix(in srgb, var(--good) 14%, transparent); }
+.tool .diff .del, #ask-body .diff .del { color: var(--bad); }
+.tool .diff .add, #ask-body .diff .add { color: var(--good); }
 .notice { color: var(--dim); }
 /* The full screen's header banner, in its colors. */
 .banner .name { color: var(--accent); }

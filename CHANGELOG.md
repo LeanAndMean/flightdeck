@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.68.1 — 2026-11-20
+
+### Fixed
+
+- An edit's diff is drawn as Scramjet's tinted look draws it: on its card's band, unchanged lines muted, removed and added ones in their colors alone, with no band of their own; the same in an approval.
+
 ## 0.68.0 — 2026-11-20
 
 ### Changed
