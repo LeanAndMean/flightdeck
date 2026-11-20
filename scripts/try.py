@@ -1209,6 +1209,14 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         for n in range(50):
             copy = os.path.join(os.path.dirname(first), '1000000000%03d-1.jsonl' % n)
             shutil.copyfile(first, copy)
+            if n in (48, 49):
+                # The newest three a next steps' chain, each started by the one before.
+                with open(copy) as f:
+                    header, rest = f.readline(), f.read()
+                header = json.loads(header)
+                header.update(parentSession=copy.replace('%03d-1' % n, '%03d-1' % (n - 1)), nextStep=True)
+                with open(copy, 'w') as f:
+                    f.write(json.dumps(header) + '\n' + rest)
             os.utime(copy, (1600000000 + n, 1600000000 + n))
         # The saved list is the machine's place, the session's line leading there.
         other.click('#crumbs button')
@@ -1216,6 +1224,14 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.click('#refresh')
         saved = other.locator('#saved li.session')
         expect(saved).to_have_count(50)
+        shot(other, 'saved-chain')
+        for n, label in (('049', 'chain 3/3'), ('048', 'chain 2/3'), ('047', 'chain 1/3')):
+            other.fill('#saved-filter', '1000000000' + n)
+            expect(saved.locator('.where')).to_have_text(re.compile(r' · %s · \d+y$' % label))
+        other.fill('#saved-filter', '1000000000046')
+        expect(saved.locator('.where')).to_have_text(re.compile(r' · \d+y$'))
+        expect(saved.locator('.where')).not_to_contain_text('chain')
+        other.fill('#saved-filter', '')
         other.click('#saved-more')
         expect(saved).to_have_count(53)
         expect(other.locator('#saved-more')).to_be_hidden()

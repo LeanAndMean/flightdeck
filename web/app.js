@@ -1155,12 +1155,12 @@ function name(s) {
 
 // A saved session's row: a mark's room, the name and an action on one line, then where it is,
 // cut from its start so the project's own name stays in sight.
-function sessionRow(title, cwd, when) {
+function sessionRow(title, cwd, when, chain) {
   const row = el('li', 'session');
   row.append(el('span', 'mark', ''), el('div', 'name', title));
   row.lastChild.title = title;
   const where = el('div', 'where');
-  where.append(el('bdi', '', cwd + (when ? ' · ' + age(when) : '')));
+  where.append(el('bdi', '', [cwd, chain, when && age(when)].filter(Boolean).join(' · ')));
   where.title = cwd + (when ? '\n' + new Date(when).toLocaleString() : '');
   row.append(where);
   return row;
@@ -1587,15 +1587,40 @@ function age(when) {
   return Math.floor(days / 365) + 'y';
 }
 
+// Each listed step of a next steps' chain (`parentSession`) as `/resume`'s flat list labels it,
+// `chain N/M`, counted among the sessions read; a chain with one step read is none.
+function chainLabels(rows) {
+  const at = new Map(rows.map((row, index) => [row.sessionId, index]));
+  const before = rows.map((row) => at.get((((row._meta || {})[META] || {}).parentSession)));
+  const first = [], place = [], length = [], size = [];
+  rows.forEach((_, index) => {
+    let step = index;
+    place[index] = 1;
+    while (before[step] !== undefined && place[index] <= rows.length) {
+      step = before[step];
+      place[index] += 1;
+    }
+    first[index] = step;
+    length[step] = Math.max(length[step] || 0, place[index]);
+    size[step] = (size[step] || 0) + 1;
+  });
+  const labels = new Map();
+  rows.forEach((row, index) => {
+    if (size[first[index]] > 1) labels.set(row.sessionId, 'chain ' + place[index] + '/' + length[first[index]]);
+  });
+  return labels;
+}
+
 function renderSaved() {
   const list = $('saved');
+  const chains = chainLabels(saved.rows);
   const wanted = $('saved-filter').value.trim().toLowerCase();
   const shown = saved.rows.filter((row) => !wanted ||
     ((row.title || '') + '\n' + row.cwd + '\n' + row.sessionId).toLowerCase().includes(wanted));
   list.replaceChildren();
   for (const row of shown) {
     const open = sessions.has(row.sessionId);
-    const item = sessionRow(row.title || row.sessionId, row.cwd, row.updatedAt);
+    const item = sessionRow(row.title || row.sessionId, row.cwd, row.updatedAt, chains.get(row.sessionId));
     item.insertBefore(open ? el('span', 'tag', 'Open here') : deleteButton(row), item.querySelector('.where'));
     item.onclick = () => reopen(row);
     list.append(item);

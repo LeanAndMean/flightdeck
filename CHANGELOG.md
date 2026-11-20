@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.72.0 — 2026-11-20
+
+### Added
+
+- The machine's saved sessions say which are steps of a next steps' chain, `chain N/M` before their age, as the full screen's `/resume` lists them by default (`resumeChains` `flat`), counted among the sessions read so far.
+
 ## 0.71.0 — 2026-11-20
 
 ### Added
