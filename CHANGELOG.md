@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.65.0 — 2026-11-20
+
+### Changed
+
+- The light colors are Scramjet's `scramjet-light` theme, in place of `pi-light`'s, and dark is the page's own default: `scramjet-dark`, with `scramjet-light` where the browser prefers light.
+
 ## 0.64.0 — 2026-11-19
 
 ### Changed

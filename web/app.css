@@ -1,28 +1,29 @@
 /* A terminal's look, close to Scramjet's full screen: one monospace font, dense lines, blocks as
-   bands of color across the width, square edges. Colors from Scramjet's scramjet-dark and
-   pi-light themes; fonts only those installed (the CSP loads none). Reasons: docs/DESIGN.md. */
+   bands of color across the width, square edges. Colors from Scramjet's scramjet-dark theme,
+   scramjet-light where the browser prefers light; fonts only those installed (the CSP loads
+   none). Reasons: docs/DESIGN.md. */
 :root {
   color-scheme: light dark;
   --mono: ui-monospace, "Cascadia Mono", "Cascadia Code", "SF Mono", Menlo, Consolas, "DejaVu Sans Mono",
     "Liberation Mono", "Noto Sans Mono", monospace;
-  --bg: #f7f7f7; --fg: #1e1e1e; --dim: #595959; --muted: #505050; --line: #8c8c8c;
-  --accent: #2b5f5f; --border: #2d5a8a; --heading: #6b4b0a; --link: #2d5a8a;
-  --good: #2d552d; --bad: #992d2d; --warn: #6b4b0a;
-  --user: #e2e2e2; --tool: #e4e4ec; --tool-ok: #dbe7db; --tool-bad: #ecdede; --custom: #e2dcee; --selected: #d4d4e0;
-  --on-accent: #fff; --rule: #d4d4d4;
-  --code: #2d552d; --fence: #505050; --s-comment: #006000; --s-keyword: #0000b8; --s-function: #5a3d0a;
-  --s-variable: #001060; --s-string: #8a1010; --s-number: #085040; --s-type: #185a70;
+  --bg: #0c0c0c; --fg: #cccccc; --dim: #818b9d; --muted: #8b95a7; --line: #606a78;
+  --accent: #38e1ff; --border: #5b8cff; --heading: #ff9e5a; --link: #5b8cff;
+  --good: #3fd88a; --bad: #ff5f6d; --warn: #ffcc66;
+  --user: #161b26; --tool: #12151d; --tool-ok: #12241b; --tool-bad: #26141a; --custom: #1a1628; --selected: #1f2736;
+  --on-accent: #0c0c0c; --rule: #232831;
+  --code: #cccccc; --fence: #606a78; --s-comment: #818b9d; --s-keyword: #569cd6; --s-function: #ff9e5a;
+  --s-variable: #a679e0; --s-string: #98c379; --s-number: #ff9e5a; --s-type: #38e1ff;
   --control: calc(1.35em + .5em + 2px);
   font: 14px/1.35 var(--mono);
 }
-@media (prefers-color-scheme: dark) {
-  :root { --bg: #0c0c0c; --fg: #cccccc; --dim: #818b9d; --muted: #8b95a7; --line: #606a78;
-    --accent: #38e1ff; --border: #5b8cff; --heading: #ff9e5a; --link: #5b8cff;
-    --good: #3fd88a; --bad: #ff5f6d; --warn: #ffcc66;
-    --user: #161b26; --tool: #12151d; --tool-ok: #12241b; --tool-bad: #26141a; --custom: #1a1628; --selected: #1f2736;
-    --on-accent: #0c0c0c; --rule: #232831;
-    --code: #cccccc; --fence: #606a78; --s-comment: #818b9d; --s-keyword: #569cd6; --s-function: #ff9e5a;
-    --s-variable: #a679e0; --s-string: #98c379; --s-number: #ff9e5a; --s-type: #38e1ff; }
+@media (prefers-color-scheme: light) {
+  :root { --bg: #f7f8fa; --fg: #292f3f; --dim: #646d7e; --muted: #566071; --line: #9aa2b0;
+    --accent: #007c92; --border: #2b5be4; --heading: #bc5100; --link: #2b5be4;
+    --good: #007b47; --bad: #cd2641; --warn: #8b6404;
+    --user: #dfebf8; --tool: #e5edf7; --tool-ok: #d5f0dd; --tool-bad: #fbdee0; --custom: #e9e1fb; --selected: #cfe0f3;
+    --on-accent: #f7f8fa; --rule: #dde2ea;
+    --code: #292f3f; --fence: #9aa2b0; --s-comment: #646d7e; --s-keyword: #2369bb; --s-function: #bc5100;
+    --s-variable: #893ce1; --s-string: #3d7900; --s-number: #bc5100; --s-type: #007c92; }
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--fg); height: 100dvh; display: flex; flex-direction: column; }
