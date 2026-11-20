@@ -2,6 +2,7 @@
 
 use crate::agent::{Agent, Event};
 use crate::peers::Peers;
+use crate::place::place;
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, Query, Request, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
@@ -227,6 +228,16 @@ async fn state(State(app): State<Arc<App>>) -> Json<Value> {
         _ => json!([]),
     };
     let mut state = app.agent.state();
+    let cwds: Vec<String> = (state["sessions"].as_array().into_iter().flatten())
+        .map(|s| s["cwd"].as_str().unwrap_or_default().to_owned())
+        .collect();
+    let places = tokio::task::spawn_blocking(move || cwds.iter().map(|cwd| place(cwd)).collect());
+    let places: Vec<String> = places.await.unwrap_or_default();
+    if let Some(sessions) = state["sessions"].as_array_mut() {
+        for (session, place) in sessions.iter_mut().zip(places) {
+            session["place"] = json!(place);
+        }
+    }
     state["terminals"] = terminals;
     state["machine"] = json!(app.machine);
     state["project"] = json!(app.project);

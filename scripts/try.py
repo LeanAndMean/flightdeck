@@ -993,7 +993,15 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('#figures .between').last).to_be_visible()
         expect(other.locator('#options .mark')).to_have_text('\u258c')
         expect(other.locator('#options .drawn')).to_have_text(['scripted'])
-        expect(other.locator('#place')).to_contain_text(os.path.join(work, 'home', 'project'))
+        # The directory with its Git branch, as the full screen's footer, read again after a checkout.
+        repo = os.path.join(work, 'home', 'project')
+        git = lambda *args: subprocess.run(['git', *args], cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
+        checked_out = git('symbolic-ref', '--short', 'HEAD')
+        expect(other.locator('#place-text')).to_have_text(repo + ' (' + checked_out + ')')
+        git('symbolic-ref', 'HEAD', 'refs/heads/flightdeck-topic')
+        expect(other.locator('#place-text')).to_have_text(repo + ' (flightdeck-topic)', timeout=10000)
+        git('symbolic-ref', 'HEAD', 'refs/heads/' + checked_out)
+        expect(other.locator('#place-text')).to_have_text(repo + ' (' + checked_out + ')', timeout=10000)
         shot(other, 'branch-summarized')
         # /branch: the whole conversation goes on in a new session, named; then /usage.
         other.type('#prompt', '/bra')

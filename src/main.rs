@@ -1,6 +1,7 @@
 mod agent;
 mod highlight;
 mod peers;
+mod place;
 mod web;
 
 use std::net::SocketAddr;

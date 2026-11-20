@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.73.0 — 2026-11-20
+
+### Added
+
+- A session's footer names its directory with `~` for the home directory and the Git branch checked out there, as the full screen's: each machine's server reads them for its own open sessions, the branch again with every state the page reads.
+
 ## 0.72.0 — 2026-11-20
 
 ### Added

@@ -228,7 +228,7 @@ function start(state) {
   for (const id of [...sessions.keys()]) if (!open.has(id)) sessions.delete(id);
   for (const s of state.sessions) {
     const known = session(s.sessionId);
-    Object.assign(known, {cwd: s.cwd, title: s.title, running: s.running, question: s.question || null,
+    Object.assign(known, {cwd: s.cwd, place: s.place || null, title: s.title, running: s.running, question: s.question || null,
       watched: s.watched ?? null, watchEnded: s.watchEnded || null, handed: s.running ? null : s.endedAt || null});
   }
   const before = new Map(asked);
@@ -1233,6 +1233,7 @@ async function gather() {
     api(baseOf(on) + '/state').catch((error) => ({error: {message: error.message}}))));
   if (reading !== overview.reading) return;
   overview.machines = names.map((on, i) => ({name: on, state: states[i]}));
+  placed(states[names.indexOf(machine)]);
   renderOverview();
   renderRail();
   renderOpen();
@@ -2001,9 +2002,21 @@ function renderControls() {
   renderOptions(s);
 }
 
+// Each open session's directory and branch as its machine reads them, the branch read again with
+// every state.
+function placed(state) {
+  if (!state || state.error) return;
+  for (const read of state.sessions) {
+    const s = sessions.get(read.sessionId);
+    if (!s || !read.place || s.place === read.place) continue;
+    s.place = read.place;
+    if (s.id === current) renderPlace(s);
+  }
+}
+
 // The bar's left, as the full screen's: where the session is, its name, then its modes.
 function renderPlace(s) {
-  $('place-text').textContent = s.cwd;
+  $('place-text').textContent = s.place || s.cwd;
   $('place-name').textContent = s.title || '';
   $('place').title = [s.cwd, s.title].filter(Boolean).join(' \u00b7 ');
   $('place-sandbox').textContent = s.sandbox && s.sandbox !== 'danger-full-access' ? 'sandbox ' + s.sandbox : '';
@@ -2977,6 +2990,7 @@ function showHotkeys(sessionId) {
 async function newSession(cwd, title) {
   const result = await rpc('session/new', {cwd, mcpServers: []});
   session(result.sessionId).cwd = cwd;
+  gatherSoon();
   if (title) await rpc(EXT + 'rename', {sessionId: result.sessionId, name: title});
   await select(result.sessionId);
 }
