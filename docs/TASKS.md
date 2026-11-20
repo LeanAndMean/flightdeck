@@ -71,7 +71,7 @@ What `scramjet acp` lacks, for the author to take to Scramjet; Flightdeck builds
 
 ## Open questions
 
-- The `Choice:` trailers in Flightdeck's history not yet reviewed by the author: 166 since cf46f41, of which the steers of 2026-11-19 and 2026-11-20 reviewed 12 (their `Reviewed:` trailers; 2026-11-20's marked those tied to panels and pi superseded), so 154 wait: 38 of the shell's (0.55.0–0.64.0; lead with the three divergences in the second next candidate, and 0.60.0's sign-out, which touches the threat model), the rest of Stage 2's, and the first 77 (0.1.0–0.30.0; their foundations, 0.1.0's, are still the agent's own decisions in `docs/DESIGN.md`). Not blocking. `git log --format='%h %s%n%(trailers:key=Choice)'`.
+- The `Choice:` trailers in Flightdeck's history not yet reviewed by the author: 167 since cf46f41, of which the steers of 2026-11-19 and 2026-11-20 reviewed 12 (their `Reviewed:` trailers; 2026-11-20's marked those tied to panels and pi superseded), so 155 wait: 38 of the shell's (0.55.0–0.64.0; lead with the three divergences in the second next candidate, and 0.60.0's sign-out, which touches the threat model), the rest of Stage 2's, and the first 77 (0.1.0–0.30.0; their foundations, 0.1.0's, are still the agent's own decisions in `docs/DESIGN.md`). Not blocking. `git log --format='%h %s%n%(trailers:key=Choice)'`.
 
 ## Retired
 
