@@ -1017,6 +1017,12 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         git('symbolic-ref', 'HEAD', 'refs/heads/' + checked_out)
         expect(other.locator('#place-text')).to_have_text(repo + ' (' + checked_out + ')', timeout=10000)
         expect(other.locator('#place-pull')).to_be_hidden()
+        # Up recalls the file's prompts, as the full screen's: the branch left's too.
+        other.fill('#prompt', '')
+        other.press('#prompt', 'ArrowUp')
+        expect(other.locator('#prompt')).to_have_value('Again, in the fork')
+        other.press('#prompt', 'ArrowDown')
+        expect(other.locator('#prompt')).to_have_value('')
         shot(other, 'branch-summarized')
         # /branch: the whole conversation goes on in a new session, named; then /usage.
         other.type('#prompt', '/bra')

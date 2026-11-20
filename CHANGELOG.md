@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.76.0 — 2026-11-20
+
+### Changed
+
+- Up in the message box recalls every prompt and `!` command in the shown session's file, on every branch and from before a compaction (`tree`, read when the session is shown and again after a move or fork), as the full screen's Up does, then those sent since; no longer only the branch shown.
+
 ## 0.75.0 — 2026-11-20
 
 ### Changed

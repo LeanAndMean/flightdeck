@@ -293,7 +293,7 @@ function session(id) {
     s = {id, cwd: '', title: null, running: false, configOptions: [], built: false, loading: false,
       pending: [], lastSeq: 0, view: el('div'), items: new Map(), status: '', usage: '', commands: [],
       bash: false, question: null, tokens: null, rate: null, queue: el('div', 'queue'), prompts: new Map(),
-      watched: null, watchEnded: null, handed: null, banner: null};
+      watched: null, watchEnded: null, handed: null, banner: null, filed: null};
     sessions.set(id, s);
   }
   return s;
@@ -463,6 +463,8 @@ function apply(s, event) {
       s.queue.replaceChildren();
       s.items.clear();
       s.prompts.clear();
+      s.filed = null;
+      if (s.id === current && !s.loading) readFiled(s);
       if (event.configOptions) s.configOptions = event.configOptions;
       break;
     case 'loaded':
@@ -1860,6 +1862,7 @@ async function select(id, keepList) {
   await build(s);
   renderControls();
   scrollDown();
+  readFiled(s);
 }
 
 // The session's view from the relay's history of it, once per page.
@@ -4060,18 +4063,39 @@ $('prompt').oninput = () => {
 // and the last; the text typed is kept until Down comes back to it.
 let browsing = null;
 
-// Each session's own prompts, then before them those of the sessions this page showed earlier
+// Each session's prompts (its file's, then those sent since), then before them those of the sessions this page showed earlier
 // (on any machine, the last left nearest), as the full screen's Up keeps every session's its
 // process opened.
 let left = [];
 
 function own(s) {
-  const past = [];
+  const filed = s.filed && s.filed.past;
+  const past = filed ? [...filed] : [];
   for (const node of [...s.view.children, ...s.queue.children]) {
+    if (filed && s.filed.seen.has(node)) continue;
     const typed = node.classList.contains('user') ? node.typed ?? node.textContent : node.typed;
     if (typed && typed.trim()) past.push(typed);
   }
   return past;
+}
+
+// Every prompt and `!` command in the session's file, on every branch and before compactions, as
+// the full screen's Up recalls them; those shown when they were read are not counted again.
+async function readFiled(s) {
+  if (s.filed || s.watched) return;
+  const filed = s.filed = {past: null, seen: new Set()};
+  let result;
+  try {
+    result = await rpc(EXT + 'tree', {sessionId: s.id});
+  } catch {
+    if (s.filed === filed) s.filed = null;
+    return;
+  }
+  if (s.filed !== filed) return;
+  const entries = [...result.entries].sort((a, b) => a.entryId - b.entryId);
+  filed.past = entries.filter((entry) => (entry.kind === 'prompt' || entry.kind === 'command') && entry.text && entry.text.trim())
+    .map((entry) => entry.kind === 'command' ? '!' + entry.text : entry.text);
+  filed.seen = new Set(s.view.children);
 }
 
 function leave() {
