@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.70.0 — 2026-11-20
+
+### Added
+
+- A next step's list takes the full screen's keys for its model and effort: Left and Right change the model, round the list, and Shift+Tab cycles the effort, round to the first; the keys line names them when the list offers either.
+
 ## 0.69.0 — 2026-11-20
 
 ### Added

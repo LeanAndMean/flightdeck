@@ -1389,7 +1389,18 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.keyboard.press('Tab')
         expect(steps.nth(0).locator('span').first).to_have_text('0: /scramjet:troubleshoot STEP-JOURNEY (fresh session)')
         expect(other.locator('#ask-buttons label.fresh input').first).to_be_checked()
-        other.select_option('#ask-buttons .route select', 'scripted/thinker')
+        # Left and Right change the step's model, round the list, as the full screen's.
+        expect(other.locator('#ask-buttons .keys')).to_have_text('↑↓ move · Enter select · Tab fresh session · ←→ model · Esc later')
+        chosen = other.locator('#ask-buttons select[data-route=model]')
+        names = chosen.evaluate('s => [...s.options].map(o => o.value)')
+        start = names.index(chosen.input_value())
+        other.keyboard.press('ArrowLeft')
+        expect(chosen).to_have_value(names[start - 1])
+        expect(steps.nth(0)).to_be_focused()
+        other.keyboard.press('ArrowRight')
+        expect(chosen).to_have_value(names[start])
+        while chosen.input_value() != 'scripted/thinker':
+            other.keyboard.press('ArrowRight')
         expect(steps.nth(0).locator('span').first).to_have_text('0: /scramjet:troubleshoot STEP-JOURNEY (fresh session)')
         shot(other, 'suggested')
         steps.nth(0).click()
@@ -1402,9 +1413,20 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         assert 'STEP-JOURNEY' in ran and 'OFFER-JOURNEY' not in ran, ran[-400:]
         assert json.loads(ran)['model'] == 'thinker', ran[:200]
         # A text step goes into the message box, unsent, as into the full screen's editor.
+        # With a model of levels, Shift+Tab cycles the step's effort, as the full screen's.
+        other.locator('#options select[data-option=model]').select_option('scripted/thinker')
         other.fill('#prompt', 'Suggest a text (TEXT-STEP-JOURNEY)')
         other.click('#send')
         expect(other.locator('#ask-title')).to_have_text('Agent suggests a next step')
+        expect(other.locator('#ask-buttons .keys')).to_contain_text('←→ model · Shift+Tab effort')
+        effort = other.locator('#ask-buttons select[data-route=level]')
+        efforts = [value for value in effort.evaluate('s => [...s.options].map(o => o.value)') if value != 'default']
+        assert efforts == ['none', 'minimal', 'low', 'medium', 'high'], efforts
+        was = efforts.index(effort.input_value()) if effort.input_value() in efforts else -1
+        other.keyboard.press('Shift+Tab')
+        expect(effort).to_have_value(efforts[(was + 1) % len(efforts)] if was >= 0 else efforts[0])
+        other.keyboard.press('Shift+Tab')
+        expect(effort).to_have_value(efforts[(was + 2) % len(efforts)] if was >= 0 else efforts[1])
         expect(other.locator('#ask-buttons label.fresh')).to_have_count(1)
         other.locator('#ask-buttons button.step').nth(1).click()
         expect(other.locator('#ask')).to_be_hidden()
@@ -1412,6 +1434,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('#prompt')).to_be_focused()
         expect(other.locator('.item.agent').last).to_contain_text('Suggested a text.')
         other.fill('#prompt', '')
+        other.locator('#options select[data-option=model]').select_option('scripted/scripted')
         # Another machine, through home: a session there, a turn with its permission, a reload.
         other.locator('#rail .mname').filter(has_text=re.compile(r'^far$')).click()
         expect(other.locator('#open')).to_contain_text('None yet.')

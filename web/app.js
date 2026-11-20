@@ -2409,7 +2409,9 @@ function show(key, request, s) {
   const steps = buttons.querySelectorAll('button.step');
   if (steps.length) {
     const tab = [...steps].some((step) => step.fresh) ? ' · Tab fresh session' : '';
-    buttons.append(el('p', 'reason keys', '↑↓ move · Enter select' + tab + ' · Esc later'));
+    const model = buttons.querySelector('select[data-route=model]') ? ' · ←→ model' : '';
+    const level = buttons.querySelector('select[data-route=level]') ? ' · Shift+Tab effort' : '';
+    buttons.append(el('p', 'reason keys', '↑↓ move · Enter select' + tab + model + level + ' · Esc later'));
   }
   $('ask').showModal();
   // Not the first button, which may allow: a stray Enter must not answer.
@@ -2563,6 +2565,8 @@ function nextStep(params, s, body, button) {
   };
   const model = pick('model', params.model);
   const level = pick('thought_level', params.thinkingLevel || 'default');
+  if (model) model.dataset.route = 'model';
+  if (level) level.dataset.route = 'level';
   params.steps.forEach((step, index) => {
     const command = step.message.startsWith('/');
     let fresh = !!step.freshSession;
@@ -4095,12 +4099,28 @@ document.addEventListener('keydown', (event) => {
 });
 
 // The full screen's list keys: Up and Down move round the steps or options, from the
-// recommended one, and Tab flips the focused command step's session.
+// recommended one, Tab flips the focused command step's session, Left and Right change a
+// next step's model and Shift+Tab its effort, round to the first.
 $('ask').onkeydown = (event) => {
   if (event.altKey || event.ctrlKey || event.metaKey) return;
   const steps = [...$('ask-buttons').querySelectorAll('button.step')];
   if (!steps.length) return;
   const at = steps.indexOf(document.activeElement);
+  const typing = event.target.matches('textarea, input[type=text], select');
+  const route = (name, by) => {
+    const select = $('ask-buttons').querySelector('select[data-route=' + name + ']');
+    if (!select || typing) return false;
+    const values = [...select.options].map((choice) => choice.value).filter((value) => name !== 'level' || value !== 'default');
+    if (!values.length) return false;
+    const was = values.indexOf(select.value);
+    select.value = values[was < 0 ? 0 : (was + by + values.length) % values.length];
+    select.dispatchEvent(new Event('change'));
+    event.preventDefault();
+    return true;
+  };
+  if (event.key === 'ArrowLeft' && !event.shiftKey && route('model', -1)) return;
+  if (event.key === 'ArrowRight' && !event.shiftKey && route('model', 1)) return;
+  if (event.key === 'Tab' && event.shiftKey && route('level', 1)) return;
   if (event.key === 'Tab' && !event.shiftKey && at >= 0 && steps[at].fresh) {
     event.preventDefault();
     steps[at].fresh.click();
@@ -4108,7 +4128,7 @@ $('ask').onkeydown = (event) => {
   }
   const last = steps.length - 1;
   const to = {ArrowUp: at > 0 ? at - 1 : last, ArrowDown: at < last ? at + 1 : 0, Home: 0, End: last}[event.key];
-  if (to === undefined || event.target.matches('textarea, input[type=text], select')) return;
+  if (to === undefined || typing) return;
   event.preventDefault();
   const primary = steps.findIndex((step) => step.classList.contains('primary'));
   steps[at < 0 && event.key.startsWith('Arrow') ? Math.max(primary, 0) : to].focus();
