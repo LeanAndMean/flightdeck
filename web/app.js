@@ -1846,24 +1846,112 @@ function renderControls() {
   $('send').hidden = false;
   $('cancel').hidden = !s.running && !s.bash;
   drawStatus(s);
-  $('place-text').textContent = $('place').title = s.cwd + (s.title ? ' \u2022 ' + s.title : '');
+  renderPlace(s);
   renderUsage(s);
   const asking = !!s.question && !s.running;
   $('asked').hidden = !asking;
   $('asked').textContent = asking ? 'Your next message answers: ' + s.question.split('\n').find((line) => line.trim()) : '';
   $('prompt').placeholder = asking ? 'Your answer' : PLACEHOLDER;
+  renderOptions(s);
+}
+
+// The bar's left, as the full screen's: where the session is, its name, then its modes.
+function renderPlace(s) {
+  $('place-text').textContent = s.cwd;
+  $('place-name').textContent = s.title || '';
+  $('place').title = [s.cwd, s.title].filter(Boolean).join(' \u00b7 ');
+  $('place-sandbox').textContent = s.sandbox && s.sandbox !== 'danger-full-access' ? 'sandbox ' + s.sandbox : '';
+  separate($('place'));
+  if (s.sandbox !== undefined) return;
+  s.sandbox = null;
+  rpc(EXT + 'state', {sessionId: s.id}).then((state) => sandboxed(s.id, state.sandbox)).catch(() => {
+    // A Scramjet without `state` shows no sandbox mode in the bar; nothing else depends on it.
+  });
+}
+
+function sandboxed(sessionId, mode) {
+  const s = sessions.get(sessionId);
+  if (!s || !mode) return;
+  s.sandbox = mode;
+  if (s.id === current) renderPlace(s);
+}
+
+// `box`'s segments with text, ` · ` between them; those without hidden.
+function separate(box) {
+  for (const node of box.querySelectorAll(':scope > .between')) node.remove();
+  let first = true;
+  for (const node of [...box.children]) {
+    node.hidden = !node.textContent;
+    if (node.hidden) continue;
+    if (!first) node.before(el('span', 'between', ' \u00b7 '));
+    first = false;
+  }
+  trimBetweens();
+}
+
+// As the full screen's, ` \u00b7 ` only between segments on one row: unseen where a row breaks.
+function trimBetweens() {
+  for (const node of $('bar').querySelectorAll('.between')) {
+    node.style.visibility = '';
+    const at = node.getBoundingClientRect();
+    let shown = node.previousElementSibling;
+    while (shown.hidden) shown = shown.previousElementSibling;
+    const before = shown.getBoundingClientRect();
+    const after = node.nextElementSibling.getBoundingClientRect();
+    if (Math.abs(before.bottom - at.bottom) > 1 || Math.abs(after.top - at.top) > 1) node.style.visibility = 'hidden';
+  }
+}
+new ResizeObserver(trimBetweens).observe($('bar'));
+
+// A thinking level's color, as the full screen's prompt rules and the bar's mark take it.
+function levelClass(level) {
+  const known = {minimal: 'minimal', low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: 'xhigh'};
+  return 'level-' + (known[level] || 'off');
+}
+
+// The bar's right end, as the full screen's: `▌` in the level's color, then the model, after its
+// provider when the models are several providers', and the level; each a list to choose from.
+function renderOptions(s) {
   const box = $('options');
   if (box.dataset.for === s.id && box.dataset.options === JSON.stringify(s.configOptions)) return;
   box.dataset.for = s.id;
   box.dataset.options = JSON.stringify(s.configOptions);
   box.replaceChildren();
-  for (const option of s.configOptions) box.append(control(s, option));
+  $('place-autopilot').replaceChildren();
+  const levels = option(s, 'thought_level');
+  const level = levels && levels.currentValue !== 'default' ? levels.currentValue : null;
+  $('prompt-form').classList.remove(...[...$('prompt-form').classList].filter((name) => name.startsWith('level-')));
+  $('prompt-form').classList.add(levelClass(level));
+  box.append(el('span', 'mark', '\u258c'), ' ');
+  for (const option of s.configOptions) {
+    if (option.type === 'boolean') $('place-autopilot').append(control(s, option));
+    else if (option.id === 'model') box.append(control(s, option, modelText(option)));
+    else if (option.id === 'thought_level') {
+      if (level || choices(option).length > 1) box.append(control(s, option, ' \u2022 ' + levelText(level)));
+    } else box.append(' ', control(s, option, shown(option)));
+  }
+  separate($('place'));
+  separate($('figures'));
 }
 
-function control(s, option) {
+function modelText(models) {
+  const groups = (models.options || []).filter((entry) => entry.group !== undefined);
+  const group = groups.find((entry) => entry.options.some((choice) => choice.value === models.currentValue));
+  if (!group || group.group === '_none') return models.currentValue;
+  const id = models.currentValue.startsWith(group.group + '/') ? models.currentValue.slice(group.group.length + 1) : models.currentValue;
+  return groups.length > 1 ? '(' + group.group + ') ' + id : id;
+}
+
+function levelText(level) {
+  if (!level) return 'default';
+  return level === 'none' || level === 'off' ? 'thinking off' : level;
+}
+
+// An option as a control: a checkbox, or a list drawn as the text `drawn`, which it lies over.
+function control(s, option, drawn) {
   const set = (value) => rpc('session/set_config_option', {sessionId: s.id, configId: option.id, value}).catch(report);
   if (option.type === 'boolean') {
-    const label = el('label', '', option.name);
+    const label = el('label', '', option.name.toLowerCase());
     const box = el('input');
     box.type = 'checkbox';
     box.checked = !!option.currentValue;
@@ -1875,7 +1963,10 @@ function control(s, option) {
   select.dataset.option = option.id;
   select.value = option.currentValue;
   select.onchange = () => set(select.value);
-  return select;
+  const pick = el('span', 'pick');
+  pick.title = option.name;
+  pick.append(el('span', 'drawn', drawn), select);
+  return pick;
 }
 
 function selectOf(option) {
@@ -3108,24 +3199,40 @@ function context(usage) {
   return {text: tokens(usage.used) + '/' + tokens(usage.size) + ' (' + percent.toFixed(1) + '%)', percent};
 }
 
-// The footer's usage, as the full screen's: the tokens that are not zero, the output's with the
-// model's rate, what was spent, then the context, in the warning color past 70%, the error's past 90%.
+// The bar's figures, as the full screen's: the output rate, the context's ten-cell gauge and fill (in
+// the warning color past 70%, the error's past 90%), and what was spent; no token counts.
 function renderUsage(s) {
   if (panel.open && panel.for === s.id) renderPanelUsage(s);
   const button = $('usage');
-  if (!s.usage) {
-    button.textContent = 'Usage';
-    return;
-  }
+  const parts = [];
   const t = s.tokens || {};
-  const rate = s.rate ? ' (' + Math.round(s.rate) + 'tok/s)' : '';
-  const counts = [['\u2191', t.input, ''], ['\u2193', t.output, rate], ['R', t.cacheRead, ''], ['W', t.cacheWrite, '']]
-    .filter(([, count]) => count > 0).map(([mark, count, after]) => mark + tokens(count) + after);
-  if (s.usage.cost > 0) counts.push('$' + s.usage.cost.toFixed(3));
-  const full = context(s.usage);
-  const shown = el('span', full.percent > 90 ? 'full' : full.percent > 70 ? 'nearly-full' : '', full.text);
-  button.replaceChildren(...(counts.length ? [counts.join(' ') + ' '] : []), shown);
+  if (s.rate && t.output > 0) parts.push(el('span', 'figure', Math.round(s.rate) + 'tok/s'));
+  if (s.usage) {
+    const full = context(s.usage);
+    const style = full.percent > 90 ? 'full' : full.percent > 70 ? 'nearly-full' : 'figure';
+    const shown = el('span', style, full.text);
+    if (full.percent == null) parts.push(shown);
+    else {
+      const [filled, rest] = gauge(full.percent, 10);
+      const gauged = el('span');
+      gauged.append(el('span', style, filled), rest, ' ', shown);
+      parts.push(gauged);
+    }
+    if (s.usage.cost > 0) parts.push(el('span', '', '$' + s.usage.cost.toFixed(3)));
+  }
+  button.replaceChildren(...parts);
+  separate(button);
+  separate($('figures'));
   button.title = 'Usage: ' + button.textContent;
+}
+
+// A gauge `cells` wide in half cells, as the full screen's: the filled part (`━`, `╸` for a
+// half; any fill at least half a cell) and the rest.
+function gauge(percent, cells) {
+  let halves = Math.round(Math.min(Math.max(percent, 0), 100) * cells * 2 / 100);
+  halves = percent > 0 ? Math.max(halves, 1) : 0;
+  const full = Math.floor(halves / 2), half = halves % 2;
+  return ['\u2501'.repeat(full) + (half ? '\u2578' : ''), '\u2501'.repeat(cells - full - half)];
 }
 
 function dollars(row) {
@@ -3397,6 +3504,7 @@ async function openSandbox(sessionId, change) {
     for (const control of $('sandbox-body').querySelectorAll('button, select, input')) control.disabled = true;
     try {
       shown = await rpc(EXT + 'sandbox', {sessionId, ...params});
+      sandboxed(sessionId, shown.mode);
     } catch (error) {
       if (panel.for !== sessionId) return;
       $('sandbox-note').textContent = error.code === -32601 ?
@@ -3660,6 +3768,7 @@ function offered() {
 }
 
 function renderCommands() {
+  $('prompt-form').classList.toggle('command', $('prompt').value.trimStart().startsWith('!'));
   const list = $('commands');
   const found = offered();
   list.hidden = !found.items.length;

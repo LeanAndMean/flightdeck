@@ -13,6 +13,8 @@
   --on-accent: #0c0c0c; --rule: #232831;
   --code: #cccccc; --fence: #606a78; --s-comment: #818b9d; --s-keyword: #569cd6; --s-function: #ff9e5a;
   --s-variable: #a679e0; --s-string: #98c379; --s-number: #ff9e5a; --s-type: #38e1ff;
+  --think-off: #606a78; --think-minimal: #66707e; --think-low: #5b8cff; --think-medium: #38e1ff; --think-high: #b98cff;
+  --think-xhigh: #ff9e5a; --bash: #3fd88a;
   --control: calc(1.35em + .5em + 2px);
   font: 14px/1.35 var(--mono);
 }
@@ -23,7 +25,9 @@
     --user: #dfebf8; --tool: #e5edf7; --tool-ok: #d5f0dd; --tool-bad: #fbdee0; --custom: #e9e1fb; --selected: #cfe0f3;
     --on-accent: #f7f8fa; --rule: #dde2ea;
     --code: #292f3f; --fence: #9aa2b0; --s-comment: #646d7e; --s-keyword: #2369bb; --s-function: #bc5100;
-    --s-variable: #893ce1; --s-string: #3d7900; --s-number: #bc5100; --s-type: #007c92; }
+    --s-variable: #893ce1; --s-string: #3d7900; --s-number: #bc5100; --s-type: #007c92;
+    --think-off: #9aa2b0; --think-minimal: #6e7787; --think-low: #2b5be4; --think-medium: #007c92; --think-high: #833ede;
+    --think-xhigh: #bc5100; --bash: #007b47; }
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--fg); height: 100dvh; display: flex; flex-direction: column; }
@@ -247,25 +251,39 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); 
 #status { padding: 0 1ch; color: var(--dim); min-height: 1.35em; }
 #status .spinner { color: var(--accent); }
 #watching { padding: .5em 1ch calc(.6em + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); color: var(--dim); }
-/* The message box between two rules after a "> ", as the full screen's editor; what it sends with below it.
-   The rules are quiet until the box has the focus. */
-#prompt-form { padding: .2em 1ch calc(.5em + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: .4em; }
-#prompt-line { display: flex; align-items: flex-start; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-#prompt-line:focus-within { border-color: var(--accent); }
+/* The message box between two rules after a "> ", as the full screen's editor: the rules in the thinking
+   level's color, in the bash-mode color while the message is a `!` command; what it sends with below it. */
+#prompt-form { --level: var(--think-off); padding: .2em 1ch calc(.5em + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: .4em; }
+#prompt-form.level-minimal { --level: var(--think-minimal); }
+#prompt-form.level-low { --level: var(--think-low); }
+#prompt-form.level-medium { --level: var(--think-medium); }
+#prompt-form.level-high { --level: var(--think-high); }
+#prompt-form.level-xhigh { --level: var(--think-xhigh); }
+#prompt-line { display: flex; align-items: flex-start; border-top: 1px solid var(--level); border-bottom: 1px solid var(--level); }
+#prompt-form.command #prompt-line { border-color: var(--bash); }
 #prompt-line::before { content: '>'; padding: .3em 1ch 0 0; color: var(--accent); font-weight: bold; }
 #prompt { flex: 1; min-width: 0; resize: vertical; border: 0; background: transparent; padding: .3em 0; outline: none; }
 @supports (field-sizing: content) {
   #prompt { field-sizing: content; resize: none; min-height: calc(2lh + .6em); max-height: 40dvh; }
 }
-/* The full screen's footer: where the session is, then its usage with the model and level at the right. */
-#place { color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#stats { display: flex; flex-wrap: wrap; gap: .3em 2ch; align-items: center; justify-content: space-between; }
+/* The full screen's `bar`: where the session is and its modes at the left; at the right the output rate,
+   the context's gauge and fill, the cost and the model after a mark in the level's color, ` · ` between,
+   onto more rows rather than cut. Lists lie unseen over the text they choose. */
+#bar { display: flex; flex-wrap: wrap; gap: 0 2ch; justify-content: space-between; color: var(--dim); }
+#place, #figures, #usage { display: flex; flex-wrap: wrap; min-width: 0; max-width: 100%; }
+#figures, #usage { justify-content: flex-end; margin-left: auto; }
+#place > *, #usage > *, #options { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+#bar [hidden] { display: none; }
+#bar .between { white-space: pre; color: var(--dim); }
+#usage .figure, #options .pick { color: var(--fg); }
 #usage .nearly-full { color: var(--warn); }
 #usage .full { color: var(--bad); }
-#options { display: flex; flex-wrap: wrap; gap: .3em 2ch; align-items: center; margin-left: auto; }
-#options select { max-width: 100%; min-height: 0; padding: 0; color: var(--dim); border-color: transparent; background: transparent; }
-#options select:hover { color: var(--fg); }
-#options label { display: flex; align-items: center; gap: .5ch; color: var(--dim); }
+#options .mark { color: var(--level); }
+#place label { display: inline-flex; align-items: center; gap: .5ch; }
+.pick { position: relative; cursor: pointer; }
+.pick select { position: absolute; inset: 0; width: 100%; min-height: 0; padding: 0; opacity: 0; cursor: pointer; }
+.pick:hover { color: var(--accent); }
+.pick:focus-within { outline: 1px solid var(--accent); }
 #commands { border: 1px solid var(--line); max-height: 40dvh; overflow-y: auto; }
 #commands li { padding: .15em 1ch; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #commands li.chosen { background: var(--selected); }
@@ -285,7 +303,6 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); 
 button.link { border: 0; background: none; padding: 0; color: var(--dim); text-align: left; }
 h2 > button.link { min-height: 0; }
 button.link:hover { color: var(--accent); }
-#usage { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #asked { color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 li.session .asks { color: var(--accent); }
 .usage-body h3 { font-size: 1em; color: var(--heading); margin: 1em 0 .3em; }

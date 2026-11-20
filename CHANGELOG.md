@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.66.0 — 2026-11-20
+
+### Changed
+
+- The footer is Scramjet's `bar`: where the session is, its sandbox mode and autopilot at the left; the output rate, the context's ten-cell gauge and fill, the cost and `▌` in the thinking level's color before the model and level at the right, onto more rows rather than cut. The token counts are left to the session's panel, and the message box's rules take the level's color (the bash-mode color for a `!` command).
+
 ## 0.65.0 — 2026-11-20
 
 ### Changed
