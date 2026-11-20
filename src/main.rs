@@ -2,6 +2,7 @@ mod agent;
 mod highlight;
 mod peers;
 mod place;
+mod pull;
 mod web;
 
 use std::net::SocketAddr;
@@ -171,6 +172,7 @@ async fn main() {
         machine: machine(),
         project: options.project,
         peers,
+        pulls: pull::Pulls::new(),
     });
     eprintln!(
         "flightdeck {}: http://{listen}/ (sign in with `flightdeck token`)",

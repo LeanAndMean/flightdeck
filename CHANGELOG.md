@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.74.0 — 2026-11-20
+
+### Added
+
+- A session's footer names the branch's open pull request after its place, `PR #N`, as the full screen's: each machine's server asks `gh pr list` when `origin` is on GitHub, for a project or branch newly seen and after a turn there ends, at most every 10 s.
+
 ## 0.73.0 — 2026-11-20
 
 ### Added

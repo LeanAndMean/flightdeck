@@ -4,16 +4,20 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-pub fn place(cwd: &str) -> String {
+/// The place shown, and the branch checked out there if one is.
+pub fn place(cwd: &str) -> (String, Option<String>) {
     let root = Path::new(cwd);
     if !root.is_absolute() {
-        return cwd.to_owned();
+        return (cwd.to_owned(), None);
     }
     let home = std::env::home_dir().filter(|home| home.parent().is_some());
     let shown = tilde(root, home.as_deref());
     match branch(root) {
-        Some(branch) => format!("{shown} ({branch})"),
-        None => shown,
+        Some(branch) => {
+            let shown = format!("{shown} ({branch})");
+            (shown, Some(branch).filter(|branch| branch != "detached"))
+        }
+        None => (shown, None),
     }
 }
 
@@ -123,9 +127,13 @@ mod tests {
 
         let plain = dir.join("plain");
         std::fs::create_dir_all(&plain).unwrap();
-        let shown = place(plain.to_str().unwrap());
-        assert!(!shown.ends_with(')'), "{shown}");
-        assert_eq!(place(""), "");
+        let (shown, branch) = place(plain.to_str().unwrap());
+        assert!(!shown.ends_with(')') && branch.is_none(), "{shown}");
+        assert_eq!(place(""), (String::new(), None));
+        assert!(
+            place(dir.join("repo").to_str().unwrap()).1.is_none(),
+            "detached"
+        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

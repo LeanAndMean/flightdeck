@@ -317,6 +317,15 @@ def setup(scramjet, work, peers=(), port=None, windows=False, signin=False):
         # WSLENV's /p gives a WSL path to Windows as a Windows one.
         env['WSLENV'] = ':'.join(name + ('/p' if value.startswith('/') else '') for name, value in env.items())
     env = dict(os.environ, **env)
+    if not windows:
+        # The footer's pull request: one open from `flightdeck-topic`, as a scripted `gh` lists it.
+        subprocess.run(['git', 'config', 'remote.origin.url', 'https://github.com/example/project'], cwd=project, check=True)
+        bin_dir = os.path.join(work, 'bin')
+        os.makedirs(bin_dir, exist_ok=True)
+        with open(os.path.join(bin_dir, 'gh'), 'w') as file:
+            file.write('#!/bin/sh\ncase "$*" in *"--head flightdeck-topic "*) echo \'[{"number":7}]\' ;; *) echo \'[]\' ;; esac\n')
+        os.chmod(os.path.join(bin_dir, 'gh'), 0o755)
+        env['PATH'] = bin_dir + os.pathsep + env['PATH']
     project_given = windows_path(project) if windows else project
     token = subprocess.run([binary, 'token'], env=env, capture_output=True, text=True, check=True).stdout.strip()
     if peers:
@@ -998,10 +1007,16 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         git = lambda *args: subprocess.run(['git', *args], cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
         checked_out = git('symbolic-ref', '--short', 'HEAD')
         expect(other.locator('#place-text')).to_have_text(repo + ' (' + checked_out + ')')
+        expect(other.locator('#place-pull')).to_be_hidden()
         git('symbolic-ref', 'HEAD', 'refs/heads/flightdeck-topic')
         expect(other.locator('#place-text')).to_have_text(repo + ' (flightdeck-topic)', timeout=10000)
+        # Its open pull request after it, as the full screen's footer, once `gh` has listed it.
+        expect(other.locator('#place-pull')).to_have_text('PR #7', timeout=15000)
+        expect(other.locator('#place-pull').locator('xpath=preceding-sibling::span[1]')).to_have_text(' \u00b7 ')
+        shot(other, 'pull-request')
         git('symbolic-ref', 'HEAD', 'refs/heads/' + checked_out)
         expect(other.locator('#place-text')).to_have_text(repo + ' (' + checked_out + ')', timeout=10000)
+        expect(other.locator('#place-pull')).to_be_hidden()
         shot(other, 'branch-summarized')
         # /branch: the whole conversation goes on in a new session, named; then /usage.
         other.type('#prompt', '/bra')

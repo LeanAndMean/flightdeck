@@ -3,6 +3,7 @@
 use crate::agent::{Agent, Event};
 use crate::peers::Peers;
 use crate::place::place;
+use crate::pull::{Open, Pulls};
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, Query, Request, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
@@ -33,6 +34,7 @@ pub struct App {
     pub machine: String,
     pub project: String,
     pub peers: Peers,
+    pub pulls: Pulls,
 }
 
 pub fn router(app: Arc<App>) -> Router {
@@ -231,11 +233,21 @@ async fn state(State(app): State<Arc<App>>) -> Json<Value> {
     let cwds: Vec<String> = (state["sessions"].as_array().into_iter().flatten())
         .map(|s| s["cwd"].as_str().unwrap_or_default().to_owned())
         .collect();
-    let places = tokio::task::spawn_blocking(move || cwds.iter().map(|cwd| place(cwd)).collect());
-    let places: Vec<String> = places.await.unwrap_or_default();
+    let read = cwds.clone();
+    let places = tokio::task::spawn_blocking(move || read.iter().map(|cwd| place(cwd)).collect());
+    let places: Vec<(String, Option<String>)> = places.await.unwrap_or_default();
     if let Some(sessions) = state["sessions"].as_array_mut() {
-        for (session, place) in sessions.iter_mut().zip(places) {
+        let open: Vec<Open> = (sessions.iter().zip(&cwds).zip(&places))
+            .map(|((session, cwd), (_, branch))| Open {
+                cwd,
+                branch: branch.as_deref(),
+                working: session["running"] == true,
+            })
+            .collect();
+        let pulls = app.pulls.read(&open);
+        for ((session, (place, _)), pull) in sessions.iter_mut().zip(&places).zip(pulls) {
             session["place"] = json!(place);
+            session["pull"] = json!(pull);
         }
     }
     state["terminals"] = terminals;
@@ -630,6 +642,7 @@ mod tests {
             machine: "box".into(),
             project: "/tmp".into(),
             peers: Peers::none(),
+            pulls: Pulls::new(),
         }))
     }
 
@@ -787,6 +800,7 @@ mod tests {
             machine: "far".into(),
             project: "/far".into(),
             peers: Peers::none(),
+            pulls: Pulls::new(),
         }));
         tokio::spawn(async move { axum::serve(listener, peer).await });
         let dir =
@@ -804,6 +818,7 @@ mod tests {
             machine: "home".into(),
             project: "/home".into(),
             peers,
+            pulls: Pulls::new(),
         }))
     }
 
