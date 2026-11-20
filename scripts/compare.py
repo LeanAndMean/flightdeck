@@ -54,10 +54,15 @@ CASES = {
                {'call': 'grep', 'arguments': {'pattern': 'two', 'path': '.'}},
                {'call': 'read', 'arguments': {'path': 'missing.txt'}}],
               [{'text': 'The notes have **four lines**; `missing.txt` is not there.'}]],
+    'command': [[{'text': 'Nothing looks wrong.'}, {'call': 'report_scramjet_command_status', 'arguments': {
+        'status': 'completed', 'summary': 'Looked.'}}]],
 }
 
+# What each side types first, `%s` its key; `Go %s` where a case has none.
+PROMPT = {'command': '/scramjet:troubleshoot %s'}
+
 # What each side sends after the case's prompt, each `--wait` seconds after the last.
-THEN = {'compact': ['/compact'], 'tree': ['Which is last?', '/tree']}
+THEN = {'compact': ['/compact'], 'tree': ['Which is last?', '/tree'], 'command': ['!echo seen', '!!echo unseen']}
 
 
 def main():
@@ -67,6 +72,7 @@ def main():
     parser.add_argument('--phone', action='store_true', help="a phone's width: 48 columns, and a 390-pixel touch screen")
     parser.add_argument('case', choices=sorted(CASES))
     arguments = parser.parse_args()
+    prompt = PROMPT.get(arguments.case, 'Go %s')
     # Each side's prompt takes its own copy of the case's replies.
     trying.KEYED[:0] = [(('COMPARE-TERMINAL',), CASES[arguments.case]), (('COMPARE-PAGE',), CASES[arguments.case])]
     work = tempfile.mkdtemp(prefix='flightdeck-compare-')
@@ -84,7 +90,7 @@ def main():
     subprocess.run(['tmux', 'new-session', '-d', '-s', tmux, '-x', '48' if arguments.phone else '110', '-y', '40', '-c', project, command], check=True)
     try:
         time.sleep(3)
-        subprocess.run(['tmux', 'send-keys', '-t', tmux, '-l', 'Go COMPARE-TERMINAL'], check=True)
+        subprocess.run(['tmux', 'send-keys', '-t', tmux, '-l', prompt % 'COMPARE-TERMINAL'], check=True)
         time.sleep(0.3)
         subprocess.run(['tmux', 'send-keys', '-t', tmux, 'Enter'], check=True)
         time.sleep(arguments.wait)
@@ -110,7 +116,7 @@ def main():
             expect(page.locator('#start-cwd')).not_to_have_value('')
             page.click('#start-form button')
             expect(page.locator('#prompt')).to_be_visible()
-            page.fill('#prompt', 'Go COMPARE-PAGE')
+            page.fill('#prompt', prompt % 'COMPARE-PAGE')
             page.click('#send')
             time.sleep(arguments.wait)
             for text in THEN.get(arguments.case, []):

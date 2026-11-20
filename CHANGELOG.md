@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.68.0 — 2026-11-20
+
+### Changed
+
+- What a command or skill sent is framed as Scramjet's tinted look frames it: its kind (`command`, `skill`) on the top rule of a filled frame, `name, sent as N lines` until shown whole (by its `show all` or Ctrl+O), then its text rendered; an attachment's expansion in the same frame unlabeled. A `!` command is one block between rules across the conversation, in the `!` color or dim for `!!`: `$ command` in bold, its output's last 20 lines muted (Ctrl+O or `show all` for the rest), and `(exit N)`, `(cancelled)` or why it failed after them.
+
 ## 0.67.0 — 2026-11-20
 
 ### Changed

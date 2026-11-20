@@ -825,18 +825,19 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         # The images' prompt as typed, and what it sent folded under it.
         expect(other.locator('.item.user').last).to_contain_text('What is in these?')
         expect(other.locator('.item.sent')).to_have_count(1)
-        expect(other.locator('.item.sent div')).to_be_hidden()
-        other.click('.item.sent summary')
-        expect(other.locator('.item.sent div')).to_contain_text('Image #1')
+        expect(other.locator('.item.sent .heading')).to_contain_text('sent as')
+        expect(other.locator('.item.sent .md')).to_be_empty()
+        other.click('.item.sent .more')
+        expect(other.locator('.item.sent .md')).to_contain_text('Image #1')
         shot(other, 'reopened')
         # `!` commands: one the model sees, one it does not, one stopped; then /compact.
         other.fill('#prompt', '!echo from the page')
         other.click('#send')
-        expect(other.locator('.item.shell-output').last).to_contain_text('from the page')
+        expect(other.locator('.item.shell').last.locator('.command')).to_have_text('$ echo from the page')
+        expect(other.locator('.item.shell').last.locator('.output')).to_have_text('from the page')
         other.fill('#prompt', '!!echo kept from the model')
         other.click('#send')
-        expect(other.locator('.item.shell .reason').last).to_contain_text('not sent to the model')
-        expect(other.locator('.item.shell-output').last).to_contain_text('kept from the model')
+        expect(other.locator('.item.shell.excluded .output')).to_have_text('kept from the model')
         other.fill('#prompt', '!sleep 30')
         other.click('#send')
         expect(other.locator('#cancel')).to_be_visible()
@@ -844,7 +845,8 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         shot(other, 'bang-running')
         # Escape stops it, as in the full screen.
         other.keyboard.press('Escape')
-        expect(other.locator('.item.notice').last).to_have_text('Stopped')
+        expect(other.locator('.item.shell').last.locator('.ended.cancelled')).to_have_text('(cancelled)')
+        shot(other, 'bang')
         expect(other.locator('#cancel')).to_be_hidden()
         # Every command offered, the longest descriptions cut at the page's width rather than widening it.
         other.type('#prompt', '/')
@@ -1380,6 +1382,9 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         steps.nth(0).click()
         expect(other.locator('.item.agent').last).to_have_text('The step ran.')
         expect(other.locator('#view')).to_contain_text('New session started')
+        # What the command sent, framed as the full screen's: its kind on the top rule.
+        expect(other.locator('.item.sent .label').last).to_have_text('command')
+        expect(other.locator('.item.sent .heading').last).to_contain_text('scramjet:troubleshoot, sent as')
         ran = scripted_provider.BODIES[-1].decode()
         assert 'STEP-JOURNEY' in ran and 'OFFER-JOURNEY' not in ran, ran[-400:]
         assert json.loads(ran)['model'] == 'thinker', ran[:200]

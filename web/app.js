@@ -537,17 +537,24 @@ function message(s, m) {
   if (m.method === EXT + 'user_command') {
     const p = m.params;
     if (p.result === undefined) {
-      const node = el('div', 'item shell');
+      // As the full screen's block: between rules, in the `!` color or dim for `!!`.
+      const node = el('div', 'item shell' + (p.include ? '' : ' excluded'));
       node.typed = (p.include ? '!' : '!!') + p.command;
-      node.append(el('span', 'command', (p.include ? '! ' : '!! ') + p.command));
-      if (!p.include) node.append(el('span', 'reason', ' not sent to the model'));
+      if (!p.include) node.title = 'Not sent to the model (!!)';
+      node.append(el('div', 'command', p.command.split('\n').map((line) => '$ ' + line).join('\n')));
       s.view.append(node);
+      s.shellBlock = node;
       return;
     }
+    const node = s.shellBlock;
+    if (!node) return;
+    delete s.shellBlock;
     const r = p.result;
-    const ended = r.cancelled ? 'Stopped' : r.error ? r.error : r.exitCode ? 'Exit code ' + r.exitCode : '';
-    if (r.output) s.view.append(el('pre', 'item shell-output', r.output));
-    if (ended) s.view.append(el('div', 'item notice', ended));
+    const [ended, how] = r.cancelled ? ['(cancelled)', 'cancelled'] : r.error ? ['(' + r.error + ')', 'failed']
+      : r.exitCode ? ['(exit ' + r.exitCode + ')', 'failed'] : [];
+    const output = el('pre', 'output');
+    node.append(output);
+    commandOutput(node, output, (r.output || '').replace(/\n+$/, ''), ended && el('span', 'ended ' + how, ended));
   }
   if (m.method === EXT + 'watch_ended') {
     s.view.append(el('div', 'item notice', 'No longer followed: ' + m.params.message + '.'));
@@ -584,11 +591,15 @@ function update(s, u) {
         break;
       }
       const node = item(s, 'u' + u.messageId, () => {
-        const details = el('details', 'item sent');
-        details.append(el('summary', '', 'Sent to the model'), el('div'));
-        return details;
+        const box = el('div', 'item sent');
+        const top = el('div', 'top');
+        top.append(el('span', 'label'));
+        box.append(top, el('div', 'heading'), el('div', 'md'));
+        box.raw = '';
+        return box;
       });
-      node.lastChild.append(chunkText(u.content));
+      node.raw += chunkText(u.content);
+      sentView(node);
       break;
     }
     case 'agent_message_chunk': {
@@ -846,6 +857,30 @@ function showOutput(node, output, content) {
   output.replaceChildren(...(shell ? [note, '\n', ...show(kept)] : [...show(kept), '\n', note]));
 }
 
+// A `!` command's output as the full screen's block shows it before Ctrl+O: its last lines.
+const COMMAND_LINES = 20;
+
+function commandOutput(node, output, text, ended) {
+  node.redraw = () => commandOutput(node, output, text, ended);
+  const lines = text ? text.split('\n') : [];
+  const more = node.dataset.whole || wholeOutput ? 0 : Math.max(0, lines.length - COMMAND_LINES);
+  const status = [];
+  if (more) {
+    const note = el('button', 'link more', '\u2026 ' + more + ' earlier lines, show all');
+    note.type = 'button';
+    note.title = 'Ctrl+O shows every output whole';
+    note.onclick = () => {
+      node.dataset.whole = '1';
+      commandOutput(node, output, text, ended);
+    };
+    status.push(note);
+  }
+  if (ended) status.push(ended);
+  const shown = lines.length ? [lines.slice(more).join('\n')] : [];
+  status.forEach((part, index) => shown.push(index ? '\n' : shown.length ? '\n\n' : '', part));
+  output.replaceChildren(...shown);
+}
+
 // As the full screen shows a file `read` or `write` did: its text in the language of the file's
 // name (`code`, the lines `text` starts with), a write's in place of what it answered.
 function fileText(node, content) {
@@ -911,6 +946,45 @@ function summaryView(node, summary) {
     };
     doc.append(note);
   }
+}
+
+// What a command or skill sent, as the full screen frames it (`command_prompt`): labeled as its
+// kind, its name and how many lines it sent until Ctrl+O, then its text rendered.
+function sentView(node) {
+  node.redraw = () => sentView(node);
+  const raw = node.raw;
+  const tag = /^<(scramjet-command|skill) name="([^"]*)"[^>]*>\n/.exec(raw);
+  let body = raw;
+  if (tag) {
+    body = raw.slice(tag[0].length);
+    const close = '\n</' + tag[1] + '>';
+    if (tag[1] === 'skill' && body.includes(close)) body = body.slice(0, body.indexOf(close));
+    else if (body.trimEnd().endsWith(close.slice(1))) body = body.trimEnd().slice(0, -close.length + 1);
+  } else {
+    body = body.replace(/^<scramjet-command[^>]*>\n/, '').trimEnd().replace(/<\/scramjet-command>$/, '');
+  }
+  body = body.trimEnd();
+  const count = body.split('\n').length;
+  const sent = 'sent as ' + count + (count === 1 ? ' line' : ' lines');
+  const whole = node.dataset.whole || wholeOutput;
+  const [, heading, doc] = node.children;
+  node.firstChild.firstChild.textContent = tag ? tag[1] === 'skill' ? 'skill' : 'command' : '';
+  heading.replaceChildren();
+  doc.replaceChildren();
+  if (tag) heading.append(tag[2] + (whole ? '' : ', ' + sent));
+  if (whole) {
+    doc.append(markdown.render(body));
+    colorBlocks(doc);
+    return;
+  }
+  const note = el('button', 'link more', tag ? ' (show all)' : '\u2026 (' + sent + ', show all)');
+  note.type = 'button';
+  note.title = 'Ctrl+O shows every output whole';
+  note.onclick = () => {
+    node.dataset.whole = '1';
+    sentView(node);
+  };
+  heading.append(note);
 }
 
 function fileView(file, lines) {
@@ -3980,7 +4054,7 @@ document.addEventListener('keydown', (event) => {
   const follow = nearBottom();
   wholeOutput = !wholeOutput;
   for (const s of sessions.values()) {
-    for (const node of s.view.querySelectorAll('.tool, .compaction')) {
+    for (const node of s.view.querySelectorAll('.tool, .compaction, .shell, .sent')) {
       if (!node.redraw) continue;
       delete node.dataset.whole;
       node.redraw();

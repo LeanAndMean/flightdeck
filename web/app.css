@@ -184,22 +184,22 @@ main[hidden] { display: none; }
 .user::before { content: '\203A'; color: var(--accent); position: absolute; left: 2ch; top: 1.35em; }
 .user.queued { opacity: .75; outline: 1px dashed var(--dim); outline-offset: -1px; }
 .queued-note { color: var(--dim); font-weight: normal; text-indent: 0; margin-bottom: .3em; }
-.thought, .sent { color: var(--muted); font-style: italic; }
+.thought { color: var(--muted); font-style: italic; }
 .md.thought strong { color: inherit; }
 .hide-thinking .thought > * { display: none; }
 .hide-thinking .thought::before { content: 'Thinking...'; color: var(--dim); }
-.tool summary, .sent summary { cursor: pointer; }
+.tool summary { cursor: pointer; }
 details > summary { list-style: none; }
 details > summary::-webkit-details-marker { display: none; }
-.sent > summary::before, .input-box > summary::before { content: '\25B8\00A0'; }
-.sent[open] > summary::before, .input-box[open] > summary::before { content: '\25BE\00A0'; }
-.tool, .compaction { padding: 0 1ch; background: var(--tool); --edge: var(--warn); }
+.input-box > summary::before { content: '\25B8\00A0'; }
+.input-box[open] > summary::before { content: '\25BE\00A0'; }
+.tool, .compaction, .sent { padding: 0 1ch; background: var(--tool); --edge: var(--warn); }
 .tool.completed { background: var(--tool-ok); --edge: var(--good); }
 .tool.failed { background: var(--tool-bad); --edge: var(--bad); }
-.tool > :not(summary), .compaction > :not(.top) { margin: 0 1ch; }
-.tool::after, .compaction::after, .tool > summary::before, .tool > summary::after, .compaction .top::before,
-  .compaction .top::after { content: ''; height: 1.35em; background: linear-gradient(var(--edge), var(--edge)) 0 var(--rule-y) / 100% 1px no-repeat; }
-.tool::after, .compaction::after { display: block; }
+.tool > :not(summary), .compaction > :not(.top), .sent > :not(.top) { margin: 0 1ch; }
+.tool::after, .compaction::after, .sent::after, .tool > summary::before, .tool > summary::after,
+  .compaction .top::before, .compaction .top::after, .sent .top::before, .sent .top::after { content: ''; height: 1.35em; background: linear-gradient(var(--edge), var(--edge)) 0 var(--rule-y) / 100% 1px no-repeat; }
+.tool::after, .compaction::after, .sent::after { display: block; }
 .tool pre { margin-block: 0; max-height: 24em; overflow: auto; color: var(--muted); }
 .tool pre.output:empty { display: none; }
 .tool pre.output code { color: inherit; }
@@ -256,17 +256,30 @@ details > summary::-webkit-details-marker { display: none; }
 .banner .list .listed { white-space: pre; }
 .banner .list .listed:first-child { margin-left: 2ch; }
 .notice.warning, .notice.error { color: var(--warn); }
-.compaction { background: var(--custom); color: var(--fg); --edge: var(--accent); }
-.compaction .top { display: flex; gap: 1ch; }
-.compaction .top::before { width: 1ch; flex: none; }
-.compaction .top::after { flex: 1 0 1ch; }
-.compaction .label { color: var(--accent); font-weight: bold; }
-.compaction .md:not(:empty) { margin-top: 1.35em; }
+.compaction, .sent { background: var(--custom); color: var(--fg); --edge: var(--accent); }
+.compaction .top, .sent .top { display: flex; gap: 1ch; }
+.compaction .top::before, .sent .top::before { width: 1ch; flex: none; }
+.compaction .top::after, .sent .top::after { flex: 1 0 1ch; }
+.sent .top:has(.label:empty) { gap: 0; }
+.sent .heading:empty { display: none; }
+.sent .heading:empty + .md { margin-top: 0; }
+.compaction .label, .sent .label { color: var(--accent); font-weight: bold; }
+.compaction .md:not(:empty), .sent .md:not(:empty) { margin-top: 1.35em; }
+.sent .more { min-height: 0; font: inherit; color: var(--dim); }
 .compaction .more { display: block; min-height: 0; font: inherit; color: var(--dim); }
 .failed-turn { color: var(--bad); }
+/* A `!` command as the full screen's block: between rules across the transcript, in the `!` color
+   or dim for `!!`, `$ command` in bold, its output muted a column in. */
+.shell { padding: 0 0 0 1ch; --edge: var(--good); }
+.shell.excluded { --edge: var(--dim); }
+.shell::before, .shell::after { content: ''; display: block; height: 1.35em; margin-left: -1ch;
+  background: linear-gradient(var(--edge), var(--edge)) 0 var(--rule-y) / 100% 1px no-repeat; }
 .shell .command { font-weight: bold; color: var(--good); }
-.shell .reason { color: var(--dim); }
-.shell-output { border-left: 2px solid var(--line); margin-left: 1ch; padding-left: 1ch; max-height: 24em; overflow: auto; color: var(--muted); }
+.shell .output { margin: 0; color: var(--muted); }
+.shell .output:not(:empty) { margin-top: 1.35em; }
+.shell .output .more { min-height: 0; font: inherit; color: var(--dim); }
+.shell .ended.failed { color: var(--bad); }
+.shell .ended.cancelled { color: var(--warn); }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); font-size: 1em; }
 #status { padding: 0 1ch; color: var(--dim); min-height: 1.35em; }
 #status .spinner { color: var(--accent); }
