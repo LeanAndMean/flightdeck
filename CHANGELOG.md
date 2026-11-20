@@ -4,6 +4,13 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.76.1 — 2026-11-20
+
+### Fixed
+
+- A session reopened from the saved list no longer takes figures (its footer's usage, the output rate) from before it was closed, which showed or not depending on timing; its footer fills with Scramjet's next usage, as for any session opened.
+- A call whose tool name takes half the card's width or more (`suggest_scramjet_next_steps` on a phone) wraps its title back under the output, as Scramjet's heading does, rather than down a column a few letters wide.
+
 ## 0.76.0 — 2026-11-20
 
 ### Changed

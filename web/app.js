@@ -777,7 +777,10 @@ function tool(s, u, at) {
   });
   const [toolName, name, state] = node.firstChild.children;
   const [input, output, children] = [node.children[1], node.children[2], node.children[3]];
-  if (u.name) toolName.textContent = u.name;
+  if (u.name) {
+    toolName.textContent = u.name;
+    node.firstChild.style.setProperty('--lead', [...u.name].length + 5 + 'ch');
+  }
   if (u.kind) node.dataset.kind = u.kind;
   if (u.title) titleView(name, toolName.textContent, u.title);
   if (u.status) {
@@ -1694,6 +1697,8 @@ async function reopen(saved) {
   if (sessions.has(saved.sessionId)) return select(saved.sessionId);
   try {
     const s = session(saved.sessionId);
+    // What the relay still holds of it is from before it was closed: its history starts again with the load.
+    s.lastSeq = seq;
     s.cwd = saved.cwd;
     s.title = saved.title;
     select(saved.sessionId);
@@ -1718,6 +1723,7 @@ async function watchTerminal(on, t) {
   const known = sessions.get(t.sessionId);
   if (known && known.watched !== null && !known.watchEnded) return select(t.sessionId);
   const s = session(t.sessionId);
+  s.lastSeq = seq;
   Object.assign(s, {cwd: t.cwd, title: t.title || null, watched: {pid: t.pid, client: extra.client}, watchEnded: null});
   select(t.sessionId);
   try {

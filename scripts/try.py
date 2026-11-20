@@ -74,6 +74,7 @@ KEYED = [
     (('WORKING-JOURNEY',), [[{'call': 'bash', 'arguments': {'command': 'while [ ! -e go-working ]; do sleep 0.1; done'}}],
                             [{'text': 'Worked.'}]]),
     (('TERMINAL-JOURNEY',), [[{'text': 'Typed in a terminal.'}]]),
+    (('USAGE-JOURNEY',), [[{'text': 'Counted once more.'}]]),
     (('ZED-JOURNEY',), [[{'text': 'Typed in Zed.'}]]),
     (('PICK-JOURNEY',), [[{'call': 'get_scramjet_user_input', 'arguments': {
         'type': 'select', 'message': 'Which **file** should I change?', 'recommended': 1,
@@ -841,6 +842,12 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.click('.item.sent .more')
         expect(other.locator('.item.sent .md')).to_contain_text('Image #1')
         shot(other, 'reopened')
+        # Its figures from before it was closed are not kept; `scramjet acp` sends them with its next reply.
+        expect(other.locator('#usage')).to_have_text('')
+        other.fill('#prompt', 'Count once more USAGE-JOURNEY')
+        other.click('#send')
+        expect(other.locator('.item.agent').last).to_contain_text('Counted once more.')
+        expect(other.locator('#usage')).to_contain_text('/200k')
         # `!` commands: one the model sees, one it does not, one stopped; then /compact.
         other.fill('#prompt', '!echo from the page')
         other.click('#send')
@@ -872,15 +879,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('.compaction .top')).to_have_text('compaction')
         expect(other.locator('.compaction .heading')).to_have_text(re.compile(r'^The context was about [\d.]+k? tokens$'))
         expect(other.locator('.compaction .md')).to_contain_text('Summary of the conversation so far.')
-        try:
-            expect(other.locator('#usage')).to_contain_text('?/200k (?%)')
-        except AssertionError:
-            print('DEBUG', other.evaluate("""JSON.stringify({current, keys: [...sessions.keys()],
-                usage: sessions.get(current) && sessions.get(current).usage,
-                built: sessions.get(current) && sessions.get(current).built,
-                lastSeq: sessions.get(current) && sessions.get(current).lastSeq, seq})"""))
-            print('DEBUG', other.evaluate("fetch(base + '/history?session=' + encodeURIComponent(current)).then(r => r.json()).then(h => JSON.stringify(h.events.map(e => [e.seq, e.kind, e.message && (e.message.method || '') + ' ' + ((e.message.params && e.message.params.update && e.message.params.update.sessionUpdate) || '')])))"))
-            raise
+        expect(other.locator('#usage')).to_contain_text('?/200k (?%)')
         expect(other.locator('.compaction .md')).not_to_contain_text('</modified-files>')
         other.click('.compaction .more')
         expect(other.locator('.compaction .md')).to_contain_text('</modified-files>')
@@ -1637,6 +1636,13 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(page.locator('#elsewhere')).to_contain_text('far \u00b7 ')
         expect(page.locator('#elsewhere')).to_contain_text('Allow: echo hello from the agent')
         expect(page.locator('#where-machine')).to_be_visible()
+        # A tool name of half the width or more: its title's later rows go back under the output, as
+        # Scramjet's `indent_of`, rather than down a narrow column after the name.
+        long_name = page.locator('.tool > summary').filter(has_text='suggest_scramjet_next_steps').last
+        expect(long_name).to_be_visible()
+        assert long_name.evaluate("(s) => s.querySelector('.name').getBoundingClientRect().left"
+                                  " - s.getBoundingClientRect().left < s.querySelector('.tool-name').offsetWidth"), \
+            long_name.evaluate('(s) => s.outerHTML')
         shot(page, 'phone-wait-elsewhere')
         # The phone's `⋯`: the session's panel in the conversation's place, `Hide` back to it.
         page.click('#more')
