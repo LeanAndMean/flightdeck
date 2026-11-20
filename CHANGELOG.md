@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.68.2 — 2026-11-20
+
+### Fixed
+
+- What a question asks, in the rail, the overview, the phone's wait line and above the message box, reads as plain text: its Markdown marks (`**file**`) are no longer shown as written.
+
 ## 0.68.1 — 2026-11-20
 
 ### Fixed

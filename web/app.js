@@ -1368,6 +1368,13 @@ function readCost(on) {
 
 const firstLine = (text) => (typeof text === 'string' ? text.trim().split('\n')[0] : '');
 
+// A Markdown message's first line as plain text, its marks gone: `**file**` reads `file`.
+function plainLine(text) {
+  const into = document.createElement('span');
+  markdown.inline(firstLine(text), into);
+  return into.textContent;
+}
+
 // What a request waits for, in a word, and what it asks: the command or call to allow, the question.
 function asking(request) {
   const p = request.params || {};
@@ -1377,14 +1384,14 @@ function asking(request) {
     const what = typeof input.command === 'string' ? input.command : call.title;
     return {word: 'approval', asks: what ? 'Allow: ' + firstLine(what) : 'Allow a tool call'};
   }
-  if (request.method === 'elicitation/create') return {word: 'question', asks: firstLine(p.message) || 'Waiting for your answer'};
+  if (request.method === 'elicitation/create') return {word: 'question', asks: plainLine(p.message) || 'Waiting for your answer'};
   if (request.method === EXT + 'next_step') return {word: 'next step', asks: 'Choose the next step'};
   return {word: 'request', asks: request.method};
 }
 
 function stateOf(s, request) {
   if (request) return {key: 'waiting', mark: '?', ...asking(request)};
-  if (s.question && !s.running) return {key: 'waiting', mark: '?', word: 'question', asks: firstLine(s.question)};
+  if (s.question && !s.running) return {key: 'waiting', mark: '?', word: 'question', asks: plainLine(s.question)};
   if (s.running) return {key: 'running', mark: '\u25CF', word: 'working'};
   if (s.ended === 'failed') return {key: 'failed', mark: '\u2717', word: 'failed'};
   if (s.ended === 'end_turn') return {key: 'done', mark: '\u2713', word: 'done'};
@@ -1940,7 +1947,7 @@ function renderControls() {
   renderUsage(s);
   const asking = !!s.question && !s.running;
   $('asked').hidden = !asking;
-  $('asked').textContent = asking ? 'Your next message answers: ' + s.question.split('\n').find((line) => line.trim()) : '';
+  $('asked').textContent = asking ? 'Your next message answers: ' + plainLine(s.question) : '';
   $('prompt').placeholder = asking ? 'Your answer' : PLACEHOLDER;
   renderOptions(s);
 }

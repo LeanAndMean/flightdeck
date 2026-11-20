@@ -1342,6 +1342,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.click('#send')
         expect(other.locator('#ask-title')).to_have_text('Choose an option')
         expect(other.locator('#ask-body .md strong')).to_have_text('file')
+        expect(other.locator('#rail-waiting li.session .asks')).to_contain_text('Which file should I change?')
         choices = other.locator('#ask-buttons button.step')
         expect(choices).to_have_count(2)
         expect(choices.first.locator('.reason')).to_have_text('The notes')
