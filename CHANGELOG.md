@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.69.0 — 2026-11-20
+
+### Added
+
+- A shell call's time at its heading's right, as Scramjet's full screen shows it from a second on: whole seconds while it runs, tenths once done (`1.5s`). Each server stamps the events it relays with when it did, so the time stays after a reload; a call replayed from a saved session has none.
+
 ## 0.68.2 — 2026-11-20
 
 ### Fixed

@@ -444,8 +444,10 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         errors = []
         page.on('pageerror', lambda error: errors.append(str(error)))
         # Signed out, the page's first requests are refused: expected.
+        # So are a far machine's while the journey holds it down.
+        far_down = []
         page.on('console', lambda message: message.type == 'error' and '401' not in message.text
-                and errors.append(message.text))
+                and not (far_down and '502' in message.text) and errors.append(message.text))
         page.goto(url)
         expect(page.locator('#login')).to_be_visible()
         expect(page.locator('header')).to_be_hidden()
@@ -1304,6 +1306,8 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('#ask')).to_be_visible()
         other.click('#ask-buttons button.primary')
         expect(other.locator('.tool.in_progress')).to_have_count(1)
+        # A shell call's time at its heading's right, as the full screen's: whole seconds while it runs.
+        expect(other.locator('.tool.in_progress .took')).to_have_text(re.compile(r'^\d+s$'), timeout=5000)
         other.click('#brand')
         doing = other.locator('#working li.session .doing')
         expect(doing).to_have_text(re.compile(r'^Running bash while \[ ! -e go-working \]; do sleep 0\.1; done( \d+s)?$'), timeout=15000)
@@ -1312,6 +1316,14 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('#working li.session')).to_have_count(0, timeout=15000)
         other.go_back()
         expect(other.locator('.item.agent').last).to_have_text('Worked.')
+        waited = other.locator('.tool.completed').last
+        expect(waited.locator('.took')).to_have_text(re.compile(r'^\d+\.\ds$'))
+        took = waited.locator('.took').text_content()
+        shot(other, 'took')
+        # Timed by the server's relay, so a reload shows the same.
+        other.reload()
+        expect(other.locator('.item.agent').last).to_have_text('Worked.')
+        expect(other.locator('.tool.completed .took:not(:empty)')).to_have_text([took])
         # An approval shows the call as its card would, whole: an edit's diff, a write's file, and
         # the input as JSON only for an MCP tool's call.
         other.fill('#prompt', 'Change things outside (OUTSIDE-JOURNEY)')
@@ -1650,6 +1662,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         # That machine goes away, and comes back: the page says so, then reconnects.
         far['process'].terminate()
         far['process'].wait()
+        far_down.append(True)
         other.reload()
         expect(other.locator('#open .error')).to_contain_text('Cannot reach far')
         expect(other.locator('#rail-machines > section').nth(1).locator('.reason')).to_contain_text('Not reached: Cannot reach far')
@@ -1664,6 +1677,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('#open')).to_contain_text('None yet.', timeout=15000)
         expect(other.locator('#link')).to_have_class('up')
         expect(other.locator('#machines li.session.down')).to_have_count(0, timeout=15000)
+        far_down.clear()
         # Home's sessions are where they were.
         other.locator('#rail .mname').first.click()
         expect(other.locator('#open li.session')).to_have_count(2)

@@ -485,7 +485,7 @@ function apply(s, event) {
       }
       break;
     case 'acp':
-      message(s, event.message);
+      message(s, event.message, event.at);
       break;
   }
   if (s.id === current) {
@@ -531,8 +531,8 @@ function unqueued(s, event) {
   }
 }
 
-function message(s, m) {
-  if (m.method === 'session/update') return update(s, m.params.update);
+function message(s, m, at) {
+  if (m.method === 'session/update') return update(s, m.params.update, at);
   if (m.method === EXT + 'queued') return queued(s, m.params);
   if (m.method === EXT + 'user_command') {
     const p = m.params;
@@ -580,7 +580,7 @@ function chunkText(content) {
   return content.type === 'text' ? content.text : '[' + content.type + ']';
 }
 
-function update(s, u) {
+function update(s, u, at) {
   switch (u.sessionUpdate) {
     case 'user_message_chunk': {
       // What a command, a skill or an attachment sent in place of what was typed: folded.
@@ -615,10 +615,10 @@ function update(s, u) {
       break;
     }
     case 'tool_call':
-      tool(s, u);
+      tool(s, u, at);
       break;
     case 'tool_call_update':
-      tool(s, u);
+      tool(s, u, at);
       break;
     case 'compaction_update': {
       // As the full screen shows one: its label and heading, then the summary's first lines.
@@ -755,13 +755,13 @@ async function copyText(text) {
   await navigator.clipboard.writeText(text);
 }
 
-function tool(s, u) {
+function tool(s, u, at) {
   const node = item(s, 'c' + u.toolCallId, () => {
     // Open, as the full screen shows every call's output under its heading.
     const details = el('details', 'item tool');
     details.open = true;
     const summary = el('summary');
-    summary.append(el('span', 'tool-name'), el('span', 'name'), el('span', 'state'));
+    summary.append(el('span', 'tool-name'), el('span', 'name'), el('span', 'state'), el('span', 'took'));
     // The title already names what most calls do: their whole input waits behind its own toggle.
     const input = el('details', 'input-box');
     input.append(el('summary', '', 'Input'), el('pre', 'input'));
@@ -780,6 +780,12 @@ function tool(s, u) {
     node.classList.remove('pending', 'in_progress', 'completed', 'failed');
     node.classList.add(u.status);
     markState(state, CALL_STATES[u.status] || ['', u.status]);
+    // Timed by when its server relayed the updates: a session's replay, all at once, shows none.
+    if (typeof at === 'number') {
+      if (u.status === 'in_progress' && node.started === undefined) node.started = at;
+      if ((u.status === 'completed' || u.status === 'failed') && node.started !== undefined) node.took = at - node.started;
+    }
+    tookView(node);
   }
   if (u.rawInput !== undefined) {
     node.rawInput = u.rawInput;
@@ -794,6 +800,19 @@ function tool(s, u) {
   } else if (Array.isArray(u.content) && children.hidden) {
     showOutput(node, output, u.content);
   }
+}
+
+// The full screen's time at a shell call's heading's right, from a second on: whole seconds
+// while it runs, tenths once done.
+function tookView(node) {
+  const took = node.firstChild.querySelector('.took');
+  if (!['bash', 'powershell', 'cmd'].includes(node.firstChild.firstChild.textContent) || node.started === undefined) {
+    took.textContent = '';
+    return;
+  }
+  const running = node.classList.contains('in_progress') && node.took === undefined;
+  const ms = running ? Date.now() - node.started : node.took;
+  took.textContent = ms === undefined || ms < 1000 ? '' : running ? Math.floor(ms / 1000) + 's' : (ms / 1000).toFixed(1) + 's';
 }
 
 // As the full screen's heading: a file tool's path in the accent, a read's lines after it apart.
@@ -1925,6 +1944,11 @@ setInterval(() => {
   const s = sessions.get(current);
   if (s && (s.running || s.handed)) refreshStatus();
 }, 80);
+
+setInterval(() => {
+  const s = sessions.get(current);
+  if (s && s.running) for (const node of s.view.querySelectorAll('.tool.in_progress')) tookView(node);
+}, 1000);
 
 function renderControls() {
   const s = sessions.get(current);

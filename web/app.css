@@ -217,6 +217,10 @@ details > summary::-webkit-details-marker { display: none; }
 .tool > summary .path { color: var(--accent); }
 .tool > summary .range { color: var(--warn); }
 .tool > summary .tool-name:empty { display: none; }
+.tool > summary .took { order: 1; flex: none; color: var(--muted); }
+.tool > summary .took:empty { display: none; }
+.tool > summary .took::after { content: ''; display: inline-block; vertical-align: top; width: 1ch; margin-left: 1ch;
+  height: 1.35em; background: linear-gradient(var(--edge), var(--edge)) 0 var(--rule-y) / 100% 1px no-repeat; }
 .tool > summary .name { min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical;
   -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .tool[open] > summary .name { display: block; -webkit-line-clamp: none; line-clamp: none; }

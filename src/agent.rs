@@ -237,6 +237,7 @@ impl Agent {
         inner.seq += 1;
         let mut message = message;
         message["seq"] = json!(inner.seq);
+        message["at"] = json!(now());
         let text = message.to_string();
         inner.bytes += text.len();
         let event = Arc::new(Event {
@@ -596,6 +597,7 @@ mod tests {
         assert_eq!(live.try_recv().unwrap().seq, 1);
         let text: Value = serde_json::from_str(&held[0].text).unwrap();
         assert_eq!(text["seq"], 2);
+        assert!(text["at"].as_u64().is_some_and(|at| at > 0));
     }
 
     #[test]
