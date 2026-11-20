@@ -612,10 +612,11 @@ function update(s, u) {
     case 'compaction_update': {
       // As the full screen shows one: its label and heading, then the summary's first lines.
       const node = item(s, 'k' + u.compactionId, () => {
+        // Its label on the frame's top rule, as the tinted look titles a message of the harness's own.
         const box = el('div', 'item compaction');
-        const heading = el('div', 'heading');
-        heading.append(el('span', 'label'), el('span', 'text'));
-        box.append(heading, el('div', 'md'));
+        const top = el('div', 'top');
+        top.append(el('span', 'label'));
+        box.append(top, el('div', 'heading'), el('div', 'md'));
         return box;
       });
       const meta = (u._meta || {})['io.github.leanandmean.scramjet'] || {};
@@ -625,8 +626,8 @@ function update(s, u) {
         : {in_progress: 'Compacting the conversation\u2026', completed: typeof meta.tokensBefore === 'number'
           ? 'The context was about ' + tokens(meta.tokensBefore) + ' tokens' : 'The earlier conversation is summarized',
           failed: 'Compaction failed', cancelled: 'Compaction cancelled'};
-      node.firstChild.firstChild.textContent = meta.branch ? '[branch] ' : '[compaction] ';
-      node.firstChild.lastChild.textContent = (words[u.status] || u.status) + (u.error ? ': ' + u.error : '');
+      node.firstChild.firstChild.textContent = meta.branch ? 'branch' : 'compaction';
+      node.children[1].textContent = (words[u.status] || u.status) + (u.error ? ': ' + u.error : '');
       if (Array.isArray(u.summary)) summaryView(node, u.summary.map(chunkText).join('\n'));
       // The full screen's footer does not know the context's size again until the next reply.
       if (u.status === 'completed' && typeof meta.tokensBefore === 'number' && s.usage) s.usage.used = null;
@@ -763,7 +764,7 @@ function tool(s, u) {
   const [input, output, children] = [node.children[1], node.children[2], node.children[3]];
   if (u.name) toolName.textContent = u.name;
   if (u.kind) node.dataset.kind = u.kind;
-  if (u.title) name.textContent = u.title;
+  if (u.title) titleView(name, toolName.textContent, u.title);
   if (u.status) {
     node.classList.remove('pending', 'in_progress', 'completed', 'failed');
     node.classList.add(u.status);
@@ -782,6 +783,21 @@ function tool(s, u) {
   } else if (Array.isArray(u.content) && children.hidden) {
     showOutput(node, output, u.content);
   }
+}
+
+// As the full screen's heading: a file tool's path in the accent, a read's lines after it apart.
+function titleView(node, tool, title) {
+  let [before, path, lines] = ['', title, ''];
+  if (tool === 'grep' || tool === 'find') {
+    const cut = title.lastIndexOf(' in ');
+    [before, path] = cut < 0 ? [title, ''] : [title.slice(0, cut + 4), title.slice(cut + 4)];
+  } else if (tool === 'read') {
+    const range = /:\d+(-\d+)?$/.exec(title);
+    if (range) [path, lines] = [title.slice(0, range.index), range[0]];
+  } else if (!['edit', 'write', 'ls'].includes(tool)) {
+    [before, path] = [title, ''];
+  }
+  node.replaceChildren(before, ...(path ? [el('span', 'path', path)] : []), ...(lines ? [el('span', 'range', lines)] : []));
 }
 
 // The full screen's glyphs for how a call and a subagent go; the word stays the accessible name.

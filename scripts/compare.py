@@ -50,6 +50,10 @@ CASES = {
     'compact': [[{'text': 'The notes have four lines.'}],
                 [{'text': '## Goal\nRead the notes.\n\n## Progress\n- Read `notes.txt`: **four lines**.'}]],
     'tree': [[{'text': 'The notes have four lines.'}], [{'text': 'The last one is `four`.'}]],
+    'cards': [[{'text': 'I will look.'}, {'call': 'read', 'arguments': {'path': 'notes.txt'}},
+               {'call': 'grep', 'arguments': {'pattern': 'two', 'path': '.'}},
+               {'call': 'read', 'arguments': {'path': 'missing.txt'}}],
+              [{'text': 'The notes have **four lines**; `missing.txt` is not there.'}]],
 }
 
 # What each side sends after the case's prompt, each `--wait` seconds after the last.

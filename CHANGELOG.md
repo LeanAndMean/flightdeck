@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.67.0 — 2026-11-20
+
+### Changed
+
+- The conversation is drawn in Scramjet's `tinted` look: a call's card filled with the color of how it went, its heading on the rule above (`─ ✓ read notes.txt ───`, a file tool's path in the accent and a read's lines in the warning color) and a rule below, both inset a column in that color; a prompt filled between two accent rules; `✦` before a reply and `!` before a warning or error; a compaction's label on its frame's top rule; text from the third column.
+
 ## 0.66.0 — 2026-11-20
 
 ### Changed

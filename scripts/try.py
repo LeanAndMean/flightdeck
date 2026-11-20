@@ -757,6 +757,10 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.uncheck('#hide-thinking')
         other.go_back()
         expect(thought.locator('p')).to_be_visible()
+        # A read's heading as the full screen's: its path in the accent, the lines it read apart.
+        read = other.locator('.tool').filter(has=other.locator('.tool-name', has_text=re.compile('^read$'))).last
+        expect(read.locator('summary .path')).to_have_text('docs/readme.md')
+        expect(read.locator('summary .range')).to_have_text(re.compile(r'^:1-12$'))
         # Rendered as Markdown, links showing their target, nothing loaded or run.
         answer = other.locator('.item.agent').last
         expect(answer.locator('li strong')).to_have_text('bold')
@@ -852,7 +856,8 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.fill('#prompt', '/compact keep the images')
         other.click('#send')
         # As the full screen shows it: the size before, the summary open; the context unknown until the next reply.
-        expect(other.locator('.compaction .heading')).to_have_text(re.compile(r'^\[compaction\] The context was about [\d.]+k? tokens$'))
+        expect(other.locator('.compaction .top')).to_have_text('compaction')
+        expect(other.locator('.compaction .heading')).to_have_text(re.compile(r'^The context was about [\d.]+k? tokens$'))
         expect(other.locator('.compaction .md')).to_contain_text('Summary of the conversation so far.')
         try:
             expect(other.locator('#usage')).to_contain_text('?/200k (?%)')
@@ -876,7 +881,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         home_rail.locator('.action').click()
         other.click('#refresh')
         other.click('#saved li.session')
-        expect(other.locator('.compaction .heading')).to_have_text('[compaction] The earlier conversation is summarized')
+        expect(other.locator('.compaction .heading')).to_have_text('The earlier conversation is summarized')
         expect(other.locator('.item.user')).to_have_count(0)
         expect(other.locator('.compaction .md')).to_contain_text('Summary of the conversation so far.')
         # The tree: back to the images' prompt to edit it, leaving the compaction behind.
@@ -974,7 +979,8 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('#tree-fork')).to_be_hidden()
         other.check('#tree-summarize')
         other.click('#tree-go')
-        expect(other.locator('.item.compaction .heading')).to_have_text('[branch] The branch this conversation came back from is summarized')
+        expect(other.locator('.item.compaction .top')).to_have_text('branch')
+        expect(other.locator('.item.compaction .heading')).to_have_text('The branch this conversation came back from is summarized')
         expect(other.locator('.item.compaction .md')).to_contain_text('No more replies.')
         expect(other.locator('.item.user')).to_have_count(1)
         # The bar's figures as the full screen's: the context's gauge and fill, no token counts.
@@ -993,7 +999,8 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('.item.notice').last).to_contain_text('Cloned to new session')
         expect(other.locator('#title')).to_have_text('kept copy')
         expect(other.locator('#open li.session')).to_have_count(1)
-        expect(other.locator('.item.compaction .heading')).to_have_text('[branch] The branch this conversation came back from is summarized')
+        expect(other.locator('.item.compaction .top')).to_have_text('branch')
+        expect(other.locator('.item.compaction .heading')).to_have_text('The branch this conversation came back from is summarized')
         # /usage opens the session's panel beside the conversation (1280px), at its tokens; the
         # panel renames the session, and its link leads to the machine's usage.
         expect(other.locator('#panel')).to_be_hidden()
