@@ -40,12 +40,35 @@ async function api(path, body) {
   const options = body === undefined ? {} : {
     method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body),
   };
+  const sent = Date.now();
   const response = await fetch(path, options);
   if (response.status === 401 && path !== '/api/login') {
     showLogin();
     throw new Error('Signed out');
   }
-  return response.json();
+  const received = Date.now();
+  const result = await response.json();
+  const state = /^(?:\/m\/([^/]+))?\/api\/state$/.exec(path);
+  if (state && typeof result.now === 'number') clocked(state[1] ? decodeURIComponent(state[1]) : '', result, sent, received);
+  return result;
+}
+
+// Each machine's clock less the browser's, from its state reads (the quickest of the last twelve,
+// so a slow answer does not move it), so what a machine stamps is timed by the browser's clock.
+const clocks = new Map();
+
+function clocked(on, state, sent, received) {
+  const reads = (clocks.get(on) || {reads: []}).reads.concat({rtt: received - sent, offset: state.now - (sent + received) / 2});
+  const best = reads.slice(-12).reduce((a, b) => (b.rtt < a.rtt ? b : a));
+  clocks.set(on, {reads: reads.slice(-12), offset: best.offset});
+  for (const s of state.sessions || []) {
+    for (const key of ['updated', 'endedAt']) if (typeof s[key] === 'number') s[key] = localTime(on, s[key]);
+    if (s.activity) for (const key of ['since', 'until']) if (typeof s.activity[key] === 'number') s.activity[key] = localTime(on, s.activity[key]);
+  }
+}
+
+function localTime(on, at) {
+  return at - (clocks.has(on) ? clocks.get(on).offset : 0);
 }
 
 async function rpc(method, params, extra) {
@@ -278,6 +301,7 @@ function connect() {
   };
   source.onmessage = (message) => {
     const event = JSON.parse(message.data);
+    if (typeof event.at === 'number') event.at = localTime(machine, event.at);
     seq = event.seq;
     live(event);
   };
@@ -1196,7 +1220,8 @@ function sessionRow(title, cwd, when, chain) {
   row.append(el('span', 'mark', ''), el('div', 'name', title));
   row.lastChild.title = title;
   const where = el('div', 'where');
-  where.append(el('bdi', '', [cwd, chain, when && age(when)].filter(Boolean).join(' · ')));
+  const at = Date.parse(when);
+  where.append(el('bdi', '', [cwd, chain, when && age(Number.isNaN(at) ? when : localTime(machine, at))].filter(Boolean).join(' · ')));
   where.title = cwd + (when ? '\n' + new Date(when).toLocaleString() : '');
   row.append(where);
   return row;
@@ -1478,7 +1503,8 @@ function sessionRows(m) {
     rows.push({machine: m.name, label, s, state: stateOf(s, request)});
   }
   for (const t of m.state.terminals || []) {
-    const updated = Math.max(Date.parse(t.updatedAt) || 0, Date.parse(t.since) || 0) || null;
+    const stamped = Math.max(Date.parse(t.updatedAt) || 0, Date.parse(t.since) || 0);
+    const updated = stamped ? localTime(m.name, stamped) : null;
     const s = {sessionId: t.sessionId, cwd: t.cwd, title: t.title, updated};
     rows.push({machine: m.name, label, s, terminal: t, state: terminalState(t)});
   }

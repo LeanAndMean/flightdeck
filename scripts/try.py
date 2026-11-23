@@ -661,6 +661,8 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(stranger.locator('#login .frame')).to_be_visible()
         stranger.context.close()
         other = desk.new_page()
+        # This browser's clock an hour ahead of the machines': what they stamp is still timed by theirs.
+        other.add_init_script('{ const now = Date.now; Date.now = () => now() + 3600000; }')
         other.goto(url)
         # No session shown here yet: the overview, every machine's open sessions, the phone's done turn among them.
         expect(other.locator('#idle li.session')).to_have_count(1)
@@ -1467,7 +1469,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.click('#ask-buttons button.primary')
         expect(other.locator('.tool.in_progress')).to_have_count(1)
         # A shell call's time at its heading's right, as the full screen's: whole seconds while it runs.
-        expect(other.locator('.tool.in_progress .took')).to_have_text(re.compile(r'^\d+s$'), timeout=5000)
+        expect(other.locator('.tool.in_progress .took')).to_have_text(re.compile(r'^\d\d?s$'), timeout=5000)
         other.click('#brand')
         doing = other.locator('#working li.session .doing')
         expect(doing).to_have_text(re.compile(r'^Running bash while \[ ! -e go-working \]; do sleep 0\.1; done( \d+s)?$'), timeout=15000)

@@ -219,7 +219,8 @@ impl Agent {
             })
             .collect();
         let asked: Vec<&Value> = inner.asked.values().collect();
-        json!({"seq": inner.seq, "sessions": sessions, "asked": asked, "agent": inner.agent_info})
+        json!({"seq": inner.seq, "sessions": sessions, "asked": asked, "agent": inner.agent_info,
+            "now": now()})
     }
 
     /// Numbers `message` into the log and sends it to the browsers.
@@ -672,6 +673,8 @@ mod tests {
         agent.publish(update("a"), false);
         let updated = agent.state()["sessions"][0]["updated"].as_u64().unwrap();
         assert!(updated > opened, "{updated} after {opened}");
+        // Its clock, so a page elsewhere can time these by its own.
+        assert!(agent.state()["now"].as_u64().unwrap() >= updated);
         assert_eq!(agent.state()["sessions"][0]["ended"], Value::Null);
     }
 

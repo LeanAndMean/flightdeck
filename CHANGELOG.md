@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.81.4 — 2026-11-23
+
+### Fixed
+
+- Times are right when the browser's clock and a machine's disagree: a running call's seconds, what a working session does now and for how long, `Waiting for you Ns`, countdowns and the sessions' ages were counted from the machine's stamps by the browser's clock, so a clock an hour off said `1h` for a session just used. Each machine's state now carries its clock, and the page times its stamps by it.
+
 ## 0.81.3 — 2026-11-23
 
 ### Fixed
