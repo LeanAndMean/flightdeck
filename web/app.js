@@ -1601,6 +1601,10 @@ function age(when) {
 const CHAIN_FORMS = ['flat', 'threaded', 'folded'];
 // The first steps of the folded chains opened.
 const openChains = new Set();
+// `/resume`'s Ctrl+S: `threaded` a query's matches best first, `recent` in the list's order. Its
+// `relevance` differs from `threaded` only by threading forks, which `session/list` does not tell.
+const SORTS = ['threaded', 'recent'];
+let savedSort = 'threaded';
 
 // The saved rows (newest first) as `/resume` lists them in `form`, as Scramjet's `listed`: each
 // `{row, label, tree, head}`, `label` `chain N/M` for a step, `chain of M` for a chain's row
@@ -1719,16 +1723,30 @@ function renderSaved() {
     forms.append(button);
   }
   const tokens = searchTokens($('saved-filter').value);
+  const sorts = $('saved-sort');
+  sorts.hidden = !tokens.length;
+  sorts.replaceChildren(el('span', '', 'Sort'));
+  for (const each of SORTS) {
+    const button = el('button', 'small' + (each === savedSort ? ' chosen' : ''), each);
+    button.type = 'button';
+    button.onclick = () => {
+      savedSort = each;
+      renderSaved();
+    };
+    sorts.append(button);
+  }
   // As `/resume` searches a session: its id and name (here the name or first prompt), a chain's
-  // row by all its steps'; a query's matches best first, the newest first among equals, without
-  // their tree lines.
+  // row by all its steps'; a query's matches best first, the newest first among equals (`recent`:
+  // in the list's order), without their tree lines.
   const text = (row) => row.sessionId + ' ' + (row.title || '');
   const newest = rows.map((_, index) => index)
     .sort((a, b) => (Date.parse(rows[b].row.updatedAt) || 0) - (Date.parse(rows[a].row.updatedAt) || 0));
   const rank = [];
   newest.forEach((index, order) => { rank[index] = order; });
-  const shown = searchRows(tokens, rows.map((item, index) =>
-    haystack((item.head ? item.head.steps : [item.row]).map(text).join(' '), rank[index]))).map((index) => rows[index]);
+  const matched = searchRows(tokens, rows.map((item, index) =>
+    haystack((item.head ? item.head.steps : [item.row]).map(text).join(' '), rank[index])));
+  if (savedSort === 'recent') matched.sort((a, b) => a - b);
+  const shown = matched.map((index) => rows[index]);
   list.replaceChildren();
   for (const item of shown) {
     const row = item.row;

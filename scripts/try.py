@@ -1268,7 +1268,23 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(saved.first.locator('.where')).to_have_attribute(
             'title', re.compile(re.escape(other.evaluate('new Date(1600000046000).toLocaleString()')) + '$'))
         assert saved.count() > 1, saved.count()
+        # `3` is better in 030–039 (its place earlier) than in 043: best first, then `recent` in the list's order.
+        sort = other.locator('#saved-sort')
+        expect(sort).to_be_visible()
+        expect(sort.locator('button.chosen')).to_have_text('threaded')
+        other.fill('#saved-filter', '3')
+        when_js = '''(n) => new Date(1600000000000 + n * 1000).toLocaleString()'''
+        def first_copy():
+            return other.evaluate('''() => [...document.querySelectorAll('#saved li.session .where')]
+                .map((w) => w.title.split('\\n').pop()).find((when) => when.includes('2020'))''')
+        assert first_copy() == other.evaluate(when_js, 39), first_copy()
+        sort.get_by_role('button', name='recent').click()
+        expect(sort.locator('button.chosen')).to_have_text('recent')
+        assert first_copy() == other.evaluate(when_js, 43), first_copy()
+        shot(other, 'saved-recent')
+        sort.get_by_role('button', name='threaded').click()
         other.fill('#saved-filter', '')
+        expect(sort).to_be_hidden()
         # The chain threaded where its newest step is, each step under the one before, then folded.
         rows_js = '''() => [...document.querySelectorAll('#saved li.session')].map((li) => [
             li.querySelector('.mark').textContent, li.querySelector('.where').textContent.split(' · ')[1] || '',

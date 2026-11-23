@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.80.0 — 2026-11-23
+
+### Added
+
+- The machine place's saved sessions have `/resume`'s sort (its Ctrl+S) while a query is typed: `threaded`, the matches best first, or `recent`, the matches in the list's own order, newest first. `/resume`'s third, `relevance`, would order them as `threaded` here, as the page does not know which session each was forked from.
+
 ## 0.79.0 — 2026-11-23
 
 ### Changed
