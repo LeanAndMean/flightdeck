@@ -1115,7 +1115,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.fill('#prompt', '/export exported.html')
         other.click('#send')
         expect(other.locator('.item.notice').last).to_contain_text('exported.html')
-        written = other.locator('.item.notice').last.inner_text().removeprefix('Exported to ')
+        written = other.locator('.item.notice').last.text_content().removeprefix('Exported to ')
         assert os.path.isfile(written), written
         os.remove(written)
         other.fill('#prompt', '/reload')
@@ -1129,9 +1129,10 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         # As the full screen's Session Info: its name, file, id, then the session's tokens.
         expect(status.locator('.heading').first).to_have_text('Session Info')
         expect(status.locator('.heading', has_text='Tokens')).to_have_count(1)
-        said = status.inner_text()
-        assert re.search(r'\nName: renamed copy\nFile: \S+\.jsonl\nID: \S+\n', said), said
-        assert re.search(r'\nTokens\nInput: [\d,]+\nOutput: [\d,]+\nTotal: [\d,]+', said), said
+        # Its rows as shown, once the browser has drawn the item (`content-visibility` in app.css).
+        expect(status).to_contain_text(re.compile(r'\nName: renamed copy\nFile: \S+\.jsonl\nID: \S+\n'), use_inner_text=True)
+        expect(status).to_contain_text(re.compile(r'\nTokens\nInput: [\d,]+\nOutput: [\d,]+\nTotal: [\d,]+'),
+                                       use_inner_text=True)
         other.fill('#prompt', '/model nope')
         other.click('#send')
         expect(other.locator('.item.notice').last).to_have_text('No model matches nope.')

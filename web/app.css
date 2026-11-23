@@ -190,6 +190,8 @@ main[hidden] { display: none; }
    they hold, a call's rule above carrying its heading. `--rule` draws one across a row, as `─`. */
 .item { margin: 0 0 1.35em; padding: 0 0 0 2ch; white-space: pre-wrap; overflow-wrap: anywhere; position: relative;
   --rule-y: .62em; --edge: var(--accent); }
+/* A long session's items out of sight are not laid out, which keeps a phone's typing quick. */
+#transcript > div > .item { content-visibility: auto; contain-intrinsic-size: auto 8em; }
 .item.banner { padding-left: 0; }
 .item.agent::before { content: '\2726'; color: var(--accent); position: absolute; left: 0; }
 .notice.warning::before, .notice.error::before, .failed-turn::before { content: '!'; position: absolute; left: 0; }

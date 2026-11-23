@@ -294,6 +294,7 @@ function session(id) {
       pending: [], lastSeq: 0, view: el('div'), items: new Map(), status: '', usage: '', commands: [],
       bash: false, question: null, tokens: null, rate: null, queue: el('div', 'queue'), prompts: new Map(),
       watched: null, watchEnded: null, handed: null, banner: null, filed: null};
+    viewGrown.observe(s.view);
     sessions.set(id, s);
   }
   return s;
@@ -1172,7 +1173,16 @@ function nearBottom() {
 function scrollDown() {
   const view = $('transcript');
   view.scrollTop = view.scrollHeight;
+  following = true;
 }
+
+// An item out of sight counts as `contain-intrinsic-size` until drawn (app.css), so one just added
+// grows after the scroll down: following the end goes on once the browser has drawn it.
+let following = true;
+$('transcript').addEventListener('scroll', () => { following = nearBottom(); });
+const viewGrown = new ResizeObserver((entries) => {
+  if (following && entries.some((entry) => entry.target.parentNode === $('transcript'))) scrollDown();
+});
 
 // The session list: those open on this machine's agent, then the saved ones.
 function name(s) {

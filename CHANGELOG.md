@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.81.3 — 2026-11-23
+
+### Fixed
+
+- A long session is quicker on a phone: the conversation's items out of sight are no longer laid out until scrolled to. With a phone's CPU (Chromium slowed four times), one of 2,000 tool calls opens in about 3 s where it took 5 to 7, and each key typed costs it about 17 ms over an empty session's where it cost 54. The view still follows the conversation's end when an item is drawn taller than it was counted.
+
 ## 0.81.2 — 2026-11-23
 
 ### Fixed
