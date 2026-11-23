@@ -423,8 +423,31 @@ function live(event) {
   }
   if (s.loading) s.pending.push(event);
   else if (s.built) apply(s, event);
+  drawSoon(false);
+}
+
+// The list and the shown session's controls drawn at most once a frame, however many events came:
+// a reopened session's history arrives as thousands, and drawing the footer lays out the page.
+// Whether to follow the conversation down is measured before the frame's first event adds to it.
+const redraw = {pending: false, follow: null};
+
+function drawSoon(measure) {
+  if (measure && redraw.follow === null) redraw.follow = nearBottom();
+  if (redraw.pending) return;
+  redraw.pending = true;
+  // A hidden tab runs no frames, and its title still counts what waits.
+  requestAnimationFrame(draw);
+  setTimeout(draw, 250);
+}
+
+function draw() {
+  if (!redraw.pending) return;
+  const follow = redraw.follow;
+  redraw.pending = false;
+  redraw.follow = null;
   renderList();
-  if (s.id === current) renderControls();
+  renderControls();
+  if (follow) scrollDown();
 }
 
 // Session `id` goes on as `next`: a fork, or a fresh session from a next step. Its answer or the
@@ -454,7 +477,7 @@ function forget(key) {
 function apply(s, event) {
   if (event.seq <= s.lastSeq) return;
   s.lastSeq = event.seq;
-  const follow = s.id === current && nearBottom();
+  if (s.id === current) drawSoon(true);
   switch (event.kind) {
     case 'opened':
       s.banner = el('div', 'item banner');
@@ -491,10 +514,6 @@ function apply(s, event) {
     case 'acp':
       message(s, event.message, event.at);
       break;
-  }
-  if (s.id === current) {
-    renderControls();
-    if (follow) scrollDown();
   }
 }
 

@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.81.1 — 2026-11-23
+
+### Fixed
+
+- A long session reopens in seconds: one of 2,000 tool calls took over a minute, the page frozen meanwhile, as it drew the sessions' list and the footer again after each of its replayed events, each time laying out the whole conversation. They are drawn at most once a frame now.
+
 ## 0.81.0 — 2026-11-23
 
 ### Changed

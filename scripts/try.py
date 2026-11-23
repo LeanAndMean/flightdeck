@@ -8,7 +8,7 @@ and Flightdeck in front of it on a free local port.
 permission, a reload in the middle of a turn, notifications, an edit's and a new file's diffs, images attached and sent, `!` commands, `/compact`, a saved
 session reopened, its tree: going back to edit a prompt, a label, a fork; a question answered,
 `/branch`, `/usage`, `/rename`, `/export`, `/reload`, `/status`, `/model`, `/hotkeys`, `/autopilot`, `/new`,
-`/resume`, `/mcp`, `/sandbox`, a subagent call's children, a long output previewed, the saved list paged, filtered and a session deleted) and saves screenshots
+`/resume`, `/mcp`, `/sandbox`, a subagent call's children, a long output previewed, the saved list paged, filtered and a session deleted, a session of 2000 calls reopened) and saves screenshots
 in the scratch directory, whose path is printed; it is removed only by hand. `FLIGHTDECK_CHROMIUM`
 names a Chromium other than Playwright's own. `markdown` renders the `MARKDOWN` cases in Chromium
 and needs no Scramjet.
@@ -194,6 +194,26 @@ def markdown_only():
         print('FAIL', failure)
     print('FAIL' if failed else 'PASS', '%d of %d' % (len(MARKDOWN) - len(failed), len(MARKDOWN)))
     return not failed
+
+
+def write_long_session(path, project, calls):
+    """A saved session of `calls` commands, each with a reply before it and 20 lines of output."""
+    model = 'scripted/scripted'
+    with open(path, 'w') as file:
+        write = lambda entry: file.write(json.dumps(entry) + '\n')
+        write({'created': int(time.time() * 1000), 'root': project, 'type': 'session', 'version': 1})
+        write({'model': model, 'type': 'model_change'})
+        write({'content': 'A long session', 'role': 'user'})
+        for n in range(calls):
+            write({'_scramjet_model': model, 'id': 'msg_%d' % n, 'role': 'assistant', 'status': 'completed',
+                   'type': 'message', 'content': [{'type': 'output_text', 'annotations': [],
+                                                   'text': 'Step %d: `src/f%d.rs`, then\n\n- one\n- two' % (n, n)}]})
+            write({'_scramjet_model': model, 'arguments': json.dumps({'command': 'grep -rn f%d src' % n}),
+                   'call_id': 'call_%d' % n, 'name': 'bash', 'status': 'completed', 'type': 'function_call'})
+            write({'call_id': 'call_%d' % n, 'type': 'function_call_output',
+                   'output': ''.join('src/f%d.rs:%d: let f = %d;\n' % (i, i, n) for i in range(20))})
+        write({'_scramjet_model': model, 'id': 'msg_end', 'role': 'assistant', 'status': 'completed', 'type': 'message',
+               'content': [{'type': 'output_text', 'annotations': [], 'text': 'All %d calls done.' % calls}]})
 
 
 def until(page, expression, timeout=30):
@@ -1866,6 +1886,20 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         # Home's sessions are where they were.
         other.locator('#rail .mname').first.click()
         expect(other.locator('#open li.session')).to_have_count(2)
+        # A long session reopened in seconds, followed to its end: drawing the footer at each of its
+        # events, which lays the whole conversation out again, once took over a minute.
+        write_long_session(os.path.join(os.path.dirname(first), '%d-1.jsonl' % (time.time() * 1000)),
+                           home_project, 2000)
+        other.click('#refresh')
+        other.fill('#saved-filter', '"A long session"')
+        started = time.time()
+        other.click('#saved li.session')
+        expect(other.locator('.item.agent').last).to_have_text('All 2000 calls done.', timeout=60000)
+        took = time.time() - started
+        assert took < 20, 'a session of 2000 calls took %.1fs to show' % took
+        until(other, '''() => { const view = document.getElementById('transcript');
+            return view.scrollHeight - view.scrollTop - view.clientHeight < 80; }''')
+        expect(other.locator('#place-name')).to_have_text('A long session')
         # A phone signs out at the overview's foot; the desktop stays signed in.
         page.goto(url + '#/')
         page.click('#overview .signout')
