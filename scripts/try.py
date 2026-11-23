@@ -80,6 +80,9 @@ KEYED = [
         'type': 'select', 'message': 'Which **file** should I change?', 'recommended': 1,
         'options': [{'value': 'a', 'label': 'notes.txt', 'description': 'The notes'}, {'value': 'b', 'label': 'lines.rs'}]}}],
         [{'text': 'Picked.'}]]),
+    (('TYPED-JOURNEY',), [[{'call': 'get_scramjet_user_input', 'arguments': {
+        'type': 'confirm', 'message': 'Delete the notes?'}}],
+        [{'text': 'Answered in words.'}]]),
     (('OFFER-JOURNEY',), [[{'call': 'suggest_scramjet_next_steps', 'arguments': {'recommended_next_step': 1, 'next_steps': [
         {'message': '/scramjet:troubleshoot STEP-JOURNEY', 'reason': 'Look into it', 'fresh_session': False},
         {'message': '/scramjet:bug the banner', 'reason': 'Report it', 'fresh_session': True}]}}],
@@ -1415,14 +1418,40 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('#ask-buttons button.step.primary')).to_have_text('lines.rs')
         shot(other, 'pick')
         # As in the full screen's list: Down from the dialog's start selects the recommended option, and wraps.
+        # The last row, as the full screen's, is a field for an answer of the user's own.
+        typed = other.locator('#ask-buttons input.typed')
+        expect(typed).to_have_attribute('placeholder', 'Type something.')
         other.keyboard.press('ArrowDown')
         expect(choices.nth(1)).to_be_focused()
+        other.keyboard.press('ArrowDown')
+        expect(typed).to_be_focused()
+        expect(other.locator('#ask-buttons .keys')).to_have_text('↑↓ move · Enter send · Esc later')
+        other.keyboard.press('Enter')
+        expect(other.locator('#ask')).to_be_visible()
         other.keyboard.press('ArrowDown')
         expect(choices.first).to_be_focused()
         expect(other.locator('#ask-buttons .keys')).to_have_text('↑↓ move · Enter select · Esc later')
         other.keyboard.press('Enter')
         expect(other.locator('.item.agent').last).to_have_text('Picked.')
         assert 'notes.txt' in scripted_provider.BODIES[-1].decode(), scripted_provider.BODIES[-1][-400:]
+        # A confirm answered in words: a paste's newline becomes a space, and Enter sends it.
+        other.fill('#prompt', 'Ask to confirm (TYPED-JOURNEY)')
+        other.click('#send')
+        expect(other.locator('#ask-title')).to_have_text('Confirm')
+        other.keyboard.press('ArrowUp')
+        expect(other.locator('#ask-buttons button.step.primary')).to_be_focused()
+        other.keyboard.press('ArrowUp')
+        expect(typed).to_be_focused()
+        typed.evaluate('''field => {
+            const data = new DataTransfer();
+            data.setData('text/plain', 'only the\\nold ones');
+            field.dispatchEvent(new ClipboardEvent('paste', {clipboardData: data, bubbles: true, cancelable: true}));
+        }''')
+        expect(typed).to_have_value('only the old ones')
+        shot(other, 'typed')
+        other.keyboard.press('Enter')
+        expect(other.locator('.item.agent').last).to_have_text('Answered in words.')
+        assert '"typed":"only the old ones"' in scripted_provider.BODIES[-1].decode().replace('\\"', '"'), scripted_provider.BODIES[-1][-400:]
         # A suggested step as the full screen lists it, its session flipped to a fresh one before it runs.
         other.fill('#prompt', 'Suggest a step (OFFER-JOURNEY)')
         other.click('#send')

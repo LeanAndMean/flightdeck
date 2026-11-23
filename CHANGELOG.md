@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.77.0 — 2026-11-23
+
+### Added
+
+- A select or confirm question ends with a "Type something." row, as Scramjet's full screen from 2.291.0: an answer of your own on one line (a paste's newlines as spaces), sent with Enter in place of the options; Up and Down reach it with the options. An older Scramjet's questions have no such row.
+
 ## 0.76.1 — 2026-11-20
 
 ### Fixed

@@ -2556,7 +2556,8 @@ function signInPage(params, body, button) {
 
 function elicitation(params, body, button) {
   if (params.mode === 'url') return signInPage(params, body, button);
-  const property = ((params.requestedSchema || {}).properties || {}).answer || {};
+  const properties = (params.requestedSchema || {}).properties || {};
+  const property = properties.answer || {};
   const message = el('div', 'md');
   message.append(markdown.render(params.message || ''));
   colorBlocks(message);
@@ -2587,7 +2588,37 @@ function elicitation(params, body, button) {
       forget(showing);
     };
   }
+  if (properties.typed && (property.type === 'boolean' || property.oneOf)) typedRow(properties.typed);
   button('Decline', {result: {action: 'decline'}});
+}
+
+// The full screen's last row of a question, an answer of the user's own on one line, which wins
+// over the options; Enter with nothing typed sends nothing.
+function typedRow(schema) {
+  const field = el('input', 'step typed');
+  field.type = 'text';
+  field.placeholder = schema.title || 'Type something.';
+  field.enterKeyHint = 'send';
+  field.onpaste = (event) => {
+    event.preventDefault();
+    const text = event.clipboardData.getData('text').replace(/\s/g, ' ').replace(/\p{Cc}/gu, '');
+    field.setRangeText(text, field.selectionStart, field.selectionEnd, 'end');
+  };
+  field.onkeydown = (event) => {
+    if (event.key !== 'Enter' || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+    const typed = field.value.trim();
+    if (!typed) return;
+    api('answer', {id: asked.get(showing).id, result: {action: 'accept', content: {typed}}}).catch(report);
+    forget(showing);
+  };
+  const keys = (what) => () => {
+    const line = $('ask-buttons').querySelector('.keys');
+    if (line) line.textContent = '↑↓ move · Enter ' + what + ' · Esc later';
+  };
+  field.onfocus = keys('send');
+  field.onblur = keys('select');
+  $('ask-buttons').append(field);
 }
 
 // As the full screen's list: each step numbered, a command's session to flip, the model and
@@ -4261,10 +4292,11 @@ document.addEventListener('keydown', (event) => {
 // next step's model and Shift+Tab its effort, round to the first.
 $('ask').onkeydown = (event) => {
   if (event.altKey || event.ctrlKey || event.metaKey) return;
-  const steps = [...$('ask-buttons').querySelectorAll('button.step')];
+  const steps = [...$('ask-buttons').querySelectorAll('.step')];
   if (!steps.length) return;
   const at = steps.indexOf(document.activeElement);
-  const typing = event.target.matches('textarea, input[type=text], select');
+  const typing = event.target.matches('textarea, input[type=text], select')
+    && !(event.target.matches('input.step') && ['ArrowUp', 'ArrowDown'].includes(event.key));
   const route = (name, by) => {
     const select = $('ask-buttons').querySelector('select[data-route=' + name + ']');
     if (!select || typing) return false;
