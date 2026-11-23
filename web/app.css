@@ -128,6 +128,21 @@ li.session button.action.confirm { border-color: var(--bad); color: var(--bad); 
   li.session:hover button.action { opacity: 1; }
 }
 #saved-more { margin: .5em 0 0 2.5ch; }
+/* `/resume`'s chain forms, and the tree lines of a threaded or opened chain, drawn through each
+   row's padding to the next so they join as the full screen's do. */
+.chains { margin: 0 0 .5em; align-items: baseline; color: var(--dim); }
+.chains[hidden] { display: none; }
+li.session.treed { grid-template-columns: 2ch auto minmax(0, 1fr) auto; }
+li.session.treed .tree { grid-column: 2; grid-row: 1 / 3; align-self: stretch; display: flex; }
+li.session.treed .name { grid-column: 3; }
+li.session.treed .where { grid-column: 3 / 5; }
+.tree > span { width: 3ch; position: relative; }
+.tree > .pipe::before, .tree > .tee::before, .tree > .elbow::before { content: ''; position: absolute; left: 1ch;
+  top: -.5em; bottom: -.3em; border-left: 1px solid var(--line); }
+.tree > .elbow::before { bottom: auto; height: 1.18em; }
+.tree > .tee::after, .tree > .elbow::after { content: ''; position: absolute; left: 1ch; right: .5ch; top: .68em;
+  border-top: 1px solid var(--line); }
+li.session.chain .mark { color: var(--dim); }
 .notify-row:not([hidden]), #thinking-row { display: flex; align-items: baseline; gap: 1ch; color: var(--dim); }
 .notify-note { color: var(--dim); }
 /* The overview, a place of its own at `#/`: every machine's sessions, those waiting for the user

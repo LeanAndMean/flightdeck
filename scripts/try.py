@@ -1263,6 +1263,43 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(saved.locator('.where')).to_have_text(re.compile(r' · \d+y$'))
         expect(saved.locator('.where')).not_to_contain_text('chain')
         other.fill('#saved-filter', '')
+        # The chain threaded where its newest step is, each step under the one before, then folded.
+        rows_js = '''() => [...document.querySelectorAll('#saved li.session')].map((li) => [
+            li.querySelector('.mark').textContent, li.querySelector('.where').textContent.split(' · ')[1] || '',
+            [...li.querySelectorAll('.tree > span')].map((s) => s.className).join(' '),
+            li.querySelectorAll('button.action').length])'''
+        def chain_rows():
+            rows = other.evaluate(rows_js)
+            at = next(i for i, row in enumerate(rows) if row[1].startswith('chain'))
+            return len(rows), rows[at:at + 4], rows[at - 1]
+        chains = other.locator('#saved-chains')
+        expect(chains.locator('button.chosen')).to_have_text('flat')
+        chains.get_by_role('button', name='threaded').click()
+        expect(saved).to_have_count(50)
+        count, rows, before = chain_rows()
+        assert rows[:3] == [['', 'chain 1/3', '', 1], ['', 'chain 2/3', 'blank elbow', 1],
+                            ['', 'chain 3/3', 'blank blank elbow', 1]], rows
+        assert not re.match(r'\d+y$', before[1]), before
+        shot(other, 'saved-threaded')
+        chains.get_by_role('button', name='folded').click()
+        expect(saved).to_have_count(48)
+        count, rows, _ = chain_rows()
+        assert rows[0] == ['⊞', 'chain of 3', '', 0] and not rows[1][1].startswith('chain'), rows
+        saved.filter(has_text='chain of 3').click()
+        expect(saved).to_have_count(51)
+        count, rows, _ = chain_rows()
+        assert rows == [['⊟', 'chain of 3', '', 0], ['', 'chain 3/3', 'blank tee', 1],
+                        ['', 'chain 2/3', 'blank tee', 1], ['', 'chain 1/3', 'blank elbow', 1]], rows
+        shot(other, 'saved-folded')
+        other.fill('#saved-filter', '1000000000047')
+        expect(saved).to_have_count(2)
+        expect(saved.locator('.tree')).to_have_count(0)
+        saved.first.click()
+        expect(saved).to_have_count(1)
+        expect(saved.locator('.where')).to_contain_text('chain of 3')
+        other.fill('#saved-filter', '')
+        chains.get_by_role('button', name='flat').click()
+        expect(saved).to_have_count(50)
         other.click('#saved-more')
         expect(saved).to_have_count(53)
         expect(other.locator('#saved-more')).to_be_hidden()

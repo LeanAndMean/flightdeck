@@ -1595,11 +1595,24 @@ function age(when) {
   return Math.floor(days / 365) + 'y';
 }
 
-// Each listed step of a next steps' chain (`parentSession`) as `/resume`'s flat list labels it,
-// `chain N/M`, counted among the sessions read; a chain with one step read is none.
-function chainLabels(rows) {
+// `/resume`'s forms of a next steps' chain (`parentSession`), `resumeChains`: each step a row
+// where its age puts it, each step under the one before, or one row per chain that opens into
+// its steps. Kept in this browser, `scramjet acp` not sending the user's; flat by default, as there.
+const CHAIN_FORMS = ['flat', 'threaded', 'folded'];
+// The first steps of the folded chains opened.
+const openChains = new Set();
+
+// The saved rows (newest first) as `/resume` lists them in `form`, as Scramjet's `listed`: each
+// `{row, label, tree, head}`, `label` `chain N/M` for a step, `chain of M` for a chain's row
+// (`head`, its newest step's `row`), `tree` the lines before it (`thread`). Chains are counted
+// among the rows read, so one cut by a page's end counts short until More; a chain with one
+// step read is none. Forks are not threaded: `session/list` does not say what each came from.
+function listed(rows, form, open) {
   const at = new Map(rows.map((row, index) => [row.sessionId, index]));
-  const before = rows.map((row) => at.get((((row._meta || {})[META] || {}).parentSession)));
+  const before = rows.map((row, index) => {
+    const found = at.get((((row._meta || {})[META] || {}).parentSession));
+    return found === index ? undefined : found;
+  });
   const first = [], place = [], length = [], size = [];
   rows.forEach((_, index) => {
     let step = index;
@@ -1609,29 +1622,134 @@ function chainLabels(rows) {
       place[index] += 1;
     }
     first[index] = step;
-    length[step] = Math.max(length[step] || 0, place[index]);
-    size[step] = (size[step] || 0) + 1;
   });
-  const labels = new Map();
+  rows.forEach((_, index) => {
+    length[first[index]] = Math.max(length[first[index]] || 0, place[index]);
+    size[first[index]] = (size[first[index]] || 0) + 1;
+  });
+  const chained = (index) => size[first[index]] > 1;
+  const steps = (chain) => rows.map((_, index) => index).filter((index) => chained(index) && first[index] === chain);
+  const nodes = [], rowOf = [], chainRow = [];
   rows.forEach((row, index) => {
-    if (size[first[index]] > 1) labels.set(row.sessionId, 'chain ' + place[index] + '/' + length[first[index]]);
+    if (form !== 'folded' || !chained(index)) {
+      rowOf[index] = nodes.length;
+      nodes.push({session: index});
+    } else if (chainRow[first[index]] === undefined) {
+      chainRow[first[index]] = nodes.length;
+      nodes.push({chain: first[index]});
+      if (open.has(rows[first[index]].sessionId)) {
+        for (const step of steps(first[index])) {
+          rowOf[step] = nodes.length;
+          nodes.push({session: step});
+        }
+      }
+    }
   });
-  return labels;
+  const rowFor = (index) => rowOf[index] !== undefined ? rowOf[index] : chainRow[first[index]];
+  const parents = nodes.map((node) => {
+    if (node.chain !== undefined) return null;
+    if (form === 'folded' && chained(node.session)) return chainRow[first[node.session]];
+    if (form === 'threaded' && before[node.session] !== undefined) return rowFor(before[node.session]);
+    return null;
+  });
+  // A threaded chain sits where its newest step is.
+  const ranks = nodes.map((node, index) => node.session !== undefined && form === 'threaded' && chained(node.session)
+    ? rowFor(steps(first[node.session])[0]) : index);
+  return thread(parents, ranks).map(({at: index, tree}) => {
+    const node = nodes[index];
+    if (node.chain !== undefined) {
+      const newest = rows[steps(node.chain)[0]];
+      const all = steps(node.chain).map((step) => rows[step]);
+      return {row: newest, label: 'chain of ' + length[node.chain], tree,
+        head: {first: rows[node.chain].sessionId, open: open.has(rows[node.chain].sessionId), steps: all}};
+    }
+    const label = chained(node.session) ? 'chain ' + place[node.session] + '/' + length[first[node.session]] : '';
+    return {row: rows[node.session], label, tree, head: null};
+  });
+}
+
+// The order of rows whose `parents` are given, as Scramjet's `thread`: every row under its
+// parent in their order, the top level by `ranks`; each `{at, tree}`, `tree` its lines' parts,
+// `pipe` and `blank` for each level above, then `tee` or `elbow` (`├─`, `└─`) for its own.
+function thread(parents, ranks) {
+  const children = (parent) => parents.map((_, index) => index).filter((index) => parents[index] === parent);
+  const order = [], seen = [];
+  const roots = children(null).sort((a, b) => ranks[a] - ranks[b] || a - b);
+  const unreached = parents.map((_, index) => index).filter((index) => parents[index] !== null);
+  for (const root of roots.concat(unreached)) {
+    if (seen[root]) continue;
+    const stack = [[root, [], true]];
+    while (stack.length) {
+      const [index, continues, last] = stack.pop();
+      if (seen[index]) continue;
+      seen[index] = true;
+      const tree = continues.map((on) => on ? 'pipe' : 'blank');
+      if (continues.length) tree.push(last ? 'elbow' : 'tee');
+      order.push({at: index, tree});
+      const below = children(index).filter((child) => !seen[child]);
+      for (let rank = below.length - 1; rank >= 0; rank--) {
+        // As in Scramjet, a root's own line does not continue past its children.
+        stack.push([below[rank], continues.concat(continues.length > 0 && !last), rank + 1 === below.length]);
+      }
+    }
+  }
+  return order;
+}
+
+function chainForm() {
+  const form = localStorage.getItem('chains');
+  return CHAIN_FORMS.includes(form) ? form : 'flat';
 }
 
 function renderSaved() {
   const list = $('saved');
-  const chains = chainLabels(saved.rows);
+  const form = chainForm();
+  const rows = listed(saved.rows, form, openChains);
+  const chained = rows.some((item) => item.label);
+  const forms = $('saved-chains');
+  forms.hidden = !chained;
+  forms.replaceChildren(el('span', '', 'Chains'));
+  for (const each of CHAIN_FORMS) {
+    const button = el('button', 'small' + (each === form ? ' chosen' : ''), each);
+    button.type = 'button';
+    button.onclick = () => {
+      localStorage.setItem('chains', each);
+      renderSaved();
+    };
+    forms.append(button);
+  }
   const wanted = $('saved-filter').value.trim().toLowerCase();
-  const shown = saved.rows.filter((row) => !wanted ||
-    ((row.title || '') + '\n' + row.cwd + '\n' + row.sessionId).toLowerCase().includes(wanted));
+  const text = (row) => (row.title || '') + '\n' + row.cwd + '\n' + row.sessionId;
+  // A query shows the rows it matches without their tree lines, a chain's row by any step's.
+  const shown = rows.filter((item) => !wanted ||
+    (item.head ? item.head.steps : [item.row]).some((row) => text(row).toLowerCase().includes(wanted)));
   list.replaceChildren();
-  for (const row of shown) {
-    const open = sessions.has(row.sessionId);
-    const item = sessionRow(row.title || row.sessionId, row.cwd, row.updatedAt, chains.get(row.sessionId));
-    item.insertBefore(open ? el('span', 'tag', 'Open here') : deleteButton(row), item.querySelector('.where'));
-    item.onclick = () => reopen(row);
-    list.append(item);
+  for (const item of shown) {
+    const row = item.row;
+    const entry = sessionRow(row.title || row.sessionId, row.cwd, row.updatedAt, item.label);
+    if (!wanted && item.tree.length) {
+      const tree = el('span', 'tree');
+      for (const part of item.tree) tree.append(el('span', part));
+      entry.classList.add('treed');
+      entry.insertBefore(tree, entry.querySelector('.name'));
+    }
+    if (item.head) {
+      const head = item.head;
+      entry.classList.add('chain');
+      entry.querySelector('.mark').textContent = head.open ? '⊟' : '⊞';
+      entry.setAttribute('aria-expanded', head.open);
+      entry.title = (head.open ? 'Close' : 'Open') + ' the chain';
+      entry.onclick = () => {
+        if (head.open) openChains.delete(head.first);
+        else openChains.add(head.first);
+        renderSaved();
+      };
+    } else {
+      const open = sessions.has(row.sessionId);
+      entry.insertBefore(open ? el('span', 'tag', 'Open here') : deleteButton(row), entry.querySelector('.where'));
+      entry.onclick = () => reopen(row);
+    }
+    list.append(entry);
   }
   if (!shown.length) list.append(el('li', 'empty', saved.rows.length ? 'None matches.' : 'None.'));
   $('saved-more').hidden = !saved.cursor;

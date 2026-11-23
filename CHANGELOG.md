@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.78.0 — 2026-11-23
+
+### Added
+
+- The machine place's saved sessions show a next steps' chain in the full screen's three `/resume` forms (`resumeChains`): `flat` as before, `threaded` (each step under the one before, where its newest step is) and `folded` (one `chain of N` row that opens into its steps), chosen under the filter when a chain is listed and kept in this browser. A folded chain's row opens and closes when pressed; a filter shows the rows it matches without tree lines, a chain's row by any of its steps.
+
 ## 0.77.0 — 2026-11-23
 
 ### Added
