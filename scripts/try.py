@@ -74,6 +74,7 @@ KEYED = [
     (('WORKING-JOURNEY',), [[{'call': 'bash', 'arguments': {'command': 'while [ ! -e go-working ]; do sleep 0.1; done'}}],
                             [{'text': 'Worked.'}]]),
     (('TERMINAL-JOURNEY',), [[{'text': 'Typed in a terminal.'}]]),
+    (('LEVEL-JOURNEY',), [[{'text': 'Answered at the level it had, word by word, slowly, so that the journey presses twice meanwhile.', 'pace': 0.3}]]),
     (('USAGE-JOURNEY',), [[{'text': 'Counted once more.'}]]),
     (('ZED-JOURNEY',), [[{'text': 'Typed in Zed.'}]]),
     (('PICK-JOURNEY',), [[{'call': 'get_scramjet_user_input', 'arguments': {
@@ -1171,6 +1172,23 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('#options .drawn')).to_have_text(['thinker', ' \u2022 ' + shown_level])
         expect(other.locator('#prompt-form')).to_have_class(re.compile(r'\blevel-' + ('off' if levels[at] == 'none' else levels[at]) + r'\b'))
         shot(other, 'bar-level')
+        # During a turn each press advances from the last one, shown at once, as the full screen's,
+        # though `scramjet acp` answers each only at the reply's next look for a pause.
+        drawn = lambda value: ' \u2022 ' + ('thinking off' if value == 'none' else value)
+        other.fill('#prompt', 'LEVEL-JOURNEY')
+        other.click('#send')
+        expect(other.locator('.item.agent').last).to_contain_text('Answered at')
+        other.locator('#prompt').focus()
+        other.keyboard.press('Shift+Tab')
+        other.keyboard.press('Shift+Tab')
+        expect(other.locator('#options .drawn').last).to_have_text(drawn(levels[(at + 2) % len(levels)]))
+        assert '(Esc to interrupt)' in other.locator('#status').text_content(), 'the turn ended before both presses'
+        expect(other.locator('.item.agent').last).to_have_text('Answered at the level it had, word by word, slowly, so that the journey presses twice meanwhile.', timeout=15000)
+        expect(level).to_have_value(levels[(at + 2) % len(levels)])
+        expect(other.locator('#options .drawn').last).to_have_text(drawn(levels[(at + 2) % len(levels)]))
+        for step in range(len(levels) - 2):
+            other.keyboard.press('Shift+Tab')
+        expect(level).to_have_value(levels[at])
         model.select_option('scripted/scripted')
         # A model without levels names none, as the full screen's bar.
         expect(level).to_have_count(0)

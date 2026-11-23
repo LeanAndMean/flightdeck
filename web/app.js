@@ -2366,13 +2366,15 @@ function levelClass(level) {
 // provider when the models are several providers', and the level; each a list to choose from.
 function renderOptions(s) {
   const box = $('options');
-  if (box.dataset.for === s.id && box.dataset.options === JSON.stringify(s.configOptions)) return;
+  const drawn = JSON.stringify([s.configOptions, s.nextLevel]);
+  if (box.dataset.for === s.id && box.dataset.options === drawn) return;
   box.dataset.for = s.id;
-  box.dataset.options = JSON.stringify(s.configOptions);
+  box.dataset.options = drawn;
   box.replaceChildren();
   $('place-autopilot').replaceChildren();
   const levels = option(s, 'thought_level');
-  const level = levels && levels.currentValue !== 'default' ? levels.currentValue : null;
+  const value = levels && (s.nextLevel !== undefined ? s.nextLevel : levels.currentValue);
+  const level = value && value !== 'default' ? value : null;
   $('prompt-form').classList.remove(...[...$('prompt-form').classList].filter((name) => name.startsWith('level-')));
   $('prompt-form').classList.add(levelClass(level));
   box.append(el('span', 'mark', '\u258c'), ' ');
@@ -4694,8 +4696,19 @@ function cycleLevel() {
   if (!s || s.watched !== null || !levels) return;
   const all = choices(levels).map((choice) => choice.value).filter((value) => value !== 'default');
   if (!all.length) return say(s.id, 'Current model does not support thinking');
-  const at = all.indexOf(levels.currentValue);
-  set(s, levels, all[at < 0 ? 0 : (at + 1) % all.length]).catch(report);
+  // During a turn the level waits for its next pause, so presses advance from the last one sent.
+  const at = all.indexOf(s.nextLevel !== undefined ? s.nextLevel : levels.currentValue);
+  const level = all[at < 0 ? 0 : (at + 1) % all.length];
+  const sent = s.levelsSent = (s.levelsSent || 0) + 1;
+  s.nextLevel = level;
+  if (s.id === current) renderOptions(s);
+  set(s, levels, level).then((result) => {
+    if (result && result.configOptions) s.configOptions = result.configOptions;
+  }).catch(report).finally(() => {
+    if (s.levelsSent !== sent) return;
+    delete s.nextLevel;
+    if (s.id === current) renderOptions(s);
+  });
 }
 
 // Ctrl+L as the full screen's: the model list opened.

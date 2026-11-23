@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.81.2 — 2026-11-23
+
+### Fixed
+
+- Shift+Tab pressed quickly several times during a turn moves on a level each press, as the full screen's, and the bar shows the level at once: a press before Scramjet answered the last one sent the same level again.
+
 ## 0.81.1 — 2026-11-23
 
 ### Fixed
