@@ -1718,16 +1718,22 @@ function renderSaved() {
     };
     forms.append(button);
   }
-  const wanted = $('saved-filter').value.trim().toLowerCase();
-  const text = (row) => (row.title || '') + '\n' + row.cwd + '\n' + row.sessionId;
-  // A query shows the rows it matches without their tree lines, a chain's row by any step's.
-  const shown = rows.filter((item) => !wanted ||
-    (item.head ? item.head.steps : [item.row]).some((row) => text(row).toLowerCase().includes(wanted)));
+  const tokens = searchTokens($('saved-filter').value);
+  // As `/resume` searches a session: its id and name (here the name or first prompt), a chain's
+  // row by all its steps'; a query's matches best first, the newest first among equals, without
+  // their tree lines.
+  const text = (row) => row.sessionId + ' ' + (row.title || '');
+  const newest = rows.map((_, index) => index)
+    .sort((a, b) => (Date.parse(rows[b].row.updatedAt) || 0) - (Date.parse(rows[a].row.updatedAt) || 0));
+  const rank = [];
+  newest.forEach((index, order) => { rank[index] = order; });
+  const shown = searchRows(tokens, rows.map((item, index) =>
+    haystack((item.head ? item.head.steps : [item.row]).map(text).join(' '), rank[index]))).map((index) => rows[index]);
   list.replaceChildren();
   for (const item of shown) {
     const row = item.row;
     const entry = sessionRow(row.title || row.sessionId, row.cwd, row.updatedAt, item.label);
-    if (!wanted && item.tree.length) {
+    if (!tokens.length && item.tree.length) {
       const tree = el('span', 'tree');
       for (const part of item.tree) tree.append(el('span', part));
       entry.classList.add('treed');
@@ -1754,6 +1760,123 @@ function renderSaved() {
   if (!shown.length) list.append(el('li', 'empty', saved.rows.length ? 'None matches.' : 'None.'));
   $('saved-more').hidden = !saved.cursor;
   renderProjects();
+}
+
+// Scramjet's selector search (its `fuzzy.rs`): whitespace-separated words matched fuzzily, a
+// `"quoted phrase"` as a substring, a query starting `re:` one case-insensitive regular
+// expression; scores in tenths of Scramjet's, lower first.
+function searchTokens(query) {
+  const trimmed = query.trim();
+  if (trimmed.startsWith('re:')) {
+    const pattern = trimmed.slice(3).trim();
+    let regex = null;
+    try {
+      regex = pattern ? new RegExp(pattern, 'i') : null;
+    } catch {
+      regex = null;
+    }
+    return [{regex}];
+  }
+  const lower = trimmed.toLowerCase();
+  const fuzzy = (word) => ({fuzzy: [...word]});
+  const tokens = [];
+  let word = '', quoted = false;
+  const flush = (phrase) => {
+    const part = word.trim();
+    if (part) tokens.push(phrase ? {phrase: collapse(part)} : fuzzy(part));
+    word = '';
+  };
+  for (const ch of lower) {
+    if (ch === '"') {
+      flush(quoted);
+      quoted = !quoted;
+    } else if (/\s/.test(ch) && !quoted) {
+      flush(false);
+    } else {
+      word += ch;
+    }
+  }
+  if (quoted) return lower.split(/\s+/).filter(Boolean).map(fuzzy);
+  flush(false);
+  return tokens;
+}
+
+function collapse(text) {
+  return text.split(/\s+/).filter(Boolean).join(' ');
+}
+
+// A row's text to search; among equal scores the lower `tie` comes first.
+function haystack(text, tie) {
+  const lower = text.toLowerCase();
+  return {lower, chars: [...lower], collapsed: collapse(lower), tie};
+}
+
+// The indices of the rows every token matches, best first, then by tie, then in order.
+function searchRows(tokens, rows) {
+  if (!tokens.length) return rows.map((_, index) => index);
+  const matches = [];
+  rows.forEach((row, index) => {
+    let total = 0;
+    for (const token of tokens) {
+      const score = tokenScore(token, row);
+      if (score === null) return;
+      total += score;
+    }
+    matches.push([total, index]);
+  });
+  matches.sort((a, b) => a[0] - b[0] || rows[a[1]].tie - rows[b[1]].tie || a[1] - b[1]);
+  return matches.map(([, index]) => index);
+}
+
+function tokenScore(token, row) {
+  const before = (text, at) => [...text.slice(0, at)].length;
+  if (token.phrase !== undefined) {
+    const at = row.collapsed.indexOf(token.phrase);
+    return at < 0 ? null : before(row.collapsed, at);
+  }
+  if (token.regex !== undefined) {
+    const found = token.regex && token.regex.exec(row.lower);
+    return found ? before(row.lower, found.index) : null;
+  }
+  const score = fuzzyScore(token.fuzzy, row.chars);
+  if (score !== null) return score;
+  const swapped = swappedQuery(token.fuzzy);
+  const again = swapped && fuzzyScore(swapped, row.chars);
+  return again === null ? null : again + 50;
+}
+
+// Scramjet's `fuzzyMatch`: the query's characters in order, consecutive and word-start matches
+// better, gaps and late matches worse, the whole text best.
+function fuzzyScore(query, text) {
+  if (query.length > text.length) return null;
+  let score = 0, matched = 0, last = -1, run = 0;
+  for (let at = 0; at < text.length && matched < query.length; at++) {
+    if (text[at] !== query[matched]) continue;
+    if (last === at - 1) {
+      run += 1;
+      score -= run * 50;
+    } else {
+      run = 0;
+      if (last >= 0) score += (at - last - 1) * 20;
+    }
+    if (at === 0 || /\s/.test(text[at - 1]) || '-_./:'.includes(text[at - 1])) score -= 100;
+    score += at;
+    last = at;
+    matched += 1;
+  }
+  if (matched < query.length) return null;
+  return query.join('') === text.join('') ? score - 1000 : score;
+}
+
+// `abc12` as `12abc` and `12abc` as `abc12`, as Scramjet retries such a query.
+function swappedQuery(query) {
+  const digit = (ch) => ch >= '0' && ch <= '9';
+  const split = query.findIndex((ch) => digit(ch) !== digit(query[0]));
+  if (split < 0) return null;
+  const head = query.slice(0, split), tail = query.slice(split);
+  const letters = (part) => part.every((ch) => ch >= 'a' && ch <= 'z');
+  const digits = (part) => part.every(digit);
+  return (letters(head) && digits(tail)) || (digits(head) && letters(tail)) ? tail.concat(head) : null;
 }
 
 // The projects a new session could start in, so a phone need not type a path: the one used

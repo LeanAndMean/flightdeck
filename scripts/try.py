@@ -1257,11 +1257,17 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(saved).to_have_count(50)
         shot(other, 'saved-chain')
         for n, label in (('049', 'chain 3/3'), ('048', 'chain 2/3'), ('047', 'chain 1/3')):
-            other.fill('#saved-filter', '1000000000' + n)
+            other.fill('#saved-filter', '"1000000000%s"' % n)
             expect(saved.locator('.where')).to_have_text(re.compile(r' · %s · \d+y$' % label))
-        other.fill('#saved-filter', '1000000000046')
+        other.fill('#saved-filter', '"1000000000046"')
         expect(saved.locator('.where')).to_have_text(re.compile(r' · \d+y$'))
         expect(saved.locator('.where')).not_to_contain_text('chain')
+        # Unquoted, `06` matches 006, 016 … 046 fuzzily, equally, so the newest first, as `/resume`;
+        # every word must match, the first keeping to the copies.
+        other.fill('#saved-filter', '10000000000 06')
+        expect(saved.first.locator('.where')).to_have_attribute(
+            'title', re.compile(re.escape(other.evaluate('new Date(1600000046000).toLocaleString()')) + '$'))
+        assert saved.count() > 1, saved.count()
         other.fill('#saved-filter', '')
         # The chain threaded where its newest step is, each step under the one before, then folded.
         rows_js = '''() => [...document.querySelectorAll('#saved li.session')].map((li) => [
@@ -1291,10 +1297,12 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         assert rows == [['⊟', 'chain of 3', '', 0], ['', 'chain 3/3', 'blank tee', 1],
                         ['', 'chain 2/3', 'blank tee', 1], ['', 'chain 1/3', 'blank elbow', 1]], rows
         shot(other, 'saved-folded')
-        other.fill('#saved-filter', '1000000000047')
+        other.fill('#saved-filter', '"1000000000047"')
         expect(saved).to_have_count(2)
         expect(saved.locator('.tree')).to_have_count(0)
-        saved.first.click()
+        # The step first: its id starts its text, where the chain's row has it after its newer steps'.
+        expect(saved.first.locator('.where')).to_contain_text('chain 1/3')
+        saved.filter(has_text='chain of 3').click()
         expect(saved).to_have_count(1)
         expect(saved.locator('.where')).to_contain_text('chain of 3')
         other.fill('#saved-filter', '')
@@ -1303,12 +1311,12 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.click('#saved-more')
         expect(saved).to_have_count(53)
         expect(other.locator('#saved-more')).to_be_hidden()
+        # Its name the best match of those whose text holds the letters in order.
         other.fill('#saved-filter', 'renamed')
-        expect(saved).to_have_count(1)
-        expect(saved).to_contain_text('Open here')
+        expect(saved.first).to_contain_text('Open here')
         expect(saved.locator('.where').first).to_have_text(re.compile(r' · (now|\d+m)$'))
-        expect(saved.locator('button')).to_have_count(0)
-        other.fill('#saved-filter', '1000000000007')
+        expect(saved.first.locator('button')).to_have_count(0)
+        other.fill('#saved-filter', 're:^1000000000007')
         expect(saved).to_have_count(1)
         expect(saved.locator('.where').first).to_have_text(re.compile(r' · \d+y$'))
         expect(saved.locator('.where').first).to_have_attribute('title', re.compile('2020'))
@@ -1331,7 +1339,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.click('#send')
         expect(other.locator('#sessions')).to_be_visible()
         expect(other.locator('#saved-filter')).to_have_value('renamed')
-        expect(saved).to_have_count(1)
+        expect(saved.first).to_contain_text('Open here')
         other.locator('#open li.session', has_text='fresh one').locator('button').click()
         expect(other.locator('#open li.session')).to_have_count(1)
         other.fill('#saved-filter', '')

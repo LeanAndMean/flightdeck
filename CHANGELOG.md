@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.79.0 — 2026-11-23
+
+### Changed
+
+- The machine place's saved-session filter searches as the full screen's `/resume` does: each word fuzzily (its letters in order, word starts and runs better), a `"quoted phrase"` as written, a query starting `re:` as a regular expression; the matches best first, the newest first among equals. It looks through a session's id and its name or first prompt, no longer its project, as `/resume` does not.
+
 ## 0.78.0 — 2026-11-23
 
 ### Added
