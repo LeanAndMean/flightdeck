@@ -1105,9 +1105,12 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.fill('#prompt', '/status')
         other.click('#send')
         status = other.locator('.item.notice').last
-        expect(status).to_contain_text('renamed copy\nProject: ')
-        expect(status).to_contain_text('Model: scripted/scripted')
-        expect(status).to_contain_text('Autopilot: off')
+        # As the full screen's Session Info: its name, file, id, then the session's tokens.
+        expect(status.locator('.heading').first).to_have_text('Session Info')
+        expect(status.locator('.heading', has_text='Tokens')).to_have_count(1)
+        said = status.inner_text()
+        assert re.search(r'\nName: renamed copy\nFile: \S+\.jsonl\nID: \S+\n', said), said
+        assert re.search(r'\nTokens\nInput: [\d,]+\nOutput: [\d,]+\nTotal: [\d,]+', said), said
         other.fill('#prompt', '/model nope')
         other.click('#send')
         expect(other.locator('.item.notice').last).to_have_text('No model matches nope.')

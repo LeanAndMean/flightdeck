@@ -274,6 +274,13 @@ details > summary::-webkit-details-marker { display: none; }
 .hotkeys .heading:first-child { margin-top: 0; }
 .hotkeys .keys { display: grid; grid-template-columns: max-content 1fr; column-gap: 2ch; margin-left: 2ch; }
 .hotkeys .heading-note { margin-top: 1.35em; }
+/* `/status` as the full screen's Session Info: bold headings, muted labels, the quota's bar. */
+.session-info .heading { font-weight: bold; }
+.session-info .heading:first-child { margin-bottom: 1.35em; }
+.session-info .heading ~ .heading { margin-top: 1.35em; }
+.session-info .label { color: var(--muted); }
+.session-info .bar { color: var(--accent); }
+.session-info .warning { color: var(--warn); }
 /* The full screen's header banner, in its colors. */
 .banner .name { color: var(--accent); }
 .banner .version, .banner .key, .banner .list { color: var(--dim); }

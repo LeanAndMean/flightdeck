@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.81.0 — 2026-11-23
+
+### Changed
+
+- `/status` (and `/session`) prints the full screen's Session Info: the session's name when it was given one, its file, id and sandbox, its tokens, its cost, and its model's provider's quota as of its latest response, each window's bar, use, reset and pace as the full screen draws them. Not its message counts, which `tree` cannot give (it lists a call only by its result), nor `unknown` for a cost partly unpriced; its tokens are the session's on every branch, where the full screen's are the current conversation's.
+
 ## 0.80.0 — 2026-11-23
 
 ### Added

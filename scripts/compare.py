@@ -54,6 +54,7 @@ CASES = {
                {'call': 'grep', 'arguments': {'pattern': 'two', 'path': '.'}},
                {'call': 'read', 'arguments': {'path': 'missing.txt'}}],
               [{'text': 'The notes have **four lines**; `missing.txt` is not there.'}]],
+    'status': [[{'text': 'The notes have four lines.'}]],
     'command': [[{'text': 'Nothing looks wrong.'}, {'call': 'report_scramjet_command_status', 'arguments': {
         'status': 'completed', 'summary': 'Looked.'}}]],
 }
@@ -62,7 +63,7 @@ CASES = {
 PROMPT = {'command': '/scramjet:troubleshoot %s'}
 
 # What each side sends after the case's prompt, each `--wait` seconds after the last.
-THEN = {'compact': ['/compact'], 'tree': ['Which is last?', '/tree'], 'command': ['!echo seen', '!!echo unseen']}
+THEN = {'compact': ['/compact'], 'status': ['/status'], 'tree': ['Which is last?', '/tree'], 'command': ['!echo seen', '!!echo unseen']}
 
 
 def main():

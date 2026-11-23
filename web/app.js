@@ -3076,7 +3076,7 @@ const BUILTINS = [{name: 'branch', description: 'Go on in a new session with the
 {name: 'new', description: 'Start a new session in this project', input: {hint: '[name]'}},
 {name: 'resume', description: 'Reopen a saved session', input: {hint: '[filter]'}},
 {name: 'fork', description: 'Go on in a new session from an earlier message of yours'},
-{name: 'status', description: 'The session: its project, model, thinking, autopilot and context'},
+{name: 'status', description: "The session's file, sandbox, tokens, cost and quota"},
 {name: 'copy', description: "Copy the agent's last message"},
 {name: 'mcp', description: 'The MCP servers and their tools; reconnect, enable or disable them',
   input: {hint: '[reconnect|enable|disable [server|all]]'}},
@@ -3227,12 +3227,191 @@ function shown(option) {
   return choice && option.id !== 'model' ? choice.name.toLowerCase() : String(option.currentValue);
 }
 
-function showStatus(sessionId) {
+// `/status` as the full screen's Session Info, but for its message counts: `tree` lists a call
+// only by its result, so a reply's runs cannot be counted. Its tokens are the session's, every
+// branch's, where the full screen's are the current conversation's.
+async function showStatus(sessionId) {
   const s = sessions.get(sessionId);
-  const lines = [name(s), 'Project: ' + s.cwd, 'Session: ' + s.id];
-  for (const option of s.configOptions) lines.push(option.name + ': ' + shown(option));
-  if (s.usage) lines.push('Context: ' + context(s.usage).text);
-  say(sessionId, lines.join('\n'));
+  const watched = s.watched !== null;
+  const model = option(s, 'model');
+  const [file, sandbox, quotas] = await Promise.all([
+    sessionFile(s).catch(() => null),
+    watched ? null : rpc(EXT + 'sandbox', {sessionId}).catch(() => null),
+    model ? rpc(EXT + 'usage', {}).then((result) => result.quotas).catch(() => []) : [],
+  ]);
+  const node = el('div', 'item notice session-info');
+  const heading = (text) => node.append(el('div', 'heading', text));
+  const row = (label, value) => {
+    const line = el('div');
+    line.append(el('span', 'label', label), ' ' + value);
+    node.append(line);
+  };
+  heading('Session Info');
+  if (s.title && s.title !== firstPrompt(s)) row('Name:', s.title);
+  if (file) row('File:', file);
+  row('ID:', s.id);
+  if (sandbox && sandbox.mode !== 'danger-full-access') {
+    row('Sandbox:', sandbox.mode + ', ' + (sandbox.network ? 'network on' : 'no network'));
+  }
+  const t = s.tokens;
+  if (t) {
+    heading('Tokens');
+    const count = (n) => (n || 0).toLocaleString('en-US');
+    row('Input:', count(t.input));
+    row('Output:', count(t.output));
+    if (t.cacheRead > 0) row('Cache Read:', count(t.cacheRead));
+    if (t.cacheWrite > 0) row('Cache Write:', count(t.cacheWrite));
+    row('Total:', count((t.input || 0) + (t.output || 0) + (t.cacheRead || 0) + (t.cacheWrite || 0)));
+  }
+  if (s.usage && s.usage.cost > 0) {
+    heading('Cost');
+    row('Total:', '$' + s.usage.cost.toFixed(4));
+  }
+  const provider = model && String(model.currentValue).includes('/') ? String(model.currentValue).split('/')[0] : 'unknown';
+  const quota = (quotas || []).find((quota) => quota.provider === provider);
+  if (quota) {
+    const now = Date.now();
+    heading('Quota, as of ' + clock(quota.observedAt, now));
+    for (const line of quotaRows(quota, now)) node.append(line);
+  }
+  s.view.append(node);
+  if (sessionId === current) scrollDown();
+}
+
+// The title Scramjet gives a session with no name: its first prompt's first line.
+function firstPrompt(s) {
+  const first = s.view.querySelector('.item.user, .item.sent .label');
+  return first ? first.textContent.split('\n')[0].trim() : null;
+}
+
+async function sessionFile(s) {
+  if (s.file) return s.file;
+  let cursor = null;
+  do {
+    const page = await rpc('session/list', {cwd: s.cwd, ...(cursor ? {cursor} : {})});
+    const found = page.sessions.find((row) => row.sessionId === s.id);
+    if (found) return s.file = ((found._meta || {})[META] || {}).path || null;
+    cursor = page.nextCursor;
+  } while (cursor);
+  return null;
+}
+
+// A quota's rows as the full screen's `/usage` and `/status` draw them: each window's bar, how
+// much is used, when it resets and whether it lasts at its pace, then its credits.
+const QUOTA_BAR = 18;
+const DAY = 86400000;
+
+function quotaRows(quota, now) {
+  const labels = quota.windows.map((window) => window.name || windowLabel(window.windowMinutes));
+  const width = Math.max(8, ...labels.map((label) => label.length), quota.credits ? 'Credits'.length : 0);
+  const lines = quota.windows.map((window, index) => {
+    const label = labels[index];
+    const used = Math.min(Math.max(window.usedPercent, 0), 100);
+    const filled = Math.min(Math.round(used / 100 * QUOTA_BAR), QUOTA_BAR);
+    let count = '';
+    if (window.allowed != null) {
+      const over = window.over != null ? ', ' + window.over + ' over' : '';
+      count = ' (' + Math.round(window.allowed * used / 100) + ' of ' + window.allowed + over + ')';
+    } else if (window.over != null) count = ' (' + window.over + ' over)';
+    const said = window.limit ? [document.createTextNode(window.limit)] : [];
+    if (window.resetsAt != null) {
+      const at = Math.max(window.resetsAt, 0) * 1000;
+      said.push(at <= now ? el('span', 'label', 'reset since ' + clock(at, now)) : document.createTextNode('resets ' + until(at, now)));
+    }
+    const going = pace(window, quota.observedAt);
+    if (going && going.runsOut !== undefined && going.runsOut > now) {
+      said.push(el('span', 'warning', 'runs out ' + until(going.runsOut, now) + ' at this pace'));
+    } else if (going && going.lasts && window.resetsAt * 1000 > now) {
+      said.push(el('span', 'label', 'on pace to last ' + span(label)));
+    }
+    const line = el('div');
+    line.append('  ', el('span', 'label', label.padEnd(width)), '  ', el('span', 'bar', '\u2588'.repeat(filled)),
+      el('span', 'label', '\u2591'.repeat(QUOTA_BAR - filled)), '  ' + String(Math.round(used)).padStart(3) + '%' + count);
+    if (said.length) {
+      line.append('   ');
+      said.forEach((part, at) => line.append(...(at ? [el('span', 'label', ' \u00B7 ')] : []), part));
+    }
+    return line;
+  });
+  if (quota.credits) {
+    const line = el('div');
+    line.append('  ', el('span', 'label', 'Credits'.padEnd(width)), '  ' + creditsText(quota.credits));
+    lines.push(line);
+  }
+  return lines;
+}
+
+function creditsText(credits) {
+  const balance = parseFloat(String(credits.balance || '').trim());
+  if (credits.unlimited) return 'Unlimited';
+  return Number.isFinite(balance) && balance > 0 ? Math.round(balance) + ' credits' : 'Available';
+}
+
+// Codex's five-hour and weekly windows are `5-hour` and `Weekly`.
+function windowLabel(minutes) {
+  const day = 24 * 60;
+  if (minutes === day) return 'Daily';
+  if (minutes === 7 * day) return 'Weekly';
+  if (minutes >= 28 * day && minutes <= 31 * day) return 'Monthly';
+  if (minutes > 0 && minutes % day === 0) return minutes / day + '-day';
+  if (minutes > 0 && minutes % 60 === 0) return minutes / 60 + '-hour';
+  return minutes > 0 ? minutes + '-minute' : 'Usage';
+}
+
+function span(label) {
+  if (label === 'Weekly') return 'the week';
+  if (['Monthly', 'Premium', 'Chat'].includes(label)) return 'the month';
+  return label === 'Daily' ? 'the day' : 'until it resets';
+}
+
+// When a window started: its length before it resets, a week for Copilot's weekly limit, a
+// calendar month (UTC) for its monthly requests.
+function windowStart(window) {
+  if (window.resetsAt == null) return null;
+  const resets = window.resetsAt * 1000;
+  if (window.windowMinutes > 0) return resets - window.windowMinutes * 60000;
+  if (window.windowMinutes != null) return null;
+  if (window.name === 'Weekly') return resets - 7 * DAY;
+  if (window.name !== 'Premium' && window.name !== 'Chat') return null;
+  const at = new Date(resets);
+  const [year, month] = at.getUTCMonth() === 0 ? [at.getUTCFullYear() - 1, 11] : [at.getUTCFullYear(), at.getUTCMonth() - 1];
+  const length = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  return Date.UTC(year, month, Math.min(at.getUTCDate(), length)) + (((resets % DAY) + DAY) % DAY);
+}
+
+function pace(window, observedAt) {
+  const used = window.usedPercent;
+  const start = windowStart(window);
+  if (start == null) return null;
+  const resets = window.resetsAt * 1000;
+  const elapsed = observedAt - start;
+  if (!(used >= 0 && used < 100) || observedAt >= resets || elapsed < Math.trunc((resets - start) / 20)) return null;
+  const out = start + Math.trunc(Math.min(elapsed * 100 / Math.max(used, Number.MIN_VALUE), 4e15));
+  return out < resets ? {runsOut: Math.max(out, 0)} : {lasts: true};
+}
+
+const two = (n) => String(n).padStart(2, '0');
+
+function shortDate(at, now) {
+  const a = new Date(at), b = new Date(now);
+  const date = two(a.getMonth() + 1) + '/' + two(a.getDate());
+  return a.getFullYear() === b.getFullYear() ? date : two(a.getFullYear() % 100) + '/' + date;
+}
+
+function clock(at, now) {
+  const a = new Date(at);
+  const time = two(a.getHours()) + ':' + two(a.getMinutes());
+  return a.toDateString() === new Date(now).toDateString() ? time : shortDate(at, now) + ' ' + time;
+}
+
+// `in 2h 10m` within a day, else its weekday and time within a week, else its date.
+function until(at, now) {
+  const minutes = Math.ceil(Math.max(at - now, 0) / 60000);
+  if (minutes < 60) return 'in ' + minutes + 'm';
+  if (minutes < 24 * 60) return 'in ' + Math.floor(minutes / 60) + 'h' + (minutes % 60 ? ' ' + minutes % 60 + 'm' : '');
+  const a = new Date(at);
+  if (at - now < 7 * DAY) return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][a.getDay()] + ' ' + two(a.getHours()) + ':' + two(a.getMinutes());
+  return shortDate(at, now);
 }
 
 // `/hotkeys` as the full screen prints it, with the page's own keys: a browser keeps some of
