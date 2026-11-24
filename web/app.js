@@ -4320,7 +4320,7 @@ const SANDBOX_USAGE = 'Usage: /sandbox [read-only|workspace-write|off | network 
 const SANDBOX_MODES = [
   ['read-only', 'Read-only', 'Commands read every file but change none, and write and edit are refused.'],
   ['workspace-write', 'Workspace write', 'Commands, write and edit change the project and the directories granted, except its .git, .scramjet and .agents.'],
-  ['danger-full-access', 'Off', "No sandbox: the agent's tools run with your access."],
+  ['danger-full-access', 'Off', "No sandbox: the agent's tools run with your access, the credential stores hidden as the hideCredentials setting says."],
 ];
 
 // `/sandbox …` and `/add-dir DIR` as the change the agent's `sandbox` takes, as Scramjet's screen reads them.

@@ -1272,6 +1272,8 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.fill('#prompt', '/sandbox off')
         other.click('#send')
         expect(note).to_have_text("No sandbox: the agent's tools run with your access")
+        expect(other.locator('#sandbox-body p.reason')).to_have_text(
+            "No sandbox: the agent's tools run with your access, the credential stores hidden as the hideCredentials setting says.")
         expect(other.locator('#place-sandbox')).to_be_hidden()
         expect(other.locator('#sandbox-body input[type=checkbox]')).to_have_count(0)
         other.click('#panel-hide')

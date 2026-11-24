@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.85.1 — 2026-11-24
+
+### Fixed
+
+- The sandbox's Off mode says the credential stores stay hidden as the `hideCredentials` setting says, as Scramjet's `/sandbox` list does, where it said only that the agent's tools run with your access.
+
 ## 0.85.0 — 2026-11-24
 
 ### Changed
