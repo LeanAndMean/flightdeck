@@ -87,7 +87,7 @@ What `scramjet acp` lacks, for the author to take to Scramjet; Flightdeck builds
 
 ## Open questions
 
-- The `Choice:` trailers in Flightdeck's history not yet reviewed by the author: 213 to 0.81.4, of which the steers of 2026-11-19, 2026-11-20 and 2026-11-23 (two) reviewed 32 (their `Reviewed:` trailers), so 181 wait. Next time, in this order: the rest since tinted (0.65.0–0.81.4; 0.67.0's folding `▸` and margins, 0.69.0's no time for replayed calls, 0.77.0's field always shown among them), the shell's (0.55.0–0.64.0, about 40, deferred by the author on 2026-11-23: offer them as one sweep), 74 of 0.24.0–0.54.0 (many made against panels and pi and superseded by the tinted work: sort those out for one confirmation), and the first ones (0.1.0–0.23.0; 0.1.0's foundations are still the agent's own decisions in `docs/DESIGN.md`). Not blocking. `git log --format='%h %s%n%(trailers:key=Choice)'`.
+- The `Choice:` trailers in Flightdeck's history not yet reviewed by the author: 219 to 0.84.0, of which the steers of 2026-11-19, 2026-11-20 and 2026-11-23 (two) reviewed 32 (their `Reviewed:` trailers), so 187 wait. Next time, in this order: the rest since tinted (0.65.0–0.84.0; 0.67.0's folding `▸` and margins, 0.69.0's no time for replayed calls, 0.77.0's field always shown among them), the shell's (0.55.0–0.64.0, about 40, deferred by the author on 2026-11-23: offer them as one sweep), 74 of 0.24.0–0.54.0 (many made against panels and pi and superseded by the tinted work: sort those out for one confirmation), and the first ones (0.1.0–0.23.0; 0.1.0's foundations are still the agent's own decisions in `docs/DESIGN.md`). Not blocking. `git log --format='%h %s%n%(trailers:key=Choice)'`.
 
 ## Retired
 
