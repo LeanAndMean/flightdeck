@@ -1043,7 +1043,9 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         git('symbolic-ref', 'HEAD', 'refs/heads/' + checked_out)
         expect(other.locator('#place-text')).to_have_text(repo + ' (' + checked_out + ')', timeout=10000)
         expect(other.locator('#place-pull')).to_be_hidden()
-        # Up recalls the file's prompts, as the full screen's: the branch left's too.
+        # Up recalls the file's prompts, as the full screen's: the branch left's too, the replayed ones once.
+        own_recalled = other.evaluate('own(sessions.get(current))')
+        assert len(own_recalled) == len(set(own_recalled)), own_recalled
         other.fill('#prompt', '')
         other.press('#prompt', 'ArrowUp')
         expect(other.locator('#prompt')).to_have_value('Again, in the fork')

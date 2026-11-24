@@ -1,8 +1,10 @@
 //! Where a session is, as Scramjet's footer names it: its directory with `~` for the home
 //! directory, then the Git branch checked out there.
 
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 /// The place shown, and the branch checked out there if one is.
 pub fn place(cwd: &str) -> (String, Option<String>) {
@@ -62,8 +64,9 @@ fn head(root: &Path) -> Option<(PathBuf, PathBuf)> {
     None
 }
 
+/// The branch Git names, if it does within 3 s; killed when it does not.
 fn symbolic_ref(repository: &Path) -> Option<String> {
-    let output = Command::new("git")
+    let mut child = Command::new("git")
         .args([
             "--no-optional-locks",
             "symbolic-ref",
@@ -72,12 +75,28 @@ fn symbolic_ref(repository: &Path) -> Option<String> {
             "HEAD",
         ])
         .current_dir(repository)
+        .env("GIT_TERMINAL_PROMPT", "0")
         .stdin(Stdio::null())
+        .stdout(Stdio::piped())
         .stderr(Stdio::null())
-        .output()
+        .spawn()
         .ok()?;
-    let branch = String::from_utf8_lossy(&output.stdout).trim().to_owned();
-    (output.status.success() && !branch.is_empty()).then_some(branch)
+    let deadline = Instant::now() + Duration::from_secs(3);
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(10)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+    };
+    let mut branch = String::new();
+    child.stdout.take()?.read_to_string(&mut branch).ok()?;
+    let branch = branch.trim().to_owned();
+    (status.success() && !branch.is_empty()).then_some(branch)
 }
 
 #[cfg(test)]
@@ -134,6 +153,20 @@ mod tests {
             place(dir.join("repo").to_str().unwrap()).1.is_none(),
             "detached"
         );
+        let real = dir.join("real");
+        std::fs::create_dir_all(&real).unwrap();
+        let init = Command::new("git")
+            .args(["init", "-q"])
+            .current_dir(&real)
+            .status();
+        assert!(init.unwrap().success());
+        let named = std::fs::read_to_string(real.join(".git/HEAD")).unwrap();
+        let named = named
+            .trim()
+            .strip_prefix("ref: refs/heads/")
+            .map(str::to_owned);
+        assert_eq!(symbolic_ref(&real), named, "as Git names it");
+        assert_eq!(symbolic_ref(&plain), None, "no repository");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

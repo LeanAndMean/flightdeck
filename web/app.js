@@ -4717,13 +4717,13 @@ function leave() {
   if (!s) return;
   const key = machine + '\n' + current;
   left = left.filter((earlier) => earlier.key !== key);
-  left.push({key, s});
+  left.push({key, past: own(s)});
 }
 
 function recalled(s) {
   const key = machine + '\n' + s.id;
   const past = [];
-  for (const typed of [...left.filter((earlier) => earlier.key !== key).flatMap((earlier) => own(earlier.s)), ...own(s)]) {
+  for (const typed of [...left.filter((earlier) => earlier.key !== key).flatMap((earlier) => earlier.past), ...own(s)]) {
     if (past[past.length - 1] !== typed) past.push(typed);
   }
   return past;

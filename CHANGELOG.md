@@ -4,6 +4,13 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.85.2 — 2026-11-24
+
+### Fixed
+
+- A reftable repository's branch is read with Git under the 3 s limit Flightdeck's other programs have, where a Git that hung held up every state the machine answered.
+- Up keeps only the prompts of the sessions shown before, where it kept their whole transcripts for as long as the page stayed open, closed sessions' too.
+
 ## 0.85.1 — 2026-11-24
 
 ### Fixed
