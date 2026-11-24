@@ -7,7 +7,7 @@ and Flightdeck in front of it on a free local port.
 `browser` drives headless Chromium through a journey (sign in, a session, a turn with a
 permission, a reload in the middle of a turn, notifications, an edit's and a new file's diffs, images attached and sent, `!` commands, `/compact`, a saved
 session reopened, its tree: going back to edit a prompt, a label, a fork; a question answered,
-`/branch`, `/usage`, `/rename`, `/export`, `/reload`, `/status`, `/model`, `/hotkeys`, `/autopilot`, `/new`,
+`/branch`, `/usage`, `/rename`, `/export`, `/reload`, `/status`, `/model`, a small window's turn compacting between calls, `/hotkeys`, `/autopilot`, `/new`,
 `/resume`, `/mcp`, `/sandbox`, a subagent call's children, a long output previewed, the saved list paged, filtered and a session deleted, a session of 2000 calls reopened) and saves screenshots
 in the scratch directory, whose path is printed; it is removed only by hand. `FLIGHTDECK_CHROMIUM`
 names a Chromium other than Playwright's own. `markdown` renders the `MARKDOWN` cases in Chromium
@@ -60,7 +60,16 @@ SCRIPT = [
 # Replies taken by marker (scripted_provider's `keyed`): a parallel subagent call, its two
 # children's replies (the agent's instructions carry JOURNEY-REVIEWER), and the answer after.
 REVIEWER = '---\nname: reviewer\ndescription: Reviews for the journey\ntools: ls\n---\n\nJOURNEY-REVIEWER: you review.\n'
+# A small window's turn compacting between calls (Scramjet 2.304.0): the summary refused, then made.
+MIDTURN = [{'text': 'Counting.'}, {'call': 'bash', 'arguments': {'command': 'seq 1 1500'}}]
 KEYED = [
+    (('context summarization assistant', 'REFUSED-COMPACT'), [[{'call': 'bash', 'arguments': {'command': 'true'}}]]),
+    (('context summarization assistant', 'MIDTURN-MADE'), [[{'text': '## Goal\nCount for MIDTURN-MADE.'}]] * 2),
+    # The second: the earlier turns' half of the next turn's split summary.
+    (('context summarization assistant', 'MIDTURN-FAIL'), [[{'call': 'bash', 'arguments': {'command': 'true'}}],
+                                                           [{'text': '## Goal\nCount once before.'}]]),
+    (('MIDTURN-MADE',), [MIDTURN, [{'text': 'Counted, compacted.'}]]),
+    (('MIDTURN-FAIL',), [MIDTURN, [{'text': 'Counted, uncompacted.'}]]),
     (('PREVIEW-JOURNEY',), [[{'call': 'bash', 'arguments': {'command': 'seq 1 12'}}], [{'text': 'Counted.'}]]),
     (('JOURNEY-REVIEWER', 'TASK-A'), [[{'call': 'ls', 'arguments': {'path': '.'}}],
                                       [{'text': 'Two files: **notes.txt** and docs.'}]]),
@@ -311,7 +320,8 @@ def setup(scramjet, work, peers=(), port=None, windows=False, signin=False):
         settings['mcpServers'] = {'notes': {'command': sys.executable, 'args': [server]},
                                   'broken': {'command': sys.executable, 'args': ['-c', 'raise SystemExit("nothing to serve")']}}
     models = [{'id': 'scripted', 'name': 'Scripted model', 'contextWindow': 200000, 'input': ['text', 'image']},
-              {'id': 'thinker', 'name': 'Thinking model', 'reasoning': True, 'contextWindow': 200000, 'input': ['text']}]
+              {'id': 'thinker', 'name': 'Thinking model', 'reasoning': True, 'contextWindow': 200000, 'input': ['text']},
+              {'id': 'small', 'name': 'Small window', 'contextWindow': 9000, 'input': ['text']}]
     model = 'scripted/scripted'
     if signin:
         acme = os.path.join(work, 'acme')
@@ -1201,6 +1211,30 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         # A model without levels names none, as the full screen's bar.
         expect(level).to_have_count(0)
         expect(other.locator('#options .drawn')).to_have_text(['scripted'])
+        # On a small window a turn compacts between its calls: refused, it is the full screen's error
+        # line and no frame; made, its frame between the calls.
+        model.select_option('scripted/small')
+        for prompt in ('MIDTURN-FAIL', 'MIDTURN-MADE'):
+            other.fill('#prompt', prompt)
+            other.click('#send')
+            expect(other.locator('#ask-title')).to_have_text('Allow: bash')
+            other.click('#ask-buttons button.primary')
+            expect(other.locator('.item.agent').last).to_have_text(re.compile(r'^Counted, (un)?compacted\.$'))
+        refused = other.locator('.item.notice.error', has_text='automatic compaction failed')
+        expect(refused).to_have_text('Error: automatic compaction failed: provider: the model returned no summary')
+        expect(other.locator('.item.compaction .heading', has_text=re.compile(r'^Compact'))).to_have_count(0)
+        made = other.locator('.item.compaction').last
+        expect(made.locator('.heading')).to_have_text(re.compile(r'^The context was about [\d.]+k tokens$'))
+        expect(made.locator('.md')).to_contain_text('Count once before.')
+        expect(made.locator('.md')).to_contain_text('Count for MIDTURN-MADE.')
+        assert made.evaluate("n => n.previousElementSibling.matches('.tool') && n.nextElementSibling.matches('.agent')"), 'not between'
+        shot(other, 'compacted-midturn')
+        # /compact refused: the full screen's `Error:` line alone.
+        other.fill('#prompt', '/compact REFUSED-COMPACT')
+        other.click('#send')
+        expect(other.locator('.item').last).to_have_text(re.compile(r'^Error: .*no summary$'))
+        expect(other.locator('.item.compaction .heading', has_text=re.compile(r'^Compact'))).to_have_count(0)
+        model.select_option('scripted/scripted')
         other.fill('#prompt', '/autopilot on')
         other.click('#send')
         expect(other.locator('.item.notice').last).to_have_text('Autopilot is on.')

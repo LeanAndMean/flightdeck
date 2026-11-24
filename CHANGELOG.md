@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.85.5 — 2026-11-24
+
+### Fixed
+
+- A compaction that fails or is cancelled is no longer drawn as a compaction frame, as in Scramjet's full screen: an automatic one that fails (since Scramjet 2.304.0, also within a turn, between its calls) says `Error: automatic compaction failed: …`, a `/compact` that fails says `Error: …` once where the page said it twice, one cancelled `(cancelled)`; and a `/compact` with nothing to compact says the full screen's `Nothing to compact: the conversation is all recent.`
+
 ## 0.85.4 — 2026-11-24
 
 ### Fixed

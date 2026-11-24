@@ -533,6 +533,7 @@ function apply(s, event) {
   if (event.seq <= s.lastSeq) return;
   s.lastSeq = event.seq;
   if (s.id === current) drawSoon(true);
+  if (event.kind === 'job' || event.kind === 'prompt') s.compacting = event.job === 'compact';
   switch (event.kind) {
     case 'opened':
       s.banner = el('div', 'item banner');
@@ -558,9 +559,12 @@ function apply(s, event) {
     case 'turn':
       unqueued(s, event);
       if (event.job === 'compact') {
-        // Cancelled (-32800): the compaction's own update says so.
-        if (event.error && event.error.code !== -32800) s.view.append(failure(event.error));
-        else if (event.result && !event.result.compacted) s.view.append(el('div', 'item notice', 'Nothing old enough to compact yet.'));
+        s.compacting = false;
+        if (event.error && event.error.code === -32800) s.view.append(el('div', 'item notice', '(cancelled)'));
+        else if (event.error) s.view.append(failure({...event.error, message: 'Error: ' + event.error.message}));
+        else if (event.result && !event.result.compacted) {
+          s.view.append(el('div', 'item notice', 'Nothing to compact: the conversation is all recent.'));
+        }
       } else if (event.error) s.view.append(failure(plain({message: 'The turn failed', ...event.error})));
       else if (event.result && event.result.stopReason !== 'end_turn') {
         s.view.append(el('div', 'item notice', 'Stopped: ' + event.result.stopReason));
@@ -699,6 +703,18 @@ function update(s, u, at) {
       tool(s, u, at);
       break;
     case 'compaction_update': {
+      const meta = (u._meta || {})['io.github.leanandmean.scramjet'] || {};
+      // The full screen frames only a compaction made: one failed or cancelled is a line, the
+      // turn's own for `/compact`.
+      if (!meta.branch && (u.status === 'failed' || u.status === 'cancelled')) {
+        const shown = s.items.get('k' + u.compactionId);
+        if (shown) shown.remove();
+        s.items.delete('k' + u.compactionId);
+        if (u.status === 'failed' && !s.compacting) {
+          s.view.append(el('div', 'item notice error', 'Error: automatic compaction failed: ' + (u.error || 'unknown error')));
+        }
+        break;
+      }
       // As the full screen shows one: its label and heading, then the summary's first lines.
       const node = item(s, 'k' + u.compactionId, () => {
         // Its label on the frame's top rule, as the tinted look titles a message of the harness's own.
@@ -708,13 +724,11 @@ function update(s, u, at) {
         box.append(top, el('div', 'heading'), el('div', 'md'));
         return box;
       });
-      const meta = (u._meta || {})['io.github.leanandmean.scramjet'] || {};
       const words = meta.branch
         ? {in_progress: 'Summarizing the branch left\u2026', completed: 'The branch this conversation came back from is summarized',
           failed: 'Summarizing the branch failed', cancelled: 'Summarizing the branch cancelled'}
         : {in_progress: 'Compacting the conversation\u2026', completed: typeof meta.tokensBefore === 'number'
-          ? 'The context was about ' + tokens(meta.tokensBefore) + ' tokens' : 'The earlier conversation is summarized',
-          failed: 'Compaction failed', cancelled: 'Compaction cancelled'};
+          ? 'The context was about ' + tokens(meta.tokensBefore) + ' tokens' : 'The earlier conversation is summarized'};
       node.firstChild.firstChild.textContent = meta.branch ? 'branch' : 'compaction';
       node.children[1].textContent = (words[u.status] || u.status) + (u.error ? ': ' + u.error : '');
       if (Array.isArray(u.summary)) summaryView(node, u.summary.map(chunkText).join('\n'));
