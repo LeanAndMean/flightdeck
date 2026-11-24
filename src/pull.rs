@@ -1,7 +1,8 @@
 //! Each project's open pull request on GitHub, as Scramjet's footer finds it: `origin` on
 //! GitHub and exactly one open pull request from the branch in `gh pr list`; nothing in every
 //! other case. Looked up for a project or branch newly seen and after a turn there ends, at most
-//! every 10 s, as the full screen looks after each turn.
+//! every 10 s, as the full screen looks after each turn; a turn's end is the time its session
+//! records, so one no state read saw running still counts.
 
 use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
@@ -24,15 +25,16 @@ struct Known {
     found: Option<(String, Option<u64>)>,
     asked: Option<Instant>,
     looking: bool,
-    working: bool,
+    /// The last turn's end in the project when it was last looked up.
+    ended: Option<u64>,
 }
 
 /// An open session as the lookups see it: its directory, its branch if one is checked out, and
-/// whether a turn runs there.
+/// when its last turn ended.
 pub struct Open<'a> {
     pub cwd: &'a str,
     pub branch: Option<&'a str>,
-    pub working: bool,
+    pub ended: Option<u64>,
 }
 
 impl Pulls {
@@ -50,12 +52,13 @@ impl Pulls {
     /// Each open session's pull request as last found, looking again where one is due; the
     /// projects no session is open in any more are forgotten.
     pub fn read(&self, open: &[Open]) -> Vec<Option<u64>> {
-        let mut working: HashMap<&str, bool> = HashMap::new();
+        let mut ended: HashMap<&str, Option<u64>> = HashMap::new();
         for session in open {
-            *working.entry(session.cwd).or_default() |= session.working;
+            let last = ended.entry(session.cwd).or_default();
+            *last = (*last).max(session.ended);
         }
         let mut known = self.known.lock().unwrap_or_else(|e| e.into_inner());
-        known.retain(|cwd, _| working.contains_key(cwd.as_str()));
+        known.retain(|cwd, _| ended.contains_key(cwd.as_str()));
         let mut asked: Vec<&str> = Vec::new();
         for session in open {
             let Some(branch) = session.branch else {
@@ -65,17 +68,16 @@ impl Pulls {
                 continue;
             }
             asked.push(session.cwd);
-            let now_working = working[session.cwd];
+            let last = ended[session.cwd];
             let entry = known.entry(session.cwd.to_owned()).or_default();
-            let ended = entry.working && !now_working;
-            entry.working = now_working;
             let stale = entry.found.as_ref().is_none_or(|(read, _)| read != branch);
-            let again = ended && entry.asked.is_none_or(|at| at.elapsed() >= AGAIN);
+            let again = last > entry.ended && entry.asked.is_none_or(|at| at.elapsed() >= AGAIN);
             if entry.looking || !(stale || again) {
                 continue;
             }
             entry.looking = true;
             entry.asked = Some(Instant::now());
+            entry.ended = last;
             let (known, gh) = (self.known.clone(), self.gh.clone());
             let (cwd, branch) = (session.cwd.to_owned(), branch.to_owned());
             tokio::spawn(async move {
@@ -243,29 +245,32 @@ mod tests {
         );
         let pulls = Pulls::with(gh(&dir, "echo '[{\"number\":7}]'"));
         let cwd = repo.to_str().unwrap();
-        let open = |branch, working| {
-            [Open {
-                cwd,
-                branch,
-                working,
-            }]
-        };
-        assert_eq!(pulls.read(&open(Some("main"), false)), [None]);
+        let open = |branch, ended| [Open { cwd, branch, ended }];
+        assert_eq!(pulls.read(&open(Some("main"), Some(100))), [None]);
         settled(&pulls).await;
-        assert_eq!(pulls.read(&open(Some("main"), false)), [Some(7)]);
-        assert_eq!(pulls.read(&open(None, false)), [None], "detached");
-        assert_eq!(runs(&dir), 1);
-        assert_eq!(pulls.read(&open(Some("topic"), false)), [None]);
+        assert_eq!(pulls.read(&open(Some("main"), Some(100))), [Some(7)]);
+        assert_eq!(pulls.read(&open(None, Some(100))), [None], "detached");
+        assert_eq!(
+            runs(&dir),
+            1,
+            "an earlier turn's end is not looked up again"
+        );
+        assert_eq!(pulls.read(&open(Some("topic"), Some(100))), [None]);
         settled(&pulls).await;
         assert_eq!(runs(&dir), 2, "a new branch");
-        assert_eq!(pulls.read(&open(Some("topic"), true)), [Some(7)]);
-        pulls.read(&open(Some("topic"), false));
+        assert_eq!(pulls.read(&open(Some("topic"), Some(101))), [Some(7)]);
         assert_eq!(runs(&dir), 2, "a turn's end within 10 s of the last lookup");
         pulls.known.lock().unwrap().get_mut(cwd).unwrap().asked = Instant::now().checked_sub(AGAIN);
-        pulls.read(&open(Some("topic"), true));
-        pulls.read(&open(Some("topic"), false));
+        pulls.read(&open(Some("topic"), Some(101)));
         settled(&pulls).await;
-        assert_eq!(runs(&dir), 3, "a turn's end");
+        assert_eq!(runs(&dir), 3, "that turn's end, once 10 s have passed");
+        pulls.known.lock().unwrap().get_mut(cwd).unwrap().asked = Instant::now().checked_sub(AGAIN);
+        pulls.read(&open(Some("topic"), Some(101)));
+        settled(&pulls).await;
+        assert_eq!(runs(&dir), 3, "no turn ended since");
+        pulls.read(&open(Some("topic"), Some(160)));
+        settled(&pulls).await;
+        assert_eq!(runs(&dir), 4, "a turn no read saw running");
         pulls.read(&[]);
         assert!(pulls.known.lock().unwrap().is_empty(), "a project closed");
         let _ = std::fs::remove_dir_all(&dir);

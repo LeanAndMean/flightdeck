@@ -241,7 +241,7 @@ async fn state(State(app): State<Arc<App>>) -> Json<Value> {
             .map(|((session, cwd), (_, branch))| Open {
                 cwd,
                 branch: branch.as_deref(),
-                working: session["running"] == true,
+                ended: session["endedAt"].as_u64(),
             })
             .collect();
         let pulls = app.pulls.read(&open);

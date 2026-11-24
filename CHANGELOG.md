@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.85.7 — 2026-11-24
+
+### Fixed
+
+- A branch's `PR #N` is looked up again after every turn that ends in its project, from the time the session records the turn's end: it was looked up only after a turn some page's state read had seen running, so a turn while no page was in sight, or shorter than the 5 s between reads, left a pull request it opened unshown. A turn ending within 10 s of the last lookup is now looked up once those 10 s pass, where it was skipped.
+
 ## 0.85.6 — 2026-11-24
 
 ### Fixed
