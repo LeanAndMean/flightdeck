@@ -715,6 +715,8 @@ function update(s, u, at) {
         }
         break;
       }
+      // A compaction running is the status line's alone, as there; a branch's summary has none here.
+      if (!meta.branch && u.status === 'in_progress') break;
       // As the full screen shows one: its label and heading, then the summary's first lines.
       const node = item(s, 'k' + u.compactionId, () => {
         // Its label on the frame's top rule, as the tinted look titles a message of the harness's own.
@@ -727,7 +729,7 @@ function update(s, u, at) {
       const words = meta.branch
         ? {in_progress: 'Summarizing the branch left\u2026', completed: 'The branch this conversation came back from is summarized',
           failed: 'Summarizing the branch failed', cancelled: 'Summarizing the branch cancelled'}
-        : {in_progress: 'Compacting the conversation\u2026', completed: typeof meta.tokensBefore === 'number'
+        : {completed: typeof meta.tokensBefore === 'number'
           ? 'The context was about ' + tokens(meta.tokensBefore) + ' tokens' : 'The earlier conversation is summarized'};
       node.firstChild.firstChild.textContent = meta.branch ? 'branch' : 'compaction';
       node.children[1].textContent = (words[u.status] || u.status) + (u.error ? ': ' + u.error : '');

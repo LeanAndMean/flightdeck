@@ -53,7 +53,7 @@ SCRIPT = [
                '| Name | Note |\n|:--|--:|\n| **a** | x |\n| b \\| c | `y` |\n\n'
                '```html\n<b>not markup</b>\n```\n\n![leak](https://evil.example/pixel.png)', 'pace': 0.02}],
     [{'text': 'I see two images.'}],
-    [{'text': 'Summary of the conversation so far.'}],
+    [{'text': 'Summary of the conversation so far.', 'pace': 0.3}],
     [{'call': 'get_scramjet_user_input', 'arguments': {'type': 'freetext', 'message': 'Which change do you mean?'}}],
 ]
 
@@ -914,6 +914,9 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('#commands li').first).to_contain_text('/compact')
         other.fill('#prompt', '/compact keep the images')
         other.click('#send')
+        # While it runs, the full screen's status line alone: no frame until it is made.
+        expect(other.locator('#status')).to_have_text(re.compile(r'^[\u2800-\u28ff] Compacting context( \d+s)? \(Esc to cancel\)$'))
+        expect(other.locator('.compaction')).to_have_count(0)
         # As the full screen shows it: the size before, the summary open; the context unknown until the next reply.
         expect(other.locator('.compaction .top')).to_have_text('compaction')
         expect(other.locator('.compaction .heading')).to_have_text(re.compile(r'^The context was about [\d.]+k? tokens$'))

@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.85.8 — 2026-11-24
+
+### Fixed
+
+- A compaction running, `/compact` or automatic, is the status line's `Compacting context` (or `Auto-compacting`) alone, as in the full screen, which adds it to the conversation only once made: the page drew a `Compacting the conversation…` frame meanwhile. A branch summarized on a `/tree` move keeps its frame while it runs, the page having no status line then.
+
 ## 0.85.7 — 2026-11-24
 
 ### Fixed
