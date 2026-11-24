@@ -565,6 +565,17 @@ async fn rpc(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
         }
         _ => {}
     }
+    // A move that summarizes the branch left is a job, as `/compact`: its status line on every page,
+    // Escape cancelling it.
+    let summarizing =
+        method == NAVIGATE && !matches!(params["summarize"], Value::Null | Value::Bool(false));
+    if summarizing {
+        agent.started(&session);
+        agent.publish(
+            json!({"kind": "job", "sessionId": session, "job": "summarize"}),
+            false,
+        );
+    }
     let mut result = agent.request(&method, params.clone()).await;
     let moved = match (method.as_str(), &result) {
         (NAVIGATE, Ok(done)) if done["moved"] == true => Some(session.clone()),
@@ -577,6 +588,21 @@ async fn rpc(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
         let message = error["message"].as_str().unwrap_or("it failed");
         result = Err(json!({"code": -32603,
             "message": format!("Done, but the conversation could not be shown again: {message}")}));
+    }
+    if summarizing {
+        let how = match &result {
+            Ok(done) => done["stopReason"].as_str().unwrap_or("end_turn"),
+            Err(error) if error["code"] == -32800 => "cancelled",
+            Err(_) => "failed",
+        };
+        let running = agent.ended(&session, how);
+        let (key, value) = match &result {
+            Ok(done) => ("result", done.clone()),
+            Err(error) => ("error", error.clone()),
+        };
+        let turn = json!({"kind": "turn", "sessionId": session, key: value, "job": "summarize",
+            "running": running, "at": crate::agent::now()});
+        agent.publish(turn, false);
     }
     if let Ok(result) = &result {
         match method.as_str() {

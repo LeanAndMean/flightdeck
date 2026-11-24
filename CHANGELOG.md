@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.86.0 — 2026-11-24
+
+### Changed
+
+- A `/tree` move that summarizes the branch left runs as the full screen's: the status line says `Summarizing branch Ns (Esc to cancel)` on every page showing the session, with no frame until the summary is made, and Escape (or Stop) cancels it, nothing moving. Cancelled, the conversation says `Branch summarization cancelled` and the tree opens again at the entry chosen; failed, `Error: …`. The session counts as working meanwhile on the rail and the overview.
+
 ## 0.85.8 — 2026-11-24
 
 ### Fixed

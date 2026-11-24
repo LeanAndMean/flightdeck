@@ -63,6 +63,8 @@ REVIEWER = '---\nname: reviewer\ndescription: Reviews for the journey\ntools: ls
 # A small window's turn compacting between calls (Scramjet 2.304.0): the summary refused, then made.
 MIDTURN = [{'text': 'Counting.'}, {'call': 'bash', 'arguments': {'command': 'seq 1 1500'}}]
 KEYED = [
+    # The first branch summary asked, slow, for the journey to cancel; the next is the script's.
+    (('structured summary of this conversation branch',), [[{'text': 'A branch summary that streams slowly, ' * 8, 'pace': 0.3}]]),
     (('context summarization assistant', 'REFUSED-COMPACT'), [[{'call': 'bash', 'arguments': {'command': 'true'}}]]),
     (('context summarization assistant', 'MIDTURN-MADE'), [[{'text': '## Goal\nCount for MIDTURN-MADE.'}]] * 2),
     # The second: the earlier turns' half of the next turn's split summary.
@@ -1031,6 +1033,23 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.click('#tree-open')
         rows.filter(has_text='The command printed hello').click()
         expect(other.locator('#tree-fork')).to_be_hidden()
+        other.check('#tree-summarize')
+        # Summarizing, the full screen's status line and no frame; Escape cancels, nothing moves, and
+        # the tree opens again at the entry chosen.
+        frames = other.locator('.item.compaction').count()
+        other.click('#tree-go')
+        expect(other.locator('#status')).to_contain_text(re.compile(r'Summarizing branch \d+s \(Esc to cancel\)'))
+        expect(other.locator('.item.compaction')).to_have_count(frames)
+        shot(other, 'branch-summarizing')
+        other.keyboard.press('Escape')
+        expect(other.locator('.item.notice').last).to_have_text('Branch summarization cancelled')
+        expect(other.locator('#tree')).to_be_visible()
+        expect(other.locator('#tree-list li.chosen')).to_contain_text('The command printed hello')
+        expect(other.locator('#status')).not_to_contain_text('Summarizing')
+        expect(other.locator('.item.user')).to_have_count(3)
+        other.click('#tree-close')
+        other.click('#tree-open')
+        rows.filter(has_text='The command printed hello').click()
         other.check('#tree-summarize')
         other.click('#tree-go')
         expect(other.locator('.item.compaction .top')).to_have_text('branch')

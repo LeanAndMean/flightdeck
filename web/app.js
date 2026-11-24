@@ -565,8 +565,11 @@ function apply(s, event) {
         else if (event.result && !event.result.compacted) {
           s.view.append(el('div', 'item notice', 'Nothing to compact: the conversation is all recent.'));
         }
+      } else if (event.job === 'summarize' && event.error) {
+        if (event.error.code === -32800) s.view.append(el('div', 'item notice', 'Branch summarization cancelled'));
+        else s.view.append(failure({...event.error, message: 'Error: ' + event.error.message}));
       } else if (event.error) s.view.append(failure(plain({message: 'The turn failed', ...event.error})));
-      else if (event.result && event.result.stopReason !== 'end_turn') {
+      else if (event.result && event.result.stopReason && event.result.stopReason !== 'end_turn') {
         s.view.append(el('div', 'item notice', 'Stopped: ' + event.result.stopReason));
       }
       break;
@@ -704,19 +707,19 @@ function update(s, u, at) {
       break;
     case 'compaction_update': {
       const meta = (u._meta || {})['io.github.leanandmean.scramjet'] || {};
-      // The full screen frames only a compaction made: one failed or cancelled is a line, the
-      // turn's own for `/compact`.
-      if (!meta.branch && (u.status === 'failed' || u.status === 'cancelled')) {
+      // The full screen frames only a compaction or branch summary made: one failed or cancelled
+      // is a line, the turn's own for `/compact` and a `/tree` move.
+      if (u.status === 'failed' || u.status === 'cancelled') {
         const shown = s.items.get('k' + u.compactionId);
         if (shown) shown.remove();
         s.items.delete('k' + u.compactionId);
-        if (u.status === 'failed' && !s.compacting) {
+        if (!meta.branch && u.status === 'failed' && !s.compacting) {
           s.view.append(el('div', 'item notice error', 'Error: automatic compaction failed: ' + (u.error || 'unknown error')));
         }
         break;
       }
-      // A compaction running is the status line's alone, as there; a branch's summary has none here.
-      if (!meta.branch && u.status === 'in_progress') break;
+      // One running is the status line's alone, as there.
+      if (u.status === 'in_progress') break;
       // As the full screen shows one: its label and heading, then the summary's first lines.
       const node = item(s, 'k' + u.compactionId, () => {
         // Its label on the frame's top rule, as the tinted look titles a message of the harness's own.
@@ -727,8 +730,7 @@ function update(s, u, at) {
         return box;
       });
       const words = meta.branch
-        ? {in_progress: 'Summarizing the branch left\u2026', completed: 'The branch this conversation came back from is summarized',
-          failed: 'Summarizing the branch failed', cancelled: 'Summarizing the branch cancelled'}
+        ? {completed: 'The branch this conversation came back from is summarized'}
         : {completed: typeof meta.tokensBefore === 'number'
           ? 'The context was about ' + tokens(meta.tokensBefore) + ' tokens' : 'The earlier conversation is summarized'};
       node.firstChild.firstChild.textContent = meta.branch ? 'branch' : 'compaction';
@@ -2745,7 +2747,9 @@ function turnEnded(s, event) {
   unseen.add(s.id);
   let text = 'Finished';
   if (s.question) text = 'Waiting for your answer';
-  else if (event.error) text = event.job === 'compact' ? 'Compaction failed' : 'The turn failed';
+  else if (event.error) {
+    text = {compact: 'Compaction failed', summarize: 'Summarizing the branch failed'}[event.job] || 'The turn failed';
+  }
   else if (event.result && event.result.stopReason && event.result.stopReason !== 'end_turn') {
     text = 'Stopped: ' + event.result.stopReason;
   }
@@ -4012,10 +4016,17 @@ $('tree-go').onclick = () => treeAction(async () => {
   const {sessionId} = tree;
   const chosen = tree.entries[treeIndex(tree.chosenId)];
   const summarize = $('tree-summarize').checked;
-  if (summarize) $('tree-note').textContent = 'Summarizing the branch left…';
   closeTree();
+  // A summary's failure is its turn's line; cancelled, the tree opens again at the entry, as there.
   const result = await rpc(EXT + 'navigate_tree', {sessionId, entryId: chosen.entryId, ...(summarize ? {summarize} : {})})
-    .catch((error) => { report(error); return null; });
+    .catch((error) => {
+      if (!summarize) report(error);
+      else if (error.code === -32800 && current === sessionId && !document.querySelector('dialog[open]')) {
+        openTree(sessionId);
+        tree.chosenId = chosen.entryId;
+      }
+      return null;
+    });
   if (!result) return;
   const s = sessions.get(sessionId);
   if (!result.moved && s) s.view.append(el('div', 'item notice', 'The conversation already ends there.'));
