@@ -4,6 +4,16 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.84.0 — 2026-11-24
+
+### Added
+
+- `Reopen all N` beside `Reopen` when a machine's agent exited holding more than the shown session: the shown one reopens first and stays shown, the others one at a time behind it.
+
+### Fixed
+
+- Reopening a session the agent exited holding that was never prompted (so Scramjet never saved it) left it listed as exited on every other page while this one dropped it without a word: it is now closed on its server, with a notice saying it had nothing in it to reopen.
+
 ## 0.83.0 — 2026-11-24
 
 ### Changed

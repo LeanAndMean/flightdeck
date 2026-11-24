@@ -6,6 +6,7 @@ const META = 'io.github.leanandmean.scramjet';
 const EXT = '_' + META + '/';
 // ACP's "authentication required": the session's model needs a sign-in first.
 const AUTH_REQUIRED = -32000;
+const NOT_FOUND = -32002;
 const sessions = new Map();
 const asked = new Map();
 let current = null;
@@ -2026,34 +2027,52 @@ function deleteButton(row) {
 
 async function reopen(saved) {
   if (sessions.has(saved.sessionId)) return select(saved.sessionId);
-  try {
-    const s = session(saved.sessionId);
-    // What the relay still holds of it is from before it was closed: its history starts again with the load.
-    s.lastSeq = seq;
-    s.cwd = saved.cwd;
-    s.title = saved.title;
-    select(saved.sessionId);
-    await rpc('session/load', {sessionId: saved.sessionId, cwd: saved.cwd, mcpServers: []}, {title: saved.title});
-  } catch (error) {
-    sessions.delete(saved.sessionId);
-    showList(true);
-    report(error);
-  }
-}
-
-// A session the agent held when it exited, opened again in the agent started anew.
-async function reopenExited(s) {
-  sessions.delete(s.id);
-  const saved = {sessionId: s.id, cwd: s.cwd, title: s.title};
-  if (s.watched === null) return reopen(saved);
-  await watchTerminal(machine, {...saved, pid: s.watched.pid, client: s.watched.client}).catch((error) => {
+  await load(saved, true).catch((error) => {
     showList(true);
     report(error);
   });
 }
 
+async function load(saved, show) {
+  const s = session(saved.sessionId);
+  // What the relay still holds of it is from before it was closed: its history starts again with the load.
+  s.lastSeq = seq;
+  s.cwd = saved.cwd;
+  s.title = saved.title;
+  if (show) select(saved.sessionId);
+  try {
+    await rpc('session/load', {sessionId: saved.sessionId, cwd: saved.cwd, mcpServers: []}, {title: saved.title});
+  } catch (error) {
+    sessions.delete(saved.sessionId);
+    throw error;
+  }
+}
+
+// A session the agent held when it exited, opened again in the agent started anew.
+async function reopenExited(s, show = true) {
+  sessions.delete(s.id);
+  const saved = {sessionId: s.id, cwd: s.cwd, title: s.title};
+  try {
+    if (s.watched === null) await load(saved, show);
+    else await watchTerminal(machine, {...saved, pid: s.watched.pid, client: s.watched.client}, show);
+  } catch (error) {
+    if (show) showList(true);
+    else renderList();
+    if (error.code !== NOT_FOUND) return report(error);
+    // Scramjet saves a session at its first prompt: one never prompted has no file to load.
+    rpc('session/close', {sessionId: s.id}).catch(report);
+    note((s.title || 'A session') + ' had nothing in it yet, so nothing was saved to reopen: it is closed.');
+  }
+}
+
+async function reopenEveryExited(shown) {
+  const rest = [...sessions.values()].filter((s) => s.exited && s !== shown);
+  await reopenExited(shown);
+  for (const s of rest) if (sessions.get(s.id) === s && s.exited) await reopenExited(s, false);
+}
+
 // A session a terminal holds, followed read-only: its conversation as its file grows.
-async function watchTerminal(on, t) {
+async function watchTerminal(on, t, show = true) {
   const extra = {cwd: t.cwd, title: t.title || null, pid: t.pid, client: t.client || null};
   const params = {sessionId: t.sessionId};
   if (on !== machine) {
@@ -2063,16 +2082,16 @@ async function watchTerminal(on, t) {
     return opened({machine: on, session: t.sessionId});
   }
   const known = sessions.get(t.sessionId);
-  if (known && known.watched !== null && !known.watchEnded) return select(t.sessionId);
+  if (known && known.watched !== null && !known.watchEnded) return show && select(t.sessionId);
   const s = session(t.sessionId);
   s.lastSeq = seq;
   Object.assign(s, {cwd: t.cwd, title: t.title || null, watched: {pid: t.pid, client: extra.client}, watchEnded: null});
-  select(t.sessionId);
+  if (show) select(t.sessionId);
   try {
     await rpc(EXT + 'watch', params, extra);
   } catch (error) {
     sessions.delete(t.sessionId);
-    showList(true);
+    if (show) showList(true);
     throw error;
   }
 }
@@ -2343,6 +2362,13 @@ function renderControls() {
     again.type = 'button';
     again.onclick = () => reopenExited(s);
     $('watching').replaceChildren('The agent exited. ', again);
+    const others = [...sessions.values()].filter((other) => other.exited && other !== s).length;
+    if (others) {
+      const all = el('button', '', 'Reopen all ' + (others + 1));
+      all.type = 'button';
+      all.onclick = () => reopenEveryExited(s);
+      $('watching').append(' ', all);
+    }
     $('status').textContent = '';
     return;
   }
