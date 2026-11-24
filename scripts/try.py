@@ -303,6 +303,8 @@ def setup(scramjet, work, peers=(), port=None, windows=False, signin=False):
     # Little kept, so /compact has something to summarize.
     settings = {'compaction': {'keepRecentTokens': 1}}
     if not windows:
+        os.makedirs(os.path.join(work, 'shared'), exist_ok=True)
+        settings['sandbox'] = {'filesystem': {'allowWrite': [os.path.join(work, 'shared')]}}
         server = os.path.join(work, 'mcp_server.py')
         with open(server, 'w') as file:
             file.write(MCP_SERVER)
@@ -1257,15 +1259,19 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.fill('#sandbox-body input[type=text]', extra)
         other.get_by_role('button', name='Make writable').click()
         expect(note).to_have_text(extra + ' is writable for this session')
-        expect(granted).to_contain_text(extra + ' · granted for this session')
+        expect(granted.filter(has_text=extra)).to_contain_text(extra + ' · granted for this session')
+        shared = os.path.realpath(os.path.join(work, 'home', 'shared'))
+        expect(granted.filter(has_text=shared)).to_contain_text(shared + " · granted in every project by the settings' allowWrite")
         other.uncheck('#sandbox-body input[type=checkbox]')
         expect(note).to_have_text('Sandbox: no network')
         mode.select_option('read-only')
         expect(note).to_have_text('Sandbox: read-only')
         expect(other.locator('#sandbox-body')).to_contain_text('Commands read every file but change none')
         shot(other, 'sandbox')
-        granted.get_by_role('button', name='Make read-only').click()
+        granted.filter(has_text=extra).get_by_role('button', name='Make read-only').click()
         expect(note).to_have_text(extra + ' is read-only again')
+        granted.filter(has_text=shared).get_by_role('button', name='Make read-only').click()
+        expect(note).to_have_text(shared + ' is read-only again')
         expect(granted).to_have_count(0)
         other.fill('#prompt', '/add-dir ' + os.path.join(work, 'nowhere'))
         other.click('#send')

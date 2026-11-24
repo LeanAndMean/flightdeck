@@ -4420,10 +4420,15 @@ function renderSandbox(shown, run) {
     addRow.append(add, addButton);
     body.append(addRow);
   }
+  // `granted` does not say which the settings' allowWrite grants; the summary's Writable row does.
+  const summary = shown.summary || '';
+  const fromSettings = (path) => [': ', ', '].some((before) => summary.includes(before + path + ' (allowWrite)'));
   for (const granted of shown.granted || []) {
     const box = el('div', 'granted row');
     const text = el('p', 'grow', granted.path);
-    const note = granted.always ? (granted.granted ? 'granted always in this project' : 'granted always in this project, not now') : 'granted for this session';
+    const note = granted.always ? (granted.granted ? 'granted always in this project' : 'granted always in this project, not now')
+      : fromSettings(granted.path) ? 'granted in every project by the settings\' allowWrite'
+        : 'granted for this session';
     text.append(el('span', 'reason', ' · ' + note));
     const button = el('button', '', granted.always ? 'Forget' : 'Make read-only');
     button.type = 'button';

@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.85.4 — 2026-11-24
+
+### Fixed
+
+- The session's sandbox lists a directory the settings' `sandbox.filesystem.allowWrite` makes writable as granted in every project by the settings, as Scramjet's `/sandbox` marks it `(allowWrite)`, where it said granted for this session.
+
 ## 0.85.3 — 2026-11-24
 
 ### Fixed
