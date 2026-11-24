@@ -440,7 +440,10 @@ async fn replay(agent: &Arc<Agent>, id: &str) -> Result<(), Value> {
         .session(id)
         .map(|session| session.cwd)
         .unwrap_or_default();
-    agent.publish(json!({"kind": "opened", "sessionId": id, "cwd": cwd}), true);
+    agent.publish(
+        json!({"kind": "opened", "sessionId": id, "cwd": cwd, "saved": true}),
+        true,
+    );
     let params = json!({"sessionId": id, "cwd": cwd, "mcpServers": []});
     let result = agent.request("session/load", params).await?;
     let loaded =
@@ -548,15 +551,16 @@ async fn rpc(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
             return Json(json!({"result": null})).into_response();
         }
         "session/load" => {
-            agent.publish(
-                json!({"kind": "opened", "sessionId": session, "cwd": params["cwd"]}),
-                true,
-            );
+            let reopening = agent.reopening(&session, true);
+            let opened = json!({"kind": "opened", "sessionId": session, "cwd": params["cwd"],
+                "saved": true, "reopening": reopening});
+            agent.publish(opened, true);
         }
         // A terminal's session, followed read-only: its replay starts the pages' history of it.
         WATCH => {
+            let reopening = agent.reopening(&session, true);
             let opened = json!({"kind": "opened", "sessionId": session, "cwd": body["cwd"],
-                "watched": holder(&body)});
+                "watched": holder(&body), "saved": true, "reopening": reopening});
             agent.publish(opened, true);
         }
         _ => {}
@@ -578,15 +582,16 @@ async fn rpc(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
         match method.as_str() {
             "session/load" | "session/resume" => {
                 let cwd = params["cwd"].as_str().unwrap_or("");
-                agent.opened(&session, cwd, body["title"].as_str().map(str::to_owned));
+                agent.loaded(&session, cwd, body["title"].as_str().map(str::to_owned));
                 let loaded = json!({"kind": "loaded", "sessionId": session,
                     "configOptions": result["configOptions"]});
                 agent.publish(loaded, false);
             }
             WATCH => {
                 let cwd = body["cwd"].as_str().unwrap_or("");
-                agent.opened(&session, cwd, body["title"].as_str().map(str::to_owned));
+                agent.loaded(&session, cwd, body["title"].as_str().map(str::to_owned));
                 agent.watching(&session, holder(&body));
+                agent.publish(json!({"kind": "loaded", "sessionId": session}), false);
             }
             "session/close" | UNWATCH => {
                 agent.closed(&session);
@@ -604,6 +609,15 @@ async fn rpc(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
     }
     if method == WATCH && result.is_err() && agent.session(&session).is_none() {
         agent.publish(json!({"kind": "closed", "sessionId": session}), false);
+    }
+    if matches!(method.as_str(), "session/load" | WATCH)
+        && result.is_err()
+        && agent.reopening(&session, false)
+    {
+        agent.publish(
+            json!({"kind": "reopen_failed", "sessionId": session}),
+            false,
+        );
     }
     let answer = match result {
         Ok(result) => json!({"result": result}),

@@ -4,6 +4,17 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.85.0 — 2026-11-24
+
+### Changed
+
+- A session an exited agent held is listed as `reopening` on every page while its reopen loads, where it stayed `agent exited`; a page showing it says `The agent exited. Reopening…` meanwhile, with no second Reopen.
+- The exit notice of a session never prompted says nothing of it was saved, where it said the session was.
+
+### Fixed
+
+- A session reopened from one page stayed `agent exited`, its message box hidden, on every other page showing that machine until it reloaded.
+
 ## 0.84.0 — 2026-11-24
 
 ### Added

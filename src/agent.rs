@@ -47,6 +47,10 @@ pub struct Session {
     /// The agent exited while it was open: it is saved, but open no more until loaded again.
     pub exited: bool,
     pub exit_code: Option<i32>,
+    /// Exited, and being opened again: its load or watch has not answered yet.
+    pub reopening: bool,
+    /// Whether Scramjet has a file of it, as it has from the first prompt on.
+    pub saved: bool,
 }
 
 /// Scramjet's notifications about a session followed read-only.
@@ -217,6 +221,7 @@ impl Agent {
                 "updated": session.updated, "ended": session.ended, "endedAt": session.ended_at,
                 "watched": session.watched, "watchEnded": session.watch_ended,
                 "exited": session.exited, "exitCode": session.exit_code,
+                "reopening": session.reopening, "saved": session.saved,
                 "activity": session.activity.as_ref().map(|now| {
                     json!({"what": now.what, "since": now.since, "until": now.until})
                 })})
@@ -491,6 +496,7 @@ impl Agent {
                 session.ended_at = Some(now());
                 session.exited = true;
                 session.exit_code = status;
+                session.reopening = false;
             }
         }
         eprintln!("flightdeck: the agent exited ({status:?})");
@@ -511,10 +517,30 @@ impl Agent {
             activity: None,
             exited: false,
             exit_code: None,
+            reopening: false,
+            saved: false,
         };
         let mut inner = self.lock();
         inner.renamed.remove(id);
         inner.sessions.insert(id.to_owned(), session);
+    }
+
+    /// `opened`, for a session Scramjet has a file of: loaded, resumed or watched.
+    pub fn loaded(&self, id: &str, cwd: &str, title: Option<String>) {
+        self.opened(id, cwd, title);
+        if let Some(known) = self.lock().known(id) {
+            known.saved = true;
+        }
+    }
+
+    /// Marks exited session `id` as being opened again, or not; whether it was exited.
+    pub fn reopening(&self, id: &str, reopening: bool) -> bool {
+        let mut inner = self.lock();
+        let Some(known) = inner.known(id).filter(|known| known.exited) else {
+            return false;
+        };
+        known.reopening = reopening;
+        true
     }
 
     /// Marks session `id` as followed read-only, held by `holder` (`{pid, client}`).
@@ -551,6 +577,7 @@ impl Agent {
         match running {
             true => {
                 session.running += 1;
+                session.saved = true;
                 session.question = None;
                 if session.activity.is_none() {
                     session.activity = Some(Activity::new("Working".into(), None));
@@ -780,9 +807,21 @@ mod tests {
             assert_eq!(session["question"], Value::Null);
             assert_eq!(session["activity"], Value::Null);
         }
-        agent.opened("a", "/p", None);
-        assert_eq!(agent.state()["sessions"][0]["exited"], false);
-        assert_eq!(agent.state()["sessions"][1]["exited"], true);
+        assert_eq!(listed[0]["saved"], true);
+        assert_eq!(listed[1]["saved"], false);
+        assert!(agent.reopening("a", true));
+        assert_eq!(agent.state()["sessions"][0]["reopening"], true);
+        agent.loaded("a", "/p", None);
+        let listed = agent.state()["sessions"].clone();
+        assert_eq!(listed[0]["exited"], false);
+        assert_eq!(listed[0]["reopening"], false);
+        assert_eq!(listed[0]["saved"], true);
+        assert_eq!(listed[1]["exited"], true);
+        // Only an exited session is reopened.
+        assert!(!agent.reopening("a", true));
+        assert!(agent.reopening("b", true));
+        agent.exited(None);
+        assert_eq!(agent.state()["sessions"][1]["reopening"], false);
     }
 
     #[test]

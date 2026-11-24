@@ -255,7 +255,7 @@ function start(state) {
     const known = session(s.sessionId);
     Object.assign(known, {cwd: s.cwd, place: s.place || null, pull: s.pull || null, title: s.title, running: s.running, question: s.question || null,
       watched: s.watched ?? null, watchEnded: s.watchEnded || null, handed: s.running ? null : s.endedAt || null,
-      exited: !!s.exited, exitCode: s.exitCode ?? null});
+      exited: !!s.exited, exitCode: s.exitCode ?? null, reopening: !!s.reopening, saved: !!s.saved});
   }
   const before = new Map(asked);
   asked.clear();
@@ -372,7 +372,8 @@ function noticeExited(s) {
   if (s.exitNoticed) return;
   s.exitNoticed = true;
   const code = typeof s.exitCode === 'number' ? ' (exit ' + s.exitCode + ')' : '';
-  s.view.append(el('div', 'item notice error', 'The agent on ' + (machine || machineState.machine) + ' exited' + code + '; this session is saved.'));
+  const kept = s.saved ? 'this session is saved.' : 'nothing was sent in this session, so nothing of it was saved.';
+  s.view.append(el('div', 'item notice error', 'The agent on ' + (machine || machineState.machine) + ' exited' + code + '; ' + kept));
 }
 
 function idOf(event) {
@@ -387,7 +388,7 @@ function live(event) {
     closeAsk();
     for (const s of sessions.values()) {
       Object.assign(s, {running: false, bash: false, question: null, handed: null, activity: null,
-        exited: true, exitCode: event.code ?? null});
+        exited: true, exitCode: event.code ?? null, reopening: false});
       delete s.shellBlock;
       s.queue.replaceChildren();
       if (s.built) noticeExited(s);
@@ -429,6 +430,12 @@ function live(event) {
       return;
     }
   }
+  if (event.kind === 'reopen_failed') {
+    const s = sessions.get(id);
+    if (s) s.reopening = false;
+    drawSoon(false);
+    return;
+  }
   if (event.kind === 'closed') {
     sessions.delete(id);
     if (current === id) showList(true);
@@ -440,11 +447,16 @@ function live(event) {
   if (event.kind === 'opened') {
     s.watched = event.watched ?? null;
     s.watchEnded = null;
+    if (event.saved) s.saved = true;
+    // Reopened by another page: its view starts again with the load, and says it reopens meanwhile.
+    if (event.reopening) s.reopening = true;
     renderList();
   }
+  if (event.kind === 'loaded') Object.assign(s, {exited: false, exitCode: null, reopening: false, exitNoticed: false});
   if (event.kind === 'acp' && event.message.method === EXT + 'watch_ended') s.watchEnded = event.message.params.message;
   track(s, event);
   if (event.kind === 'prompt' || event.kind === 'job') {
+    s.saved = true;
     s.running = true;
     s.question = null;
     s.handed = null;
@@ -1323,7 +1335,8 @@ async function gather() {
 function liveState(state) {
   const read = new Map(state.sessions.map((s) => [s.sessionId, s]));
   const now = [...sessions.values()].map((s) => ({...read.get(s.id), sessionId: s.id, cwd: s.cwd, title: s.title,
-    running: s.running, question: s.question, watched: s.watched, ...(s.exited ? {ended: 'agent_exited', exited: true} : {})}));
+    running: s.running, question: s.question, watched: s.watched, reopening: !!s.reopening,
+    ...(s.exited ? {ended: 'agent_exited', exited: true} : {})}));
   return {...state, sessions: now, asked: [...asked.values()]};
 }
 
@@ -1490,6 +1503,7 @@ function asking(request) {
 
 function stateOf(s, request) {
   if (request) return {key: 'waiting', mark: '?', ...asking(request)};
+  if (s.reopening) return {key: 'idle', mark: '\u00B7', word: 'reopening'};
   if (s.question && !s.running) return {key: 'waiting', mark: '?', word: 'question', asks: plainLine(s.question)};
   if (s.running) return {key: 'running', mark: '\u25CF', word: 'working'};
   if (s.ended === 'failed') return {key: 'failed', mark: '\u2717', word: 'failed'};
@@ -2357,6 +2371,11 @@ function renderControls() {
   const watched = s.watched !== null;
   $('prompt-form').hidden = watched || !!s.exited;
   $('watching').hidden = !watched && !s.exited;
+  if (s.exited && s.reopening) {
+    $('watching').replaceChildren('The agent exited. Reopening\u2026');
+    $('status').textContent = '';
+    return;
+  }
   if (s.exited) {
     const again = el('button', '', watched ? 'Follow again' : 'Reopen');
     again.type = 'button';
