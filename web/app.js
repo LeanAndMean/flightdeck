@@ -253,7 +253,8 @@ function start(state) {
   for (const s of state.sessions) {
     const known = session(s.sessionId);
     Object.assign(known, {cwd: s.cwd, place: s.place || null, pull: s.pull || null, title: s.title, running: s.running, question: s.question || null,
-      watched: s.watched ?? null, watchEnded: s.watchEnded || null, handed: s.running ? null : s.endedAt || null});
+      watched: s.watched ?? null, watchEnded: s.watchEnded || null, handed: s.running ? null : s.endedAt || null,
+      exited: !!s.exited, exitCode: s.exitCode ?? null});
   }
   const before = new Map(asked);
   asked.clear();
@@ -365,6 +366,14 @@ function renderBanner(s, watched) {
   s.banner.replaceChildren(...rows);
 }
 
+// Said once in a session the agent held when it exited, after what its view had then.
+function noticeExited(s) {
+  if (s.exitNoticed) return;
+  s.exitNoticed = true;
+  const code = typeof s.exitCode === 'number' ? ' (exit ' + s.exitCode + ')' : '';
+  s.view.append(el('div', 'item notice error', 'The agent on ' + (machine || machineState.machine) + ' exited' + code + '; this session is saved.'));
+}
+
 function idOf(event) {
   return event.sessionId || (event.message && event.message.params && event.message.params.sessionId);
 }
@@ -373,23 +382,22 @@ function idOf(event) {
 function live(event) {
   const id = idOf(event);
   if (event.kind === 'exited') {
-    const shown = sessions.get(current);
-    for (const other of [...sessions.keys()]) if (other !== current) sessions.delete(other);
     asked.clear();
     closeAsk();
-    if (shown) {
-      Object.assign(shown, {running: false, bash: false, question: null, handed: null, exited: true});
-      delete shown.shellBlock;
-      shown.queue.replaceChildren();
-      const code = typeof event.code === 'number' ? ' (exit ' + event.code + ')' : '';
-      shown.view.append(el('div', 'item notice error', 'The agent on ' + (machine || machineState.machine) + ' exited' + code + '; this session is saved.'));
-      renderList();
+    for (const s of sessions.values()) {
+      Object.assign(s, {running: false, bash: false, question: null, handed: null, activity: null,
+        exited: true, exitCode: event.code ?? null});
+      delete s.shellBlock;
+      s.queue.replaceChildren();
+      if (s.built) noticeExited(s);
+    }
+    renderList();
+    if (sessions.has(current)) {
       renderControls();
       scrollDown();
-    } else {
-      showList(true);
     }
     refreshSaved();
+    gatherSoon();
     return;
   }
   if (event.kind === 'signed_in') {
@@ -1408,11 +1416,6 @@ function railRow(row, asks) {
     close.type = 'button';
     close.onclick = (event) => {
       event.stopPropagation();
-      if (s.exited) {
-        sessions.delete(s.sessionId);
-        if (current === s.sessionId) showList(true);
-        return renderList();
-      }
       const method = row.watching ? EXT + 'unwatch' : 'session/close';
       api(baseOf(row.machine) + '/rpc', {method, params: {sessionId: s.sessionId}}).then((reply) => {
         if (reply.error) throw new Error(reply.error.message);
@@ -2224,6 +2227,7 @@ async function build(s) {
       s.loading = false;
       s.built = true;
       for (const event of pending) apply(s, event);
+      if (s.exited) noticeExited(s);
     }
   })();
   return s.loading;

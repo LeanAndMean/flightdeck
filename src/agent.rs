@@ -44,6 +44,9 @@ pub struct Session {
     pub watch_ended: Option<String>,
     /// What its running turn does now, as the full screen's status line words it.
     pub activity: Option<Activity>,
+    /// The agent exited while it was open: it is saved, but open no more until loaded again.
+    pub exited: bool,
+    pub exit_code: Option<i32>,
 }
 
 /// Scramjet's notifications about a session followed read-only.
@@ -213,6 +216,7 @@ impl Agent {
                 "running": session.running > 0, "question": session.question,
                 "updated": session.updated, "ended": session.ended, "endedAt": session.ended_at,
                 "watched": session.watched, "watchEnded": session.watch_ended,
+                "exited": session.exited, "exitCode": session.exit_code,
                 "activity": session.activity.as_ref().map(|now| {
                     json!({"what": now.what, "since": now.since, "until": now.until})
                 })})
@@ -477,8 +481,17 @@ impl Agent {
             inner.stdin = None;
             inner.waiting.clear();
             inner.asked.clear();
-            inner.sessions.clear();
             inner.renamed.clear();
+            // Kept, so every page can say what was lost and offer to open it again.
+            for session in inner.sessions.values_mut() {
+                session.running = 0;
+                session.question = None;
+                session.activity = None;
+                session.ended = Some("agent_exited".into());
+                session.ended_at = Some(now());
+                session.exited = true;
+                session.exit_code = status;
+            }
         }
         eprintln!("flightdeck: the agent exited ({status:?})");
         self.publish(json!({"kind": "exited", "code": status}), false);
@@ -496,6 +509,8 @@ impl Agent {
             watched: None,
             watch_ended: None,
             activity: None,
+            exited: false,
+            exit_code: None,
         };
         let mut inner = self.lock();
         inner.renamed.remove(id);
@@ -530,7 +545,7 @@ impl Agent {
 
     fn running(&self, id: &str, running: bool, how: Option<&str>) -> bool {
         let mut inner = self.lock();
-        let Some(session) = inner.known(id) else {
+        let Some(session) = inner.known(id).filter(|session| !session.exited) else {
             return false;
         };
         match running {
@@ -743,6 +758,31 @@ mod tests {
         assert_eq!(agent.session("a").unwrap().cwd, "/p");
         agent.closed("a");
         assert!(agent.session("b").is_none());
+    }
+
+    #[test]
+    fn an_exit_keeps_its_sessions_until_each_is_opened_again() {
+        let agent = agent();
+        agent.opened("a", "/p", None);
+        agent.opened("b", "/q", None);
+        agent.started("a");
+        agent.received(r#"{"jsonrpc":"2.0","method":"_io.github.leanandmean.scramjet/question","params":{"sessionId":"b","question":"Which one?"}}"#);
+        agent.exited(Some(9));
+        // The turn the exit broke ends after it, as failed, which does not hide why.
+        assert!(!agent.ended("a", "failed"));
+        let listed = agent.state()["sessions"].clone();
+        assert_eq!(listed.as_array().unwrap().len(), 2);
+        for session in listed.as_array().unwrap() {
+            assert_eq!(session["exited"], true);
+            assert_eq!(session["exitCode"], 9);
+            assert_eq!(session["ended"], "agent_exited");
+            assert_eq!(session["running"], false);
+            assert_eq!(session["question"], Value::Null);
+            assert_eq!(session["activity"], Value::Null);
+        }
+        agent.opened("a", "/p", None);
+        assert_eq!(agent.state()["sessions"][0]["exited"], false);
+        assert_eq!(agent.state()["sessions"][1]["exited"], true);
     }
 
     #[test]

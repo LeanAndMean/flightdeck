@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.83.0 — 2026-11-24
+
+### Changed
+
+- When a machine's agent exits, every session it held stays listed, not only the one shown: its server keeps them marked as exited, so the rail, the overview and the machine's place on any page say `■ agent exited` for each, a page loaded since included. Opening one shows its conversation with the notice and `Reopen`; Close drops it there. A prompt to one is refused until it is opened again.
+
 ## 0.82.0 — 2026-11-23
 
 ### Changed

@@ -463,6 +463,12 @@ async fn rpc(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
             let Some(known) = agent.session(&session) else {
                 return refused(StatusCode::BAD_REQUEST, "That session is not open here");
             };
+            if known.exited {
+                return refused(
+                    StatusCode::BAD_REQUEST,
+                    "The agent exited: open the session again first",
+                );
+            }
             if known.watched.is_some() {
                 return refused(
                     StatusCode::BAD_REQUEST,
@@ -530,6 +536,12 @@ async fn rpc(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
                 );
             });
             return Json(json!({"result": {}})).into_response();
+        }
+        // The agent that held it is gone, and the one started since never knew it.
+        "session/close" | UNWATCH if agent.session(&session).is_some_and(|known| known.exited) => {
+            agent.closed(&session);
+            agent.publish(json!({"kind": "closed", "sessionId": session}), false);
+            return Json(json!({"result": null})).into_response();
         }
         "session/cancel" => {
             agent.notify("session/cancel", params);

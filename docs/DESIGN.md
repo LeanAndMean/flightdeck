@@ -90,7 +90,7 @@ This is the session view's look, reaffirmed by the author on 2026-11-19. The foo
 
 ## How it relays
 
-- One `scramjet acp` process per Flightdeck, started at the first request and again after it exits, with the `scramjet acp` options given after `--`. ACP lets one connection hold many sessions; each keeps its own project.
+- One `scramjet acp` process per Flightdeck, started at the first request and again after it exits (the sessions it held stay listed, marked exited, until each is opened again or closed), with the `scramjet acp` options given after `--`. ACP lets one connection hold many sessions; each keeps its own project.
 - The page's requests go to the agent with ids of Flightdeck's own, and their answers come back to the page that asked. `session/prompt` is answered at once; its turn's end comes as an event, so a phone asleep during the turn still learns how it ended.
 - A prompt's images are fitted in the page (at most 2048 pixels a side and about 1.5 MB, drawn again as JPEG when larger or of a type models do not take) and sent as ACP `image` blocks, in a request of at most 16 MB. Pages are shown, and catch up on, the image's type without its data. The thumbnails are canvases, so the policy below still loads no image.
 - Everything the agent sends (updates, notifications, its requests) is numbered and held, at most 64 MB, oldest first out. A page coming back asks for what came after the last number it saw; if some of that is gone it starts again from the state.
