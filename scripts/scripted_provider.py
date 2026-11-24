@@ -90,7 +90,8 @@ def serve(replies, keyed=()):
         while True:
             connection, _ = listener.accept()
             head, body = _receive(connection)
-            if head.startswith(b'GET '):
+            # Other programs on this machine have posted to this port.
+            if not head.startswith(b'POST /v1/chat/completions '):
                 connection.sendall(b'HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\nconnection: close\r\n\r\n')
                 connection.close()
                 continue
