@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.85.3 — 2026-11-24
+
+### Fixed
+
+- Up again recalls the prompts of a session left while it was still being drawn or read (as when going back and forward between machines), where since 0.85.2 it kept none of them.
+
 ## 0.85.2 — 2026-11-24
 
 ### Fixed

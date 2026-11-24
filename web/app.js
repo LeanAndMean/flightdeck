@@ -2241,6 +2241,7 @@ async function select(id, keepList) {
   renderCommands();
   nextAsk();
   await build(s);
+  if (sessions.get(s.id) !== s) return settleLeft(s);
   renderControls();
   scrollDown();
   readFiled(s);
@@ -4696,20 +4697,36 @@ function own(s) {
 // Every prompt and `!` command in the session's file, on every branch and before compactions, as
 // the full screen's Up recalls them; those shown when they were read are not counted again.
 async function readFiled(s) {
-  if (s.filed || s.watched) return;
+  if (s.filed || s.watched) return settleLeft(s);
   const filed = s.filed = {past: null, seen: new Set()};
   let result;
   try {
     result = await rpc(EXT + 'tree', {sessionId: s.id});
   } catch {
     if (s.filed === filed) s.filed = null;
+    settleLeft(s);
     return;
   }
-  if (s.filed !== filed) return;
+  if (s.filed !== filed) return settleLeft(s);
   const entries = [...result.entries].sort((a, b) => a.entryId - b.entryId);
   filed.past = entries.filter((entry) => (entry.kind === 'prompt' || entry.kind === 'command') && entry.text && entry.text.trim())
     .map((entry) => entry.kind === 'command' ? '!' + entry.text : entry.text);
   filed.seen = new Set(s.view.children);
+  settleLeft(s);
+}
+
+// A session left while its history or file is still read is kept in `left` until that settles.
+function unread(s) {
+  return !s.built || Boolean(s.filed && !s.filed.past);
+}
+
+function settleLeft(s) {
+  if (unread(s)) return;
+  for (const earlier of left) {
+    if (earlier.s !== s) continue;
+    earlier.past = own(s);
+    delete earlier.s;
+  }
 }
 
 function leave() {
@@ -4717,7 +4734,7 @@ function leave() {
   if (!s) return;
   const key = machine + '\n' + current;
   left = left.filter((earlier) => earlier.key !== key);
-  left.push({key, past: own(s)});
+  left.push(unread(s) ? {key, past: own(s), s} : {key, past: own(s)});
 }
 
 function recalled(s) {
