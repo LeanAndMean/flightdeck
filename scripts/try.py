@@ -19,6 +19,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import socket
 import struct
 import subprocess
@@ -461,7 +462,7 @@ PASTE = """async () => {
 }"""
 
 
-def browser(url, token, work, far, scheme='light', start_terminal=None, start_acp_client=None):
+def browser(url, token, work, far, scheme='light', start_terminal=None, start_acp_client=None, stop_home_agent=None):
     from playwright.sync_api import expect, sync_playwright
     shots = []
 
@@ -1921,6 +1922,23 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         until(other, '''() => { const view = document.getElementById('transcript');
             return view.scrollHeight - view.scrollTop - view.clientHeight < 80; }''')
         expect(other.locator('#place-name')).to_have_text('A long session')
+        # Its agent dies: the session stays shown, saying so, and reopens in the agent started anew.
+        stop_home_agent()
+        # Polled with `until`: Playwright's `expect` on so long a page missed it within its 5 s.
+        until(other, "() => !document.getElementById('watching').hidden")
+        expect(other.locator('.item.notice.error').last).to_have_text(
+            re.compile(r'^The agent on \S+ exited( \(exit -?\d+\))?; this session is saved\.$'))
+        expect(other.locator('#prompt-form')).to_be_hidden()
+        expect(other.locator('#watching')).to_have_text('The agent exited. Reopen')
+        expect(other.locator('#rail li.session.stopped .name')).to_have_text(['A long session'])
+        expect(other.locator('#rail li.session.stopped .mark')).to_have_text(['\u25A0'])
+        shot(other, 'agent-exited')
+        other.click('#watching button')
+        expect(other.locator('.item.agent').last).to_have_text('All 2000 calls done.', timeout=60000)
+        expect(other.locator('#prompt-form')).to_be_visible()
+        expect(other.locator('#watching')).to_be_hidden()
+        expect(other.locator('.item.notice.error')).to_have_count(0)
+        expect(other.locator('#rail li.session.stopped')).to_have_count(0)
         # A phone signs out at the overview's foot; the desktop stays signed in.
         page.goto(url + '#/')
         page.click('#overview .signout')
@@ -1941,6 +1959,11 @@ def main():
     parser.add_argument('--dark', action='store_true', help='the browsers prefer a dark color scheme')
     parser.add_argument('mode', choices=['serve', 'browser', 'markdown'])
     arguments = parser.parse_args()
+    # Killed, it still stops the servers it started (the `finally` below), once.
+    def stopped(*_):
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        sys.exit(1)
+    signal.signal(signal.SIGTERM, stopped)
     if arguments.mode == 'markdown':
         sys.exit(0 if markdown_only() else 1)
     work = tempfile.mkdtemp(prefix='flightdeck-try-')
@@ -1967,7 +1990,9 @@ def main():
             start = lambda: terminal(arguments.scramjet, home)
             start_acp = lambda: acp_client(arguments.scramjet, home)
             scheme = 'dark' if arguments.dark else 'light'
-            for path in browser(url, token, work, far, scheme, start, start_acp):
+            # Home's `scramjet acp`, its only child, killed: just after a load it was seen to outlive SIGTERM.
+            stop_home_agent = lambda: subprocess.run(['pkill', '-KILL', '-P', str(process.pid)], check=True)
+            for path in browser(url, token, work, far, scheme, start, start_acp, stop_home_agent):
                 print('shot:', path)
             for log in ('home', 'peer'):
                 log = os.path.join(work, log, 'flightdeck.log')

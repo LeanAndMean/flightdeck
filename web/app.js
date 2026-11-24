@@ -373,14 +373,23 @@ function idOf(event) {
 function live(event) {
   const id = idOf(event);
   if (event.kind === 'exited') {
-    leave();
-    sessions.clear();
+    const shown = sessions.get(current);
+    for (const other of [...sessions.keys()]) if (other !== current) sessions.delete(other);
     asked.clear();
     closeAsk();
-    current = null;
-    renderList();
-    showList(true);
-    $('status').textContent = 'The agent exited. Saved sessions can be opened again.';
+    if (shown) {
+      Object.assign(shown, {running: false, bash: false, question: null, handed: null, exited: true});
+      delete shown.shellBlock;
+      shown.queue.replaceChildren();
+      const code = typeof event.code === 'number' ? ' (exit ' + event.code + ')' : '';
+      shown.view.append(el('div', 'item notice error', 'The agent on ' + (machine || machineState.machine) + ' exited' + code + '; this session is saved.'));
+      renderList();
+      renderControls();
+      scrollDown();
+    } else {
+      showList(true);
+    }
+    refreshSaved();
     return;
   }
   if (event.kind === 'signed_in') {
@@ -1305,7 +1314,7 @@ async function gather() {
 function liveState(state) {
   const read = new Map(state.sessions.map((s) => [s.sessionId, s]));
   const now = [...sessions.values()].map((s) => ({...read.get(s.id), sessionId: s.id, cwd: s.cwd, title: s.title,
-    running: s.running, question: s.question, watched: s.watched}));
+    running: s.running, question: s.question, watched: s.watched, ...(s.exited ? {ended: 'agent_exited', exited: true} : {})}));
   return {...state, sessions: now, asked: [...asked.values()]};
 }
 
@@ -1399,6 +1408,11 @@ function railRow(row, asks) {
     close.type = 'button';
     close.onclick = (event) => {
       event.stopPropagation();
+      if (s.exited) {
+        sessions.delete(s.sessionId);
+        if (current === s.sessionId) showList(true);
+        return renderList();
+      }
       const method = row.watching ? EXT + 'unwatch' : 'session/close';
       api(baseOf(row.machine) + '/rpc', {method, params: {sessionId: s.sessionId}}).then((reply) => {
         if (reply.error) throw new Error(reply.error.message);
@@ -2024,6 +2038,17 @@ async function reopen(saved) {
   }
 }
 
+// A session the agent held when it exited, opened again in the agent started anew.
+async function reopenExited(s) {
+  sessions.delete(s.id);
+  const saved = {sessionId: s.id, cwd: s.cwd, title: s.title};
+  if (s.watched === null) return reopen(saved);
+  await watchTerminal(machine, {...saved, pid: s.watched.pid, client: s.watched.client}).catch((error) => {
+    showList(true);
+    report(error);
+  });
+}
+
 // A session a terminal holds, followed read-only: its conversation as its file grows.
 async function watchTerminal(on, t) {
   const extra = {cwd: t.cwd, title: t.title || null, pid: t.pid, client: t.client || null};
@@ -2307,8 +2332,16 @@ function renderControls() {
   const s = sessions.get(current);
   if (!s) return;
   const watched = s.watched !== null;
-  $('prompt-form').hidden = watched;
-  $('watching').hidden = !watched;
+  $('prompt-form').hidden = watched || !!s.exited;
+  $('watching').hidden = !watched && !s.exited;
+  if (s.exited) {
+    const again = el('button', '', watched ? 'Follow again' : 'Reopen');
+    again.type = 'button';
+    again.onclick = () => reopenExited(s);
+    $('watching').replaceChildren('The agent exited. ', again);
+    $('status').textContent = '';
+    return;
+  }
   if (watched) {
     const by = heldBy(s.watched, 'its terminal');
     $('watching').textContent = s.watchEnded

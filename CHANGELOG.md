@@ -4,6 +4,11 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.82.0 — 2026-11-23
+
+### Changed
+
+- When a machine's agent exits, the session shown stays on screen with what it said, a notice that the agent exited and the session is saved, and `Reopen` in place of the message box (`Follow again` for a terminal's session), where the page went to the machine's place with no word of why. The rail marks it `■ agent exited` until reopened or closed, and the machine's saved sessions are read again.
 ## 0.81.4 — 2026-11-23
 
 ### Fixed
