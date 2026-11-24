@@ -155,7 +155,7 @@ dependencies = [
 
 [[package]]
 name = "flightdeck"
-version = "0.85.5"
+version = "0.85.6"
 dependencies = [
  "axum",
  "futures-util",

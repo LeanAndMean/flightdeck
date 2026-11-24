@@ -1064,10 +1064,11 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.press('#prompt', 'ArrowDown')
         expect(other.locator('#prompt')).to_have_value('')
         shot(other, 'branch-summarized')
-        # /branch: the whole conversation goes on in a new session, named; then /usage.
+        # /branch (typed as its alias /clone): the whole conversation goes on in a new session,
+        # named; then /usage (typed as /cost).
         other.type('#prompt', '/bra')
         expect(other.locator('#commands li').first).to_contain_text('/branch')
-        other.fill('#prompt', '/branch kept copy')
+        other.fill('#prompt', '/clone kept copy')
         other.click('#send')
         expect(other.locator('.item.notice').last).to_contain_text('Cloned to new session')
         expect(other.locator('#title')).to_have_text('kept copy')
@@ -1077,7 +1078,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         # /usage opens the session's panel beside the conversation (1280px), at its tokens; the
         # panel renames the session, and its link leads to the machine's usage.
         expect(other.locator('#panel')).to_be_hidden()
-        other.fill('#prompt', '/usage')
+        other.fill('#prompt', '/cost')
         other.click('#send')
         expect(other.locator('#panel')).to_be_visible()
         expect(other.locator('#transcript')).to_be_visible()

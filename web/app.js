@@ -3254,8 +3254,8 @@ function typedAction(text) {
     return {what: '/compact', run: (sessionId) => rpc(EXT + 'compact', {sessionId, ...(instructions ? {instructions} : {})})};
   }
   if (/^\s*\/tree\s*$/.test(text)) return {what: '/tree', run: openTree};
-  if (/^\s*\/usage\s*$/.test(text)) return {what: '/usage', run: (sessionId) => showPanel(sessionId, 'panel-usage')};
-  const branch = /^\s*\/branch(?:\s+([\s\S]*))?$/.exec(text);
+  if (/^\s*\/(?:usage|cost|stats)\s*$/.test(text)) return {what: '/usage', run: (sessionId) => showPanel(sessionId, 'panel-usage')};
+  const branch = /^\s*\/(?:branch|clone)(?:\s+([\s\S]*))?$/.exec(text);
   if (branch) {
     const name = (branch[1] || '').trim();
     return {what: '/branch', run: (sessionId) => rpc(EXT + 'branch', {sessionId, ...(name ? {name} : {})})};

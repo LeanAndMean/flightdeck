@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.85.6 — 2026-11-24
+
+### Fixed
+
+- `/cost` and `/stats` open the session's usage as `/usage` does, and `/clone` copies the conversation as `/branch` does: Scramjet's full screen takes them as those commands' other names, where the page said they run only on Scramjet's own screen.
+
 ## 0.85.5 — 2026-11-24
 
 ### Fixed
