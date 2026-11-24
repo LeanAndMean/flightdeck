@@ -375,7 +375,9 @@ def setup(scramjet, work, peers=(), port=None, windows=False, signin=False):
     log_path = os.path.join(work, 'flightdeck.log')
     logged = os.path.getsize(log_path) if os.path.exists(log_path) else 0
     log = open(log_path, 'a')
-    process = subprocess.Popen([binary, '--listen', '127.0.0.1:%d' % port, '--scramjet', scramjet,
+    # A server ends with this script however it ends (SIGKILL, SIGHUP), not only through `finally`.
+    held = ['setpriv', '--pdeathsig', 'TERM'] if shutil.which('setpriv') else []
+    process = subprocess.Popen(held + [binary, '--listen', '127.0.0.1:%d' % port, '--scramjet', scramjet,
                                 '--project', project_given, '--', '--model', model, '--ask'],
                                env=env, stderr=log, cwd=project)
     for _ in range(100 if not port else 0):
