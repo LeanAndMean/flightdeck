@@ -545,7 +545,21 @@ button.copy::after { content: attr(data-label); }
 #mcp-body .mcp-error { color: var(--bad); background: var(--tool-bad); padding: .4em 1ch; max-height: 12em; overflow: auto; }
 #sandbox-body p { margin: .3em 0; overflow-wrap: anywhere; }
 #sandbox-body .reason, #sandbox-body .where { color: var(--dim); }
-#sandbox-body .granted { border-top: 1px solid var(--line); padding: .3em 0; }
-#sandbox-body input[type=text] { flex: 1; min-width: 0; }
+/* The full screen's rows: a label column, then what the row holds and its button. */
+#sandbox-body .sandbox-row { display: grid; grid-template-columns: 14ch minmax(0, 1fr) auto; gap: 1ch; align-items: center; margin: .3em 0; }
+#sandbox-body .sandbox-row .label { color: var(--accent); }
+#sandbox-body .sandbox-row .value { overflow-wrap: anywhere; }
+#sandbox-body .sandbox-row.listed { border-top: 1px solid var(--line); padding-top: .3em; }
+#sandbox-body > p.reason, #sandbox-body .subagents > p.reason { margin-left: 15ch; }
+#sandbox-body .sandbox-row input[type=text], #sandbox-body .sandbox-row select { min-width: 0; max-width: 100%; }
+#sandbox-body .sandbox-row .value.path { overflow-wrap: break-word; }
+#sandbox-body .subagents { border-left: 2px solid var(--rule); padding-left: 1ch; margin: .3em 0 .6em; }
+#sandbox-body h3 { margin: .3em 0; font-size: 1em; color: var(--accent); }
+@media (max-width: 600px) {
+  #sandbox-body .sandbox-row { grid-template-columns: minmax(0, 1fr) auto; }
+  #sandbox-body .sandbox-row .label { grid-column: 1 / -1; }
+  #sandbox-body .sandbox-row .label:empty { display: none; }
+  #sandbox-body > p.reason, #sandbox-body .subagents > p.reason { margin-left: 0; }
+}
 #sandbox-note { white-space: pre-line; }
 #sandbox-body label.row { justify-content: flex-start; margin: .3em 0; }

@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.90.0 — 2026-11-25
+
+### Changed
+
+- `/sandbox`'s panel has the full screen's rows (Scramjet 2.332.0 and later): Can change, Can read (everything, the project and your tools, or the project and the system), Network, Also writable, Hidden and Also readable, each marked `(set here)` where this project sets it, a default's path taken out here offered back, and Subagents, opening their own rows (what they change and read, their network, their writable directories, and hidden and readable lists of their own or the main agent's). Save for every project and Reset this project (on a second press) as the screen's Ctrl+S and Ctrl+R. A directory added in the panel is writable in this project, as the screen's Add…; `/add-dir` still grants it for the session. A session whose profile sets its sandbox shows the rows with none changeable.
+
 ## 0.89.0 — 2026-11-25
 
 ### Added

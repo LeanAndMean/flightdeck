@@ -4405,11 +4405,32 @@ function renderMcp(sessionId, servers, run) {
 }
 
 const SANDBOX_USAGE = 'Usage: /sandbox [read-only|workspace-write|off | network on|off | add DIR | remove DIR], or /add-dir DIR';
+// The full screen's `/sandbox` rows (Scramjet's `sandbox_menu.rs`): what each choice is called and says.
 const SANDBOX_MODES = [
-  ['read-only', 'Read-only', 'Commands read every file but change none, and write and edit are refused.'],
-  ['workspace-write', 'Workspace write', 'Commands, write and edit change the project and the directories granted, except its .git, .scramjet and .agents.'],
-  ['danger-full-access', 'Off', "No sandbox: the agent's tools run with your access, the credential stores hidden as the hideCredentials setting says."],
+  ['read-only', 'nothing', 'Commands read but change no file, and write and edit are refused.'],
+  ['workspace-write', 'this project', "The project and Also writable's directories, but their .git, .scramjet and .agents."],
+  ['danger-full-access', 'anything, no sandbox', "The agent's tools run with your access, the credential stores hidden as /settings says."],
 ];
+const SANDBOX_REACHES = [
+  ['everything', 'everything you can', 'All you can read but what Hidden lists and the credential stores.'],
+  ['project', 'this project and your tools', "The project and the writable directories, the programs on PATH and git's configuration; the rest of your home and the mounted drives hidden."],
+  ['minimal', 'this project and the system only', "The project and the writable directories, and the system's own directories (/usr, /etc, /opt…); Also readable opens more."],
+];
+const SUBAGENT_MODES = [
+  ['read-only', 'nothing', 'They read but change no file.'],
+  ['workspace-write', 'where they work', 'Those whose agent files list write or edit change their working directory or worktree.'],
+];
+const SANDBOX_LISTS = {
+  writable: {label: 'Also writable', add: 'A directory the agent may change', button: 'Make writable'},
+  hidden: {label: 'Hidden', add: 'A file or directory to hide from the tools', button: 'Hide',
+    note: 'Hidden from commands, read, grep and find, as the credential stores are.', out: 'Show again',
+    back: 'Hide again', backNote: 'Hidden by default, shown in this project.'},
+  readable: {label: 'Also readable', add: 'A path to make readable inside what is hidden or out of reach; never a credential store',
+    button: 'Make readable', note: 'Readable again inside what is hidden or out of reach.', out: 'Take out',
+    back: 'Put back', backNote: "In every project's default, taken out here."},
+};
+// Subagents' rows are open until closed, across the changes made in them.
+const sandboxShown = {subagents: false};
 
 // `/sandbox …` and `/add-dir DIR` as the change the agent's `sandbox` takes, as Scramjet's screen reads them.
 function sandboxChange(text) {
@@ -4467,65 +4488,216 @@ async function openSandbox(sessionId, change) {
 function renderSandbox(shown, run) {
   const body = $('sandbox-body');
   body.replaceChildren();
-  const mode = el('select');
-  mode.setAttribute('aria-label', 'Mode');
-  for (const [value, label] of SANDBOX_MODES) {
-    const entry = el('option', '', label);
-    entry.value = value;
-    entry.selected = value === shown.mode;
-    mode.append(entry);
-  }
-  mode.onchange = () => run({mode: mode.value});
-  const modeRow = el('label', 'row', 'Mode ');
-  modeRow.append(mode);
-  body.append(modeRow);
-  const about = SANDBOX_MODES.find(([value]) => value === shown.mode);
-  body.append(el('p', 'reason', (about ? about[2] : '') + (shown.summary ? ' ' + shown.summary : '')));
-  // The network applies with no sandbox too (Scramjet 2.326.0); the writable directories only
-  // where something confines writes: a sandbox, or a reach kept to the project.
-  if (typeof shown.network === 'boolean') {
-    const network = el('input');
-    network.type = 'checkbox';
-    network.checked = shown.network;
-    network.onchange = () => run({network: network.checked});
-    const networkRow = el('label', 'row');
-    networkRow.append(network, document.createTextNode(' Commands reach the network'));
-    body.append(networkRow);
-  }
-  if (shown.mode !== 'danger-full-access' || (shown.reach && shown.reach !== 'everything')) {
-    const add = el('input');
-    add.type = 'text';
-    add.placeholder = 'A directory on that machine';
-    add.setAttribute('aria-label', 'Directory the agent may change');
-    const addButton = el('button', '', 'Make writable');
-    addButton.type = 'button';
-    const adding = () => add.value.trim() && run({add: add.value.trim()});
-    addButton.onclick = adding;
-    add.onkeydown = (event) => {
+  // A session profile sets the reach: the rows show it and no change can make it.
+  const fixed = shown.profile === true;
+  if (fixed) body.append(el('p', 'reason', "This session's profile sets its sandbox: shown here, changed by none of these rows."));
+  const here = (set) => set ? ' (set here)' : '';
+  const setHere = shown.setHere || {};
+  // One row: its label (left empty under the one before of the same label), then what it holds.
+  let [into, last] = [body, null];
+  const line = (label, ...parts) => {
+    const row = el('div', 'sandbox-row');
+    row.append(el('span', 'label', label === last ? '' : label), ...parts);
+    last = label;
+    into.append(row);
+    return row;
+  };
+  const note = (text) => {
+    into.append(el('p', 'reason', text));
+    last = null;
+  };
+  const choice = (label, choices, value, set, change) => {
+    const select = el('select');
+    select.setAttribute('aria-label', into === body ? label : 'Subagents: ' + label);
+    select.disabled = fixed;
+    for (const [name, text] of choices) {
+      const option = el('option', '', text);
+      option.value = name;
+      option.selected = name === value;
+      select.append(option);
+    }
+    select.onchange = () => run(change(select.value));
+    const value_ = el('span', 'value');
+    value_.append(select, el('span', 'reason', here(set)));
+    line(label, value_);
+    const about = choices.find(([name]) => name === value);
+    if (about && about[2]) note(about[2] + (set ? ' Set for this project.' : ''));
+    return select;
+  };
+  const toggle = (label, aria, checked, set, change) => {
+    const box = el('input');
+    box.type = 'checkbox';
+    box.checked = checked;
+    box.disabled = fixed;
+    box.setAttribute('aria-label', aria);
+    box.onchange = () => run(change(box.checked));
+    const value_ = el('label', 'value');
+    value_.append(box, document.createTextNode(checked ? ' on' : ' off'), el('span', 'reason', here(set)));
+    line(label, value_);
+  };
+  const entry = (label, text, mark, title, button, change) => {
+    // A path breaks after its separators rather than inside a name.
+    const value_ = el('span', 'value path');
+    for (const part of text.split(/(?<=[\/\\])/)) value_.append(part, el('wbr'));
+    if (mark) value_.append(el('span', 'reason', ' ' + mark));
+    const press = el('button', '', button);
+    press.type = 'button';
+    press.disabled = fixed;
+    press.title = title;
+    press.onclick = () => run(change);
+    line(label, value_, press).classList.add('listed');
+  };
+  const adding = (label, placeholder, button, change) => {
+    const input = el('input');
+    input.type = 'text';
+    input.placeholder = placeholder;
+    input.disabled = fixed;
+    input.setAttribute('aria-label', placeholder);
+    const press = el('button', '', button);
+    press.type = 'button';
+    press.disabled = fixed;
+    const add = () => input.value.trim() && run(change(input.value.trim()));
+    press.onclick = add;
+    input.onkeydown = (event) => {
       if (event.key === 'Enter') {
         event.preventDefault();
-        adding();
+        add();
       }
     };
-    const addRow = el('div', 'row');
-    addRow.append(add, addButton);
-    body.append(addRow);
+    line(label, input, press).classList.add('adding');
+  };
+  // A hidden or readable list's paths, those of the default taken out here, and Add.
+  const list = (name, paths, subagents) => {
+    const about = SANDBOX_LISTS[name];
+    const params = (path, add) => ({listed: {list: name, path, add, ...(subagents ? {subagents: true} : {})}});
+    for (const listed of paths) {
+      if (listed.takenOut) {
+        entry(about.label, listed.path, '(taken out here)', about.backNote, about.back, params(listed.path, true));
+      } else if (name === 'writable') {
+        entry(about.label, listed.path, here(listed.setHere).trim(), 'Writable to subagents that change where they work.',
+          'Take out', params(listed.path, false));
+      } else {
+        entry(about.label, listed.path, here(listed.setHere).trim(), about.note, about.out, params(listed.path, false));
+      }
+    }
+    adding(about.label, subagents && name === 'writable' ? 'A directory subagents that write may change' : about.add,
+      about.button, (path) => params(path, true));
+  };
+
+  const confines = shown.mode !== 'danger-full-access';
+  choice('Can change', SANDBOX_MODES, shown.mode, setHere.mode, (mode) => ({mode}));
+  if (shown.reach) choice('Can read', SANDBOX_REACHES, shown.reach, setHere.reach, (reach) => ({reach}));
+  // The network applies with no sandbox too (Scramjet 2.326.0).
+  if (typeof shown.network === 'boolean') {
+    toggle('Network', 'Commands reach the network', shown.network, setHere.network, (network) => ({network}));
   }
-  // `granted` does not say which the settings' allowWrite grants; the summary's Writable row does.
-  const summary = shown.summary || '';
-  const fromSettings = (path) => [': ', ', '].some((before) => summary.includes(before + path + ' (allowWrite)'));
-  for (const granted of shown.granted || []) {
-    const box = el('div', 'granted row');
-    const text = el('p', 'grow', granted.path);
-    const note = granted.always ? (granted.granted ? 'granted always in this project' : 'granted always in this project, not now')
-      : fromSettings(granted.path) ? 'granted in every project by the settings\' allowWrite'
-        : 'granted for this session';
-    text.append(el('span', 'reason', ' · ' + note));
-    const button = el('button', '', granted.always ? 'Forget' : 'Make read-only');
-    button.type = 'button';
-    button.onclick = () => run({remove: granted.path});
-    box.append(text, button);
-    body.append(box);
+  // The writable directories only where something confines writes: a sandbox, or a reach kept to the project.
+  if (confines || (shown.reach && shown.reach !== 'everything')) {
+    const back = confines ? 'read-only' : 'hidden';
+    const summary = shown.summary || '';
+    // Before Scramjet 2.332.0 `granted` had no `from`: the summary's Writable row says which allowWrite grants.
+    const from = (granted) => granted.from ||
+      (granted.always ? 'project' : [': ', ', '].some((before) => summary.includes(before + granted.path + ' (allowWrite)')) ? 'default' : 'session');
+    for (const granted of shown.granted || []) {
+      if (granted.takenOut) {
+        entry('Also writable', granted.path, '(taken out here)', "In every project's default, " + back + ' here.', 'Put back',
+          {listed: {list: 'writable', path: granted.path, add: true}});
+        continue;
+      }
+      const [mark, title, button] = {
+        session: ['', 'For this session.', 'Make ' + back],
+        project: [granted.granted ? '(set here)' : '(set here, not now)', 'Writable in this project.', 'Forget'],
+        default: ['(every project)', "In every project's default.", 'Make ' + back + ' here'],
+        profile: ['', "This session's profile grants it.", 'Make ' + back],
+      }[from(granted)] || ['', '', 'Make ' + back];
+      entry('Also writable', granted.path, mark, title, button, {remove: granted.path});
+    }
+    // From 2.332.0 the panel's Add keeps the directory for the project, as the screen's Add…; `/add-dir` for the session.
+    adding('Also writable', 'Another directory the agent may change in this project', 'Make writable',
+      (path) => shown.hidden ? {listed: {list: 'writable', path, add: true}} : {add: path});
+  }
+  if (Array.isArray(shown.hidden)) list('hidden', shown.hidden, false);
+  if (Array.isArray(shown.readable)) list('readable', shown.readable, false);
+
+  const theirs = shown.subagents;
+  if (theirs) {
+    const reads = {same: 'reads as the main agent', everything: 'reads everything',
+      project: 'reads the project and your tools', minimal: 'reads the project and the system'}[theirs.reach] || '';
+    const set = Object.values(theirs.setHere || {}).some(Boolean) ||
+      ['writable', 'hidden', 'readable'].some((name) => (theirs[name] || []).some((listed) => listed.setHere));
+    const open = el('button', 'link', sandboxShown.subagents ? 'Close \u25be' : 'Open \u25b8');
+    open.type = 'button';
+    open.setAttribute('aria-expanded', String(sandboxShown.subagents));
+    open.onclick = () => {
+      sandboxShown.subagents = !sandboxShown.subagents;
+      renderSandbox(shown, run);
+    };
+    const value_ = el('span', 'value', [theirs.mode === 'workspace-write' ? 'can change where they work' : 'change nothing',
+      reads, theirs.network ? 'network on' : 'network off'].join(' \u00b7 '));
+    if (set) value_.append(el('span', 'reason', ' (set here)'));
+    line('Subagents', value_, open);
+    if (sandboxShown.subagents) {
+      const section = el('div', 'subagents');
+      body.append(section);
+      [into, last] = [section, null];
+      const sub = theirs.setHere || {};
+      section.append(el('h3', '', "Subagents' sandbox"));
+      choice('Can change', SUBAGENT_MODES, theirs.mode, sub.mode, (mode) => ({subagents: {mode}}));
+      choice('Can read', [['same', 'same as the main agent', 'They read what the main agent can.'], ...SANDBOX_REACHES],
+        theirs.reach, sub.reach, (reach) => ({subagents: {reach}}));
+      toggle('Network', "Subagents' commands reach the network", theirs.network, sub.network,
+        (network) => ({subagents: {network}}));
+      list('writable', theirs.writable || [], true);
+      for (const name of ['hidden', 'readable']) {
+        const label = SANDBOX_LISTS[name].label;
+        if (theirs[name] === null) {
+          const press = el('button', '', 'Give them their own');
+          press.type = 'button';
+          press.disabled = fixed;
+          press.title = "Subagents take the main agent's list.";
+          press.onclick = () => run({ownList: {list: name, own: true}});
+          line(label, el('span', 'value', 'same as the main agent'), press);
+          continue;
+        }
+        list(name, theirs[name] || [], true);
+        const press = el('button', '', 'Same as the main agent');
+        press.type = 'button';
+        press.disabled = fixed;
+        press.onclick = () => run({ownList: {list: name, own: false}});
+        line(label, el('span', 'value'), press);
+      }
+      [into, last] = [body, null];
+    }
+  }
+  if (shown.summary) note(shown.summary);
+  // Save and Reset only where the rows are the settings' (2.332.0's `projectSets`).
+  if (!fixed && typeof shown.projectSets === 'boolean') {
+    const keys = el('div', 'row');
+    const save = el('button', '', 'Save for every project');
+    save.type = 'button';
+    save.title = "Keeps this sandbox as every project's default.";
+    save.onclick = () => run({save: true});
+    keys.append(save);
+    if (shown.projectSets) {
+      // Reset on a second press, as the full screen asks before it.
+      const reset = el('button', '', 'Reset this project');
+      reset.type = 'button';
+      reset.title = 'Forgets what was set here and the directories granted always here.';
+      reset.onclick = () => {
+        if (!reset.classList.contains('confirm')) {
+          reset.classList.add('confirm');
+          reset.textContent = 'Reset it to the defaults?';
+          setTimeout(() => {
+            reset.classList.remove('confirm');
+            reset.textContent = 'Reset this project';
+          }, 4000);
+          return;
+        }
+        run({reset: true});
+      };
+      keys.append(reset);
+    }
+    body.append(keys);
   }
 }
 
