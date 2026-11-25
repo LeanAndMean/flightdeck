@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.89.0 — 2026-11-25
+
+### Added
+
+- A reopened session shows its `!` and `!!` commands where they went in, with their output and how they ended, and its shell calls' times at their heading's right as the session saved them (Scramjet 2.313.0 and later), where both were missing.
+
 ## 0.88.0 — 2026-11-25
 
 ### Added

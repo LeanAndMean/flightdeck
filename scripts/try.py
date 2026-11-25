@@ -954,6 +954,16 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('.item.shell').last.locator('.ended.cancelled')).to_have_text('(cancelled)')
         shot(other, 'bang')
         expect(other.locator('#cancel')).to_be_hidden()
+        # Reopened, the three are where they went in, as the full screen's replay shows them.
+        home_rail.locator('.action').click()
+        other.click('#refresh')
+        other.click('#saved li.session')
+        shells = other.locator('.item.shell')
+        expect(shells.locator('.command')).to_have_text(['$ echo from the page', '$ echo kept from the model', '$ sleep 30'])
+        expect(shells.nth(0).locator('.output')).to_have_text('from the page')
+        expect(other.locator('.item.shell.excluded .output')).to_have_text('kept from the model')
+        expect(shells.nth(2).locator('.ended.cancelled')).to_have_text('(cancelled)')
+        expect(other.locator('.item.agent').last).to_contain_text('Counted once more.')
         # Every command offered, the longest descriptions cut at the page's width rather than widening it.
         other.type('#prompt', '/')
         expect(other.locator('#commands')).to_be_visible()
@@ -1608,6 +1618,17 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.reload()
         expect(other.locator('.item.agent').last).to_have_text('Worked.')
         expect(other.locator('.tool.completed .took:not(:empty)')).to_have_text([took])
+        # Reopened from its file, as long as it saved the run: within a tenth or two of the relay's.
+        name = other.locator('#place-name').text_content()
+        other.locator('#rail li.session.current .action').click()
+        other.click('#refresh')
+        other.fill('#saved-filter', '"%s"' % name)
+        other.locator('#saved li.session').first.click()
+        expect(other.locator('.item.agent').last).to_have_text('Worked.')
+        saved = other.locator('.tool.completed .took:not(:empty)')
+        expect(saved).to_have_count(1)
+        assert abs(float(saved.text_content()[:-1]) - float(took[:-1])) <= 0.3, (saved.text_content(), took)
+        other.eval_on_selector('#saved-filter', "(box) => { box.value = ''; box.dispatchEvent(new Event('input')); }")
         # An approval shows the call as its card would, whole: an edit's diff, a write's file, and
         # the input as JSON only for an MCP tool's call.
         other.fill('#prompt', 'Change things outside (OUTSIDE-JOURNEY)')

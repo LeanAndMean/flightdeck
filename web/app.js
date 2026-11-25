@@ -654,7 +654,8 @@ function message(s, m, at) {
   if (m.method === EXT + 'queued') return queued(s, m.params);
   if (m.method === EXT + 'user_command') {
     const p = m.params;
-    if (p.result === undefined) {
+    // A replayed one comes once, with its result.
+    if (p.result === undefined || p.entryId !== undefined || !s.shellBlock) {
       // As the full screen's block: between rules, in the `!` color or dim for `!!`.
       const node = el('div', 'item shell' + (p.include ? '' : ' excluded'));
       node.typed = (p.include ? '!' : '!!') + p.command;
@@ -662,10 +663,9 @@ function message(s, m, at) {
       node.append(el('div', 'command', p.command.split('\n').map((line) => '$ ' + line).join('\n')));
       s.view.append(node);
       s.shellBlock = node;
-      return;
+      if (p.result === undefined) return;
     }
     const node = s.shellBlock;
-    if (!node) return;
     delete s.shellBlock;
     const r = p.result;
     const [ended, how] = r.cancelled ? ['(cancelled)', 'cancelled'] : r.error ? ['(' + r.error + ')', 'failed']
@@ -922,8 +922,12 @@ function tool(s, u, at) {
     node.classList.remove('pending', 'in_progress', 'completed', 'failed');
     node.classList.add(u.status);
     markState(state, CALL_STATES[u.status] || ['', u.status]);
-    // Timed by when its server relayed the updates: a session's replay, all at once, shows none.
-    if (typeof at === 'number') {
+    // A replayed call as its session saved its run; a live one by when its server relayed the updates.
+    const ran = ((u._meta || {})[META] || {}).ran;
+    if (ran && typeof ran.durationMs === 'number') {
+      node.started = Date.parse(ran.startedAt);
+      node.took = ran.durationMs;
+    } else if (typeof at === 'number') {
       if (u.status === 'in_progress' && node.started === undefined) node.started = at;
       if ((u.status === 'completed' || u.status === 'failed') && node.started !== undefined) node.took = at - node.started;
     }
