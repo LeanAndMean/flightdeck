@@ -16,6 +16,10 @@ let showing = null;
 let project = '';
 // The agent's name and version, as it told the shown machine.
 let agentInfo = null;
+// The shown machine's display settings (`look`, `bottom`, `banner`, `hideThinkingBlock`,
+// `markdown.toolDisplay`) as its agent last told them, and its home directory.
+let display = null;
+let homeDir = null;
 // The machine shown: '' for this one, else a peer's name, whose API home relays under base.
 let machine = '';
 let base = '/api';
@@ -248,6 +252,8 @@ function start(state) {
   machineState = state;
   project = state.project;
   agentInfo = state.agent || null;
+  homeDir = state.home || null;
+  displayed(state.display);
   if (!$('cwd').value) $('cwd').value = localStorage.getItem(keyed('cwd')) || project;
   const open = new Set(state.sessions.map((s) => s.sessionId));
   for (const id of [...sessions.keys()]) if (!open.has(id)) sessions.delete(id);
@@ -326,8 +332,23 @@ function session(id) {
   return s;
 }
 
-// The full screen's `header` banner: the name and version, the keys, the command sets and the
-// skills. Not its context files: `scramjet acp` does not list them.
+// A context file as the full screen's banner names it: relative to the project when in it, else
+// with `~` for the home directory.
+function contextName(path, cwd) {
+  const under = (root) => {
+    if (!root) return null;
+    const trimmed = root.replace(/[\\/]+$/, '');
+    if (!path.startsWith(trimmed) || !/^[\\/]/.test(path.slice(trimmed.length))) return null;
+    return path.slice(trimmed.length + 1);
+  };
+  const inProject = under(cwd);
+  if (inProject) return inProject;
+  const inHome = under(homeDir);
+  return inHome === null ? path : '~' + path.slice(homeDir.replace(/[\\/]+$/, '').length);
+}
+
+// The full screen's `header` banner: the name and version, the keys, the context files, the
+// command sets and the skills. A watched session's context files are not told.
 function renderBanner(s, watched) {
   if (!s.banner) return;
   if (watched !== undefined) s.banner.dataset.watched = watched ? 'yes' : '';
@@ -351,7 +372,8 @@ function renderBanner(s, watched) {
     if (first === 'skill') skills.push(rest);
     else sets.add(first);
   }
-  for (const [heading, names] of [['Command sets', [...sets]], ['Skills', skills]]) {
+  const context = (s.contextFiles || []).map((path) => contextName(path, s.cwd));
+  for (const [heading, names] of [['Context', context], ['Command sets', [...sets]], ['Skills', skills]]) {
     if (!names.length) continue;
     const list = el('div', 'list');
     const flow = el('div');
@@ -425,6 +447,9 @@ function live(event) {
       for (const [key, request] of asked) {
         if (request.params.elicitationId === message.params.elicitationId) forget(key);
       }
+    } else if (message.method === EXT + 'display') {
+      displayed(message.params.display);
+      return;
     } else if (message.method === EXT + 'session_changed') {
       renamed(id, message.params.newSessionId);
       return;
@@ -545,9 +570,17 @@ function apply(s, event) {
       s.filed = null;
       if (s.id === current && !s.loading) readFiled(s);
       if (event.configOptions) s.configOptions = event.configOptions;
+      if (Array.isArray(event.contextFiles)) {
+        s.contextFiles = event.contextFiles;
+        renderBanner(s);
+      }
       break;
     case 'loaded':
       if (event.configOptions) s.configOptions = event.configOptions;
+      if (Array.isArray(event.contextFiles)) {
+        s.contextFiles = event.contextFiles;
+        renderBanner(s);
+      }
       break;
     case 'prompt': {
       const node = el('div', 'item user', blocks(event.prompt));
@@ -641,6 +674,10 @@ function message(s, m, at) {
     node.append(output);
     commandOutput(node, output, (r.output || '').replace(/\n+$/, ''), ended && el('span', 'ended ' + how, ended));
   }
+  if (m.method === EXT + 'context_files' && Array.isArray(m.params.contextFiles)) {
+    s.contextFiles = m.params.contextFiles;
+    renderBanner(s);
+  }
   if (m.method === EXT + 'watch_ended') {
     s.view.append(el('div', 'item notice', 'No longer followed: ' + m.params.message + '.'));
   }
@@ -729,12 +766,18 @@ function update(s, u, at) {
         box.append(top, el('div', 'heading'), el('div', 'md'));
         return box;
       });
+      // As the full screen: a compaction made in its sight says the size before, what it kept and
+      // why it ran unasked; one replayed from the session's file (an `entryId`) only that it is there.
+      const live = meta.entryId === undefined && typeof meta.tokensBefore === 'number';
+      const made = 'The context was about ' + tokens(meta.tokensBefore) + ' tokens' +
+        (typeof meta.keptItems === 'number' ? '; kept the last ' + meta.keptItems + ' items' : '');
       const words = meta.branch
         ? {completed: 'The branch this conversation came back from is summarized'}
-        : {completed: typeof meta.tokensBefore === 'number'
-          ? 'The context was about ' + tokens(meta.tokensBefore) + ' tokens' : 'The earlier conversation is summarized'};
+        : {completed: live ? made : 'The earlier conversation is summarized'};
       node.firstChild.firstChild.textContent = meta.branch ? 'branch' : 'compaction';
-      node.children[1].textContent = (words[u.status] || u.status) + (u.error ? ': ' + u.error : '');
+      const heading = [(words[u.status] || u.status) + (u.error ? ': ' + u.error : '')];
+      if (live && !meta.branch && typeof meta.reason === 'string') heading.push(el('div', 'why', meta.reason));
+      node.children[1].replaceChildren(...heading);
       if (Array.isArray(u.summary)) summaryView(node, u.summary.map(chunkText).join('\n'));
       // The full screen's footer does not know the context's size again until the next reply.
       if (u.status === 'completed' && typeof meta.tokensBefore === 'number' && s.usage) s.usage.used = null;
@@ -948,7 +991,8 @@ let wholeOutput = false;
 function showOutput(node, output, content) {
   node.redraw = () => showOutput(node, output, content);
   const file = fileText(node, content);
-  if (file && file.read && MARKDOWN_FILE.test(file.path)) {
+  const source = display && display.markdown && display.markdown.toolDisplay === 'source';
+  if (file && file.read && !source && MARKDOWN_FILE.test(file.path)) {
     documentView(node, output, file);
     return;
   }
@@ -4421,7 +4465,9 @@ function renderSandbox(shown, run) {
   body.append(modeRow);
   const about = SANDBOX_MODES.find(([value]) => value === shown.mode);
   body.append(el('p', 'reason', (about ? about[2] : '') + (shown.summary ? ' ' + shown.summary : '')));
-  if (shown.network !== null && shown.network !== undefined) {
+  // The network applies with no sandbox too (Scramjet 2.326.0); the writable directories only
+  // where something confines writes: a sandbox, or a reach kept to the project.
+  if (typeof shown.network === 'boolean') {
     const network = el('input');
     network.type = 'checkbox';
     network.checked = shown.network;
@@ -4429,6 +4475,8 @@ function renderSandbox(shown, run) {
     const networkRow = el('label', 'row');
     networkRow.append(network, document.createTextNode(' Commands reach the network'));
     body.append(networkRow);
+  }
+  if (shown.mode !== 'danger-full-access' || (shown.reach && shown.reach !== 'everything')) {
     const add = el('input');
     add.type = 'text';
     add.placeholder = 'A directory on that machine';
@@ -4966,12 +5014,42 @@ $('ask').oncancel = (event) => {
   closeAsk();
 };
 
-// The full screen's Ctrl+T, which a browser keeps for a new tab.
-$('hide-thinking').checked = localStorage.getItem('thinking') === 'hidden';
-document.body.classList.toggle('hide-thinking', $('hide-thinking').checked);
-$('hide-thinking').onchange = () => {
-  localStorage.setItem('thinking', $('hide-thinking').checked ? 'hidden' : 'shown');
+// The full screen's Ctrl+T, which a browser keeps for a new tab: the user's `hideThinkingBlock`,
+// unless this browser chose otherwise while the setting was what it is now.
+function hidingThinking() {
+  const setting = !!(display && display.hideThinkingBlock);
+  const chosen = localStorage.getItem('thinking');
+  // A choice saved before the setting was told is kept, as made over the setting now.
+  if (chosen && localStorage.getItem('thinkingOver') === null) localStorage.setItem('thinkingOver', String(setting));
+  if (chosen && localStorage.getItem('thinkingOver') === String(setting)) return chosen === 'hidden';
+  return setting;
+}
+
+function showThinking() {
+  $('hide-thinking').checked = hidingThinking();
   document.body.classList.toggle('hide-thinking', $('hide-thinking').checked);
+}
+
+function displayed(settings) {
+  const reads = (d) => d && d.markdown && d.markdown.toolDisplay;
+  const redraw = reads(settings) !== reads(display);
+  display = settings || null;
+  showThinking();
+  if (!redraw) return;
+  for (const node of document.querySelectorAll('.item.tool')) if (node.redraw) node.redraw();
+}
+
+showThinking();
+$('hide-thinking').onchange = () => {
+  const setting = !!(display && display.hideThinkingBlock);
+  if ($('hide-thinking').checked === setting) {
+    localStorage.removeItem('thinking');
+    localStorage.removeItem('thinkingOver');
+  } else {
+    localStorage.setItem('thinking', $('hide-thinking').checked ? 'hidden' : 'shown');
+    localStorage.setItem('thinkingOver', String(setting));
+  }
+  showThinking();
 };
 
 // Notifications need a secure page: `https://`, as through Tailscale Serve, or `127.0.0.1`.

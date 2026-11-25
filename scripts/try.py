@@ -298,8 +298,13 @@ def setup(scramjet, work, peers=(), port=None, windows=False, signin=False):
     os.makedirs(os.path.join(config, 'scramjet', 'agents'), exist_ok=True)
     with open(os.path.join(config, 'scramjet', 'agents', 'reviewer.md'), 'w') as file:
         file.write(REVIEWER)
+    # Context files, the agent directory's and the project's, as the banner's `[Context]` lists them.
+    with open(os.path.join(config, 'scramjet', 'AGENTS.md'), 'w') as file:
+        file.write('Be brief.\n')
     project = os.path.join(work, 'project')
     os.makedirs(project, exist_ok=True)
+    with open(os.path.join(project, 'AGENTS.md'), 'w') as file:
+        file.write('Keep notes.txt sorted.\n')
     subprocess.run(['git', 'init', '-q'], cwd=project, check=True)
     with open(os.path.join(project, 'notes.txt'), 'w') as file:
         file.write('one\ntwo\nfour\n')
@@ -520,12 +525,26 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         page.click('#start-form button')
         expect(page.locator('#prompt')).to_be_visible()
         expect(page.locator('#options select').first).to_have_value('scripted/scripted')
-        # The full screen's header banner opens the session: the version, the keys, the sets and skills.
+        # The full screen's header banner opens the session: the version, the keys, the context
+        # files (outermost first, the project's relative to it), the sets and skills.
         banner = page.locator('#transcript .banner')
         expect(banner.locator('.version')).to_have_text(re.compile(r'^v\d+\.\d+\.\d+'))
         expect(banner.locator('.keys')).to_have_text('/ commands \u00b7 ! bash \u00b7 @ files')
-        expect(banner.locator('.heading')).to_have_text(['[Command sets]', '[Skills]'])
-        expect(banner.locator('.list').first).to_contain_text('scramjet')
+        expect(banner.locator('.heading')).to_have_text(['[Context]', '[Command sets]', '[Skills]'])
+        expect(banner.locator('.list').first).to_have_text(
+            os.path.join(work, 'home', 'config', 'scramjet', 'AGENTS.md') + ', AGENTS.md')
+        expect(banner.locator('.list').nth(1)).to_contain_text('scramjet')
+        names = page.evaluate('''() => {
+            const kept = homeDir;
+            homeDir = '/home/u/';
+            try {
+                return [contextName('/srv/p/sub/AGENTS.md', '/srv/p'), contextName('/home/u/.config/AGENTS.md', '/srv/p'),
+                    contextName('/home/user/AGENTS.md', '/srv/p'), contextName('/srv/pq/AGENTS.md', '/srv/p'),
+                    contextName('C:\\\\p\\\\CLAUDE.md', 'C:\\\\p')];
+            } finally { homeDir = kept; }
+        }''')
+        assert names == ['sub/AGENTS.md', '~/.config/AGENTS.md', '/home/user/AGENTS.md', '/srv/pq/AGENTS.md',
+                         'CLAUDE.md'], names
         # As the full screen's rows: names joined by `, `, broken only between names, no `, ` starting a row.
         skills = banner.locator('.list').last
         expect(skills).to_have_text(', '.join(skills.locator('.listed').evaluate_all(
@@ -580,7 +599,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         # Back in the middle of the turn: the page reloads and catches up from the relay.
         page.reload()
         expect(page.locator('.item.user').first).to_contain_text('Run a command')
-        expect(page.locator('#transcript .banner .heading').first).to_have_text('[Command sets]')
+        expect(page.locator('#transcript .banner .heading').first).to_have_text('[Context]')
         expect(page.locator('.tool.completed')).to_be_visible()
         expect(page.locator('#cancel')).to_be_visible()
         # A message sent meanwhile with Alt+Enter, the full screen's follow-up, waits below the
@@ -765,6 +784,32 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(document.locator('.output .md li')).to_have_count(9)
         expect(document.locator('.more')).to_have_count(0)
         expect(document.locator('.output')).to_contain_text('Use offset=13')
+        # The user's display settings, followed as the settings file changes: thinking hidden (the
+        # full screen's Ctrl+T, saved) and a Markdown file read shown as its source.
+        settings_path = os.path.join(work, 'home', 'config', 'scramjet', 'settings.json')
+        with open(settings_path) as file:
+            settings = json.load(file)
+        with open(settings_path, 'w') as file:
+            json.dump(dict(settings, hideThinkingBlock=True, markdown={'toolDisplay': 'source'}), file)
+        expect(other.locator('#hide-thinking')).to_be_checked()
+        expect(other.locator('.item.thought p')).to_be_hidden()
+        expect(document.locator('.output .md')).to_have_count(0)
+        expect(document.locator('.output code')).to_contain_text('# Title')
+        expect(page.locator('#hide-thinking')).to_be_checked()
+        # This browser's choice holds while the setting stays as it was when chosen.
+        other.click('#brand')
+        other.uncheck('#hide-thinking')
+        other.go_back()
+        expect(other.locator('#hide-thinking')).not_to_be_checked()
+        expect(other.locator('.item.thought p')).to_be_visible()
+        expect(page.locator('#hide-thinking')).to_be_checked()
+        with open(settings_path, 'w') as file:
+            json.dump(settings, file)
+        expect(page.locator('#hide-thinking')).not_to_be_checked()
+        expect(other.locator('#hide-thinking')).not_to_be_checked()
+        document = other.locator('.tool.completed').nth(4)
+        expect(document.locator('.output .md h1')).to_have_text('Title')
+        written = other.locator('.tool.completed').nth(2)
         written.scroll_into_view_if_needed()
         shot(other, 'file-cards')
         # Diffs show without a tap; the edit's input is a tap further.
@@ -885,8 +930,8 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.click('.item.sent .more')
         expect(other.locator('.item.sent .md')).to_contain_text('Image #1')
         shot(other, 'reopened')
-        # Its figures from before it was closed are not kept; `scramjet acp` sends them with its next reply.
-        expect(other.locator('#usage')).to_have_text('')
+        # Its context and cost as saved, which `scramjet acp` sends with the load.
+        expect(other.locator('#usage')).to_contain_text(re.compile(r'\dk?/200k \('))
         other.fill('#prompt', 'Count once more USAGE-JOURNEY')
         other.click('#send')
         expect(other.locator('.item.agent').last).to_contain_text('Counted once more.')
@@ -923,7 +968,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('.compaction')).to_have_count(0)
         # As the full screen shows it: the size before, the summary open; the context unknown until the next reply.
         expect(other.locator('.compaction .top')).to_have_text('compaction')
-        expect(other.locator('.compaction .heading')).to_have_text(re.compile(r'^The context was about [\d.]+k? tokens$'))
+        expect(other.locator('.compaction .heading')).to_have_text(re.compile(r'^The context was about [\d.]+k? tokens; kept the last \d+ items$'))
         expect(other.locator('.compaction .md')).to_contain_text('Summary of the conversation so far.')
         expect(other.locator('#usage')).to_contain_text('?/200k (?%)')
         expect(other.locator('.compaction .md')).not_to_contain_text('</modified-files>')
@@ -1249,7 +1294,9 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(refused).to_have_text('Error: automatic compaction failed: provider: the model returned no summary')
         expect(other.locator('.item.compaction .heading', has_text=re.compile(r'^Compact'))).to_have_count(0)
         made = other.locator('.item.compaction').last
-        expect(made.locator('.heading')).to_have_text(re.compile(r'^The context was about [\d.]+k tokens$'))
+        expect(made.locator('.heading')).to_have_text(re.compile(
+            r"^The context was about [\d.]+k tokens; kept the last \d+ itemsAutomatic: the context was nearing the model's window\.$"))
+        expect(made.locator('.heading .why')).to_have_text("Automatic: the context was nearing the model's window.")
         expect(made.locator('.md')).to_contain_text('Count once before.')
         expect(made.locator('.md')).to_contain_text('Count for MIDTURN-MADE.')
         assert made.evaluate("n => n.previousElementSibling.matches('.tool') && n.nextElementSibling.matches('.agent')"), 'not between'
@@ -1330,7 +1377,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         granted.filter(has_text=extra).get_by_role('button', name='Make read-only').click()
         expect(note).to_have_text(extra + ' is read-only again')
         granted.filter(has_text=shared).get_by_role('button', name='Make read-only').click()
-        expect(note).to_have_text(shared + ' is read-only again')
+        expect(note).to_have_text(shared + ' is no longer writable in this project; read-only again')
         expect(granted).to_have_count(0)
         other.fill('#prompt', '/add-dir ' + os.path.join(work, 'nowhere'))
         other.click('#send')
@@ -1338,11 +1385,14 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(mode).to_have_value('read-only')
         other.fill('#prompt', '/sandbox off')
         other.click('#send')
-        expect(note).to_have_text("No sandbox: the agent's tools run with your access")
-        expect(other.locator('#sandbox-body p.reason')).to_have_text(
-            "No sandbox: the agent's tools run with your access, the credential stores hidden as the hideCredentials setting says.")
+        # With none, commands stay off the network as turned off above, which is changed here still.
+        expect(note).to_have_text("No sandbox: the agent's tools run with your access, commands off the network")
+        expect(other.locator('#sandbox-body p.reason')).to_contain_text("No sandbox: the agent's tools run with your access")
         expect(other.locator('#place-sandbox')).to_be_hidden()
-        expect(other.locator('#sandbox-body input[type=checkbox]')).to_have_count(0)
+        expect(other.locator('#sandbox-body input[type=checkbox]')).not_to_be_checked()
+        other.check('#sandbox-body input[type=checkbox]')
+        expect(note).to_have_text('Commands reach the network')
+        expect(other.locator('#sandbox-body input[type=checkbox]')).to_be_checked()
         other.click('#panel-hide')
         expect(other.locator('#panel')).to_be_hidden()
         other.fill('#prompt', '/sandbox open')

@@ -56,6 +56,8 @@ pub struct Session {
 /// Scramjet's notifications about a session followed read-only.
 const WATCH_RESET: &str = "_io.github.leanandmean.scramjet/watch_reset";
 const WATCH_ENDED: &str = "_io.github.leanandmean.scramjet/watch_ended";
+const DISPLAY: &str = "_io.github.leanandmean.scramjet/display";
+pub const META: &str = "io.github.leanandmean.scramjet";
 const STATUS: &str = "_io.github.leanandmean.scramjet/status";
 
 #[derive(Clone, PartialEq)]
@@ -137,6 +139,8 @@ struct Inner {
     auth_methods: Value,
     /// The agent's name and version, as `initialize` gave them.
     agent_info: Value,
+    /// The user's display settings, as `initialize` gave them or `display` last told.
+    display: Value,
 }
 
 impl Inner {
@@ -229,7 +233,7 @@ impl Agent {
             .collect();
         let asked: Vec<&Value> = inner.asked.values().collect();
         json!({"seq": inner.seq, "sessions": sessions, "asked": asked, "agent": inner.agent_info,
-            "now": now()})
+            "display": inner.display, "now": now()})
     }
 
     /// Numbers `message` into the log and sends it to the browsers.
@@ -316,6 +320,7 @@ impl Agent {
         let mut inner = self.lock();
         inner.auth_methods = initialized["authMethods"].clone();
         inner.agent_info = initialized["agentInfo"].clone();
+        inner.display = initialized["_meta"][META]["display"].clone();
         Ok(())
     }
 
@@ -411,7 +416,8 @@ impl Agent {
             if let (Some(cwd), Some(id)) = (opens, result["sessionId"].as_str()) {
                 self.opened(id, &cwd, None);
                 let opened = json!({"kind": "opened", "sessionId": id, "cwd": cwd,
-                    "configOptions": result["configOptions"]});
+                    "configOptions": result["configOptions"],
+                    "contextFiles": result["_meta"][META]["contextFiles"]});
                 self.publish(opened, true);
             }
             let _ = sender.send(message);
@@ -432,6 +438,8 @@ impl Agent {
             && let Some(known) = self.lock().known(session)
         {
             known.title = Some(title.to_owned());
+        } else if method == DISPLAY {
+            self.lock().display = params["display"].clone();
         } else if method == "_io.github.leanandmean.scramjet/question"
             && let Some(session) = &session
             && let Some(known) = self.lock().known(session)

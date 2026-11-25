@@ -1,6 +1,6 @@
 //! The HTTP side: the page, the API, and the checks every request passes.
 
-use crate::agent::{Agent, Event};
+use crate::agent::{Agent, Event, META};
 use crate::peers::Peers;
 use crate::place::place;
 use crate::pull::{Open, Pulls};
@@ -252,6 +252,8 @@ async fn state(State(app): State<Arc<App>>) -> Json<Value> {
     }
     state["terminals"] = terminals;
     state["machine"] = json!(app.machine);
+    let home = std::env::home_dir().filter(|home| home.parent().is_some());
+    state["home"] = json!(home.map(|home| home.display().to_string()));
     state["project"] = json!(app.project);
     state["version"] = json!(env!("CARGO_PKG_VERSION"));
     let peers = app.peers.list.iter().map(|peer| json!({"name": peer.name}));
@@ -446,8 +448,8 @@ async fn replay(agent: &Arc<Agent>, id: &str) -> Result<(), Value> {
     );
     let params = json!({"sessionId": id, "cwd": cwd, "mcpServers": []});
     let result = agent.request("session/load", params).await?;
-    let loaded =
-        json!({"kind": "loaded", "sessionId": id, "configOptions": result["configOptions"]});
+    let loaded = json!({"kind": "loaded", "sessionId": id, "configOptions": result["configOptions"],
+            "contextFiles": result["_meta"][META]["contextFiles"]});
     agent.publish(loaded, false);
     Ok(())
 }
@@ -610,7 +612,8 @@ async fn rpc(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
                 let cwd = params["cwd"].as_str().unwrap_or("");
                 agent.loaded(&session, cwd, body["title"].as_str().map(str::to_owned));
                 let loaded = json!({"kind": "loaded", "sessionId": session,
-                    "configOptions": result["configOptions"]});
+                    "configOptions": result["configOptions"],
+                    "contextFiles": result["_meta"][META]["contextFiles"]});
                 agent.publish(loaded, false);
             }
             WATCH => {

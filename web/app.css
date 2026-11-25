@@ -302,6 +302,7 @@ details > summary::-webkit-details-marker { display: none; }
 .sent .heading:empty { display: none; }
 .sent .heading:empty + .md { margin-top: 0; }
 .compaction .label, .sent .label { color: var(--accent); font-weight: bold; }
+.compaction .heading .why { color: var(--dim); }
 .compaction .md:not(:empty), .sent .md:not(:empty) { margin-top: 1.35em; }
 .sent .more { min-height: 0; font: inherit; color: var(--dim); }
 .compaction .more { display: block; min-height: 0; font: inherit; color: var(--dim); }

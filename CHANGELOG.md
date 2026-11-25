@@ -4,6 +4,18 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.87.0 — 2026-11-25
+
+### Added
+
+- The session's banner lists its context files under `[Context]`, as the full screen's: outermost first, each relative to the project when in it, else with `~` for the home directory; told again when `/reload` finds them changed (Scramjet 2.314.0 and later).
+- The user's display settings on that machine: "Hide the model's thinking" follows `hideThinkingBlock` (the full screen's Ctrl+T), unless this browser chose otherwise while the setting was as it is now; a Markdown file read shows as its source when `markdown.toolDisplay` is `source`. Both follow the settings file as it changes.
+
+### Changed
+
+- A compaction made in the page's sight is headed as the full screen's: `The context was about N tokens; kept the last K items`, and for an automatic one its reason under it, dim. One replayed from a reopened session says `The earlier conversation is summarized`, as the full screen does, now that Scramjet 2.315.0 sends a replayed one's sizes too.
+- `/sandbox` offers the network with no sandbox too, where Scramjet 2.326.0 keeps commands off it; the directory to make writable only where something confines writes (a sandbox, or a reach kept to the project).
+
 ## 0.86.0 — 2026-11-24
 
 ### Changed
