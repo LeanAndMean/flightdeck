@@ -38,7 +38,7 @@ After a change to `web/app.css`, run it again with `--dark`. After a change to t
 - **Versioning:** SemVer, from 0.1.0, one version in `Cargo.toml`. A change to the program bumps it in the commit that finishes it, its subject `Flightdeck X.Y.Z: <what changed>`: minor for a feature or changed behavior, patch for a fix.
 - **Changelog:** each change adds a line under `## Unreleased` in `CHANGELOG.md` (newest first; `### Added`, `### Changed`, `### Fixed`); the finishing commit renames that section `## X.Y.Z — YYYY-MM-DD` with a new empty `## Unreleased` above it.
 - **Releases:** tags and releases only when the author asks.
-- **Remote:** none; no remote and no push without the author's ask.
+- **Remote:** `origin`, the private `LeanAndMean/flightdeck` on GitHub (the author, 2026-11-25), for trying Flightdeck on another machine; no push without the author's ask.
 - **Dependencies:** licenses compatible with Apache-2.0 only, as `deny.toml` lists them; `cargo deny --offline check licenses` enforces it (2026-11-19).
 - **Cleanup:** delete the `flightdeck-try-*` scratch directories `scripts/try.py` prints once their screenshots are read; `cargo clean` only when `target/` passes about 5 GB, so offline rebuilds stay quick (2026-11-19).
 
