@@ -83,7 +83,7 @@ KEYED = [
         [{'call': 'mcp_call', 'arguments': {'server': 'notes', 'tool': 'lookup', 'arguments': {'note': 'first'}}}],
         [{'text': 'Done outside.'}]]),
     # Its command waits for the journey, which sees what it does from the overview.
-    (('WORKING-JOURNEY',), [[{'call': 'bash', 'arguments': {'command': 'while [ ! -e go-working ]; do sleep 0.1; done'}}],
+    (('WORKING-JOURNEY',), [[{'call': 'bash', 'arguments': {'command': 'while [ ! -e go-working ]; do sleep 0.1; done'}, 'pace': 2}],
                             [{'text': 'Worked.'}]]),
     (('TERMINAL-JOURNEY',), [[{'text': 'Typed in a terminal.'}]]),
     (('LEVEL-JOURNEY',), [[{'text': 'Answered at the level it had, word by word, slowly, so that the journey presses twice meanwhile.', 'pace': 0.3}]]),
@@ -1585,6 +1585,8 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         # The overview says what a working session does now: its running call.
         other.fill('#prompt', 'Wait for a file (WORKING-JOURNEY)')
         other.click('#send')
+        # The call being written, as the full screen's status line.
+        expect(other.locator('#status')).to_have_text(re.compile(r'^[\u2800-\u28ff] Preparing bash( \d+s)? \(Esc to interrupt\)$'))
         expect(other.locator('#ask')).to_be_visible()
         other.click('#ask-buttons button.primary')
         expect(other.locator('.tool.in_progress')).to_have_count(1)
@@ -1699,6 +1701,8 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('#ask-buttons label.fresh input').first).to_be_checked()
         # Left and Right change the step's model, round the list, as the full screen's.
         expect(other.locator('#ask-buttons .keys')).to_have_text('↑↓ move · Enter select · Tab fresh session · ←→ model · Esc later')
+        # A model with no levels says it does not reason, as the full screen's `effort:` line.
+        expect(other.locator('#ask-buttons .route .effort')).to_have_text('effort: off')
         chosen = other.locator('#ask-buttons select[data-route=model]')
         names = chosen.evaluate('s => [...s.options].map(o => o.value)')
         start = names.index(chosen.input_value())
@@ -1709,6 +1713,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(chosen).to_have_value(names[start])
         while chosen.input_value() != 'scripted/thinker':
             other.keyboard.press('ArrowRight')
+        expect(other.locator('#ask-buttons .route .effort')).to_be_hidden()
         expect(steps.nth(0).locator('span').first).to_have_text('0: /scramjet:troubleshoot STEP-JOURNEY (fresh session)')
         shot(other, 'suggested')
         steps.nth(0).click()

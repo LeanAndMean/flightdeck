@@ -2344,7 +2344,7 @@ function doing(what) {
 }
 
 // What the turn does now, as the full screen's status line words it, from when the page learned
-// of it. The page cannot see a call being written (the full screen's `Preparing NAME`).
+// of it.
 function track(s, event) {
   if (event.kind === 'prompt' || event.kind === 'job') {
     if (!s.activity) s.activity = doing('Working');
@@ -2360,7 +2360,8 @@ function track(s, event) {
     const p = m.params;
     // A wait's text ends with its seconds left, which the line counts down.
     s.activity = {what: p.delayMs ? p.text.replace(/ \d+s$/, '') : p.text, since: Date.now(),
-      until: p.delayMs ? Date.now() + p.delayMs : null, escape: p.state === 'waiting' ? 'interrupt' : 'cancel'};
+      until: p.delayMs ? Date.now() + p.delayMs : null,
+      escape: p.state === 'waiting' || p.state === 'preparing' ? 'interrupt' : 'cancel'};
     return;
   }
   const u = m.method === 'session/update' && m.params.update;
@@ -3115,6 +3116,17 @@ function nextStep(params, s, body, button) {
   const level = pick('thought_level', params.thinkingLevel || 'default');
   if (model) model.dataset.route = 'model';
   if (level) level.dataset.route = 'level';
+  // A model with no levels, as the full screen's `effort:` line; another model's is not known.
+  const levels = !level && s && option(s, 'thought_level');
+  const reasons = levels && ((levels._meta || {})['io.github.leanandmean.scramjet'] || {}).reasons;
+  if (typeof reasons === 'boolean') {
+    const effort = el('span', 'effort', 'effort: ' + (reasons ? 'model default' : 'off'));
+    const session = option(s, 'model');
+    const shownFor = () => { effort.hidden = !!(model && session && model.value !== session.currentValue); };
+    shownFor();
+    if (model) model.addEventListener('change', shownFor);
+    route.append(effort);
+  }
   params.steps.forEach((step, index) => {
     const command = step.message.startsWith('/');
     let fresh = !!step.freshSession;

@@ -4,6 +4,16 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.88.0 — 2026-11-25
+
+### Added
+
+- A next step's list says `effort: off` for a model that does not reason, or `effort: model default` for one reasoning with no levels, as the full screen's (Scramjet 2.313.0 and later); hidden while another model is chosen for the step, whose levels the page does not know.
+
+### Fixed
+
+- The status line's `Preparing NAME` while the model writes a call says `(Esc to interrupt)`, as the full screen's, not `(Esc to cancel)`.
+
 ## 0.87.0 — 2026-11-25
 
 ### Added

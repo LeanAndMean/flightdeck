@@ -2,7 +2,7 @@
 gets the next reply of a script, streamed. Standard library only.
 
 A reply is a list of parts: {"text": "...", "pace": seconds per word}, {"thinking": "..."} or
-{"call": "bash", "arguments": {...}}. After the script, every reply says `No more replies.`
+{"call": "bash", "arguments": {...}, "pace": seconds between its name and its arguments}. After the script, every reply says `No more replies.`
 `keyed` holds other scripts, each taken by the requests whose body has all of its markers, first
 match first, before the main script; one run out gives way to the next match.
 """
@@ -32,9 +32,13 @@ def _pieces(reply, number):
             words = re.findall(r'\S+\s*', part['text']) if pace else [part['text']]
             pieces += [(pace, _chunk({'content': word})) for word in words]
         else:
+            arguments = json.dumps(part.get('arguments', {}))
             call = {'index': calls, 'id': 'call_%d_%d' % (number, calls), 'type': 'function',
-                    'function': {'name': part['call'], 'arguments': json.dumps(part.get('arguments', {}))}}
+                    'function': {'name': part['call'], 'arguments': '' if 'pace' in part else arguments}}
             pieces.append((0, _chunk({'tool_calls': [call]})))
+            if 'pace' in part:
+                rest = {'index': calls, 'function': {'arguments': arguments}}
+                pieces.append((part['pace'], _chunk({'tool_calls': [rest]})))
             calls += 1
     pieces.append((0, _chunk({}, 'tool_calls' if calls else 'stop')))
     usage = {'id': 'chatcmpl-1', 'object': 'chat.completion.chunk', 'choices': [],
