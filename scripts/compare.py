@@ -9,6 +9,7 @@ names a Chromium other than Playwright's own.
 """
 import argparse
 import importlib.util
+import json
 import os
 import shlex
 import shutil
@@ -71,6 +72,7 @@ def main():
     parser.add_argument('--scramjet', default='scramjet')
     parser.add_argument('--wait', type=float, default=4, help='seconds after sending before each side is captured')
     parser.add_argument('--phone', action='store_true', help="a phone's width: 48 columns, and a 390-pixel touch screen")
+    parser.add_argument('--bottom', help="the `bottom` setting both sides draw, as the settings file gives it")
     parser.add_argument('case', choices=sorted(CASES))
     arguments = parser.parse_args()
     prompt = PROMPT.get(arguments.case, 'Go %s')
@@ -80,6 +82,12 @@ def main():
     print('scratch:', work)
     home = os.path.join(work, 'home')
     process, url, token, project = trying.setup(arguments.scramjet, home)
+    if arguments.bottom:
+        path = os.path.join(home, 'config', 'scramjet', 'settings.json')
+        with open(path) as file:
+            settings = json.load(file)
+        with open(path, 'w') as file:
+            json.dump(dict(settings, bottom=arguments.bottom), file)
     # tmux 3.0a has no `new-session -e`: the environment goes through `env`.
     environment = ' '.join('%s=%s' % (name, shlex.quote(value)) for name, value in trying.scramjet_env(home).items())
     command = 'env %s TERM=xterm-256color COLORTERM=truecolor %s --model scripted/scripted --ask' % (

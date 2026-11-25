@@ -342,16 +342,40 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); 
    the context's gauge and fill, the cost and the model after a mark in the level's color, ` · ` between,
    onto more rows rather than cut. Lists lie unseen over the text they choose. */
 #bar { display: flex; flex-wrap: wrap; gap: 0 2ch; justify-content: space-between; color: var(--dim); }
-#place, #figures, #usage { display: flex; flex-wrap: wrap; min-width: 0; max-width: 100%; }
+#bar-where, #place, #modes, #figures, #usage { display: flex; flex-wrap: wrap; min-width: 0; max-width: 100%; }
 #figures, #usage { justify-content: flex-end; margin-left: auto; }
-#place > *, #usage > *, #options { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+#place > *, #modes > *, #usage > *, #options { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 #bar [hidden] { display: none; }
 #bar .between { white-space: pre; color: var(--dim); }
 #usage .figure, #options .pick { color: var(--fg); }
 #usage .nearly-full { color: var(--warn); }
 #usage .full { color: var(--bad); }
 #options .mark { color: var(--level); }
-#place label { display: inline-flex; align-items: center; gap: .5ch; }
+#modes label { display: inline-flex; align-items: center; gap: .5ch; }
+/* The full screen's other bottoms, two rows each, the right part beside the left's last row where it
+   fits, else at the right of a row of its own. `pi`: where the session is, ` \2022 ` between, then
+   its counts with the model at the right; `boxed`: where at the left with the modes at the right,
+   then the figures with the model; `composer`: those two the other way round, two columns in. No
+   mark before the model, which is as dim as the rest. */
+#prompt-form:not([data-bottom=bar]) #bar { flex-direction: column; }
+#prompt-form:not([data-bottom=bar]) #figures { margin-left: 0; justify-content: space-between; gap: 0 2ch; }
+#prompt-form:not([data-bottom=bar]) #usage { margin-left: 0; justify-content: flex-start; }
+#prompt-form:not([data-bottom=bar]) #options { margin-left: auto; }
+#prompt-form:not([data-bottom=bar]) #figures > .between,
+#prompt-form:is([data-bottom=boxed], [data-bottom=composer]) #bar-where > .between,
+#prompt-form:not([data-bottom=bar]) #options .mark { display: none; }
+#prompt-form:not([data-bottom=bar]) #options .pick:not(:hover) { color: inherit; }
+#prompt-form:is([data-bottom=boxed], [data-bottom=composer]) #bar-where { justify-content: space-between; gap: 0 2ch; }
+#prompt-form:is([data-bottom=boxed], [data-bottom=composer]) #modes { margin-left: auto; justify-content: flex-end; }
+#prompt-form[data-bottom=composer] #figures { order: -1; }
+#prompt-form[data-bottom=composer] #bar { padding-left: 2ch; }
+/* `boxed`'s message box is a rounded box in the level's color; `composer`'s is on the prompt's band
+   with a row of it above and below and a `\258e` edge in the level's color, after a `\203a`. */
+#prompt-form[data-bottom=boxed] #prompt-line { border: 1px solid var(--level); border-radius: .6em; padding: 0 1ch; }
+#prompt-form[data-bottom=composer] #prompt-line { border: 0; border-left: .25ch solid var(--level); background: var(--user);
+  padding: 1.05em 1ch 1.05em 0; }
+#prompt-form[data-bottom=composer] #prompt-line::before { content: '\203A'; padding-left: 1ch; }
+#prompt-form[data-bottom].command #prompt-line { border-color: var(--bash); }
 .pick { position: relative; cursor: pointer; }
 .pick select { position: absolute; inset: 0; width: 100%; min-height: 0; padding: 0; opacity: 0; cursor: pointer; }
 .pick:hover { color: var(--accent); }

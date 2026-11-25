@@ -2500,7 +2500,7 @@ function renderPlace(s) {
   $('place-name').textContent = s.title || '';
   $('place').title = [s.cwd, s.title].filter(Boolean).join(' \u00b7 ');
   $('place-sandbox').textContent = s.sandbox && s.sandbox !== 'danger-full-access' ? 'sandbox ' + s.sandbox : '';
-  separate($('place'));
+  separateBar();
   if (s.sandbox !== undefined) return;
   s.sandbox = null;
   rpc(EXT + 'state', {sessionId: s.id}).then((state) => sandboxed(s.id, state.sandbox)).catch(() => {
@@ -2515,14 +2515,43 @@ function sandboxed(sessionId, mode) {
   if (s.id === current) renderPlace(s);
 }
 
+// The full screen's `bottom` setting, as the shown machine's agent told it; `bar` by default.
+function bottom() {
+  const named = display && display.bottom;
+  return ['pi', 'boxed', 'composer', 'bar'].includes(named) ? named : 'bar';
+}
+
+// The bottom's layout: `pi` says where the session is on a row of its own with ` • ` between,
+// then the counts with the model at the right; `boxed` where at the left with the modes at the
+// right, then the figures with the model at the right; `composer` those two rows the other way
+// round; `bar` all on a row, ` · ` between (CSS lays out each).
+function showBottom() {
+  const shown = bottom();
+  if ($('prompt-form').dataset.bottom === shown) return;
+  $('prompt-form').dataset.bottom = shown;
+  const s = sessions.get(current);
+  if (s) renderUsage(s);
+  separateBar();
+}
+
+function separateBar() {
+  for (const id of ['place', 'modes', 'bar-where', 'usage', 'figures']) separate($(id));
+}
+
+// What goes between a box's segments: under `pi`, ` • ` where the session is; ` · ` elsewhere.
+function betweenOf(box) {
+  return bottom() === 'pi' && box.closest('#bar-where') ? ' \u2022 ' : ' \u00b7 ';
+}
+
 // `box`'s segments with text, ` · ` between them; those without hidden.
 function separate(box) {
   for (const node of box.querySelectorAll(':scope > .between')) node.remove();
+  const between = betweenOf(box);
   let first = true;
   for (const node of [...box.children]) {
     node.hidden = !node.textContent;
     if (node.hidden) continue;
-    if (!first) node.before(el('span', 'between', ' \u00b7 '));
+    if (!first) node.before(el('span', 'between', between));
     first = false;
   }
   trimBetweens();
@@ -2571,8 +2600,7 @@ function renderOptions(s) {
       if (level || choices(option).length > 1) box.append(control(s, option, ' \u2022 ' + levelText(level)));
     } else box.append(' ', control(s, option, shown(option)));
   }
-  separate($('place'));
-  separate($('figures'));
+  separateBar();
 }
 
 function modelText(models) {
@@ -4136,10 +4164,38 @@ function context(usage) {
 }
 
 // The bar's figures, as the full screen's: the output rate, the context's ten-cell gauge and fill (in
-// the warning color past 70%, the error's past 90%), and what was spent; no token counts.
+// the warning color past 70%, the error's past 90%), and what was spent; no token counts. `boxed`
+// and `composer` draw no gauge; `pi` draws its counts instead.
 function renderUsage(s) {
   if (panel.open && panel.for === s.id) renderPanelUsage(s);
   const button = $('usage');
+  const parts = bottom() === 'pi' ? piCounts(s) : figures(s, bottom() === 'bar');
+  button.replaceChildren(...parts);
+  separateBar();
+  button.title = 'Usage: ' + button.textContent;
+}
+
+// As Scramjet's footer: the tokens that are not zero, the output's with its rate, what was spent,
+// and how full the context is (in the warning color past 70%, the error's past 90%), one segment.
+function piCounts(s) {
+  const t = s.tokens || {};
+  const counts = [];
+  for (const [mark, count, after] of [['\u2191', t.input, ''], ['\u2193', t.output, s.rate ? ' (' + Math.round(s.rate) + 'tok/s)' : ''],
+    ['R', t.cacheRead, ''], ['W', t.cacheWrite, '']]) {
+    if (count > 0) counts.push(mark + tokens(count) + after);
+  }
+  if (s.usage && s.usage.cost > 0) counts.push('$' + s.usage.cost.toFixed(3));
+  const line = el('span');
+  if (counts.length) line.append(counts.join(' '));
+  if (s.usage) {
+    const full = context(s.usage);
+    if (counts.length) line.append(' ');
+    line.append(el('span', full.percent > 90 ? 'full' : full.percent > 70 ? 'nearly-full' : '', full.text));
+  }
+  return line.textContent ? [line] : [];
+}
+
+function figures(s, gauged) {
   const parts = [];
   const t = s.tokens || {};
   if (s.rate && t.output > 0) parts.push(el('span', 'figure', Math.round(s.rate) + 'tok/s'));
@@ -4147,7 +4203,7 @@ function renderUsage(s) {
     const full = context(s.usage);
     const style = full.percent > 90 ? 'full' : full.percent > 70 ? 'nearly-full' : 'figure';
     const shown = el('span', style, full.text);
-    if (full.percent == null) parts.push(shown);
+    if (full.percent == null || !gauged) parts.push(shown);
     else {
       const [filled, rest] = gauge(full.percent, 10);
       const gauged = el('span');
@@ -4156,10 +4212,7 @@ function renderUsage(s) {
     }
     if (s.usage.cost > 0) parts.push(el('span', '', '$' + s.usage.cost.toFixed(3)));
   }
-  button.replaceChildren(...parts);
-  separate(button);
-  separate($('figures'));
-  button.title = 'Usage: ' + button.textContent;
+  return parts;
 }
 
 // A gauge `cells` wide in half cells, as the full screen's: the filled part (`━`, `╸` for a
@@ -5223,6 +5276,7 @@ function displayed(settings) {
   const redraw = reads(settings) !== reads(display);
   display = settings || null;
   showThinking();
+  showBottom();
   if (!redraw) return;
   for (const node of document.querySelectorAll('.item.tool')) if (node.redraw) node.redraw();
 }

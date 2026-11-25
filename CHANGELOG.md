@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.91.0 — 2026-11-25
+
+### Added
+
+- The session's bottom follows the full screen's `bottom` setting, as the machine's settings file gives it: `pi` (where the session is on a row of its own, ` • ` between, then the token counts with the model at the right), `boxed` (the message box in a rounded box; where the session is with its modes at the right, then the figures with the model) and `composer` (the message box on the prompt's band with an edge in the thinking level's color; the figures first, then where, two columns in), besides `bar`. `pi` cannot say `, auto` after the context's share: Scramjet does not send whether compaction runs by itself.
+
 ## 0.90.0 — 2026-11-25
 
 ### Changed

@@ -807,6 +807,27 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
             json.dump(settings, file)
         expect(page.locator('#hide-thinking')).not_to_be_checked()
         expect(other.locator('#hide-thinking')).not_to_be_checked()
+        # The full screen's other bottoms, followed as the setting changes.
+        top = lambda selector: other.locator(selector).evaluate('n => n.getBoundingClientRect().top')
+        for name in ('pi', 'boxed', 'composer', 'bar'):
+            with open(settings_path, 'w') as file:
+                json.dump(dict(settings, bottom=name), file)
+            expect(other.locator('#prompt-form')).to_have_attribute('data-bottom', name)
+            expect(other.locator('#options .mark')).to_be_visible() if name == 'bar' else expect(other.locator('#options .mark')).to_be_hidden()
+            if name == 'pi':
+                expect(other.locator('#usage')).to_contain_text(re.compile(r'^\u2191[\d.]+k? \u2193[\d.]+k?.* [\d.]+k/200k \(\d+\.\d%\)$'))
+                assert top('#bar-where') < top('#figures'), 'pi: where the session is comes first'
+            elif name == 'bar':
+                expect(other.locator('#usage')).to_contain_text('\u2501')
+            else:
+                expect(other.locator('#usage')).to_contain_text(re.compile(r'^(\d+tok/s \u00b7 )?[\d.]+k/200k \(\d+\.\d%\)'))
+                expect(other.locator('#usage')).not_to_contain_text('\u2501')
+                assert (top('#bar-where') < top('#figures')) == (name == 'boxed'), name
+                radius = other.locator('#prompt-line').evaluate('n => getComputedStyle(n).borderTopLeftRadius')
+                assert (radius != '0px') == (name == 'boxed'), (name, radius)
+            shot(other, 'bottom-' + name)
+        with open(settings_path, 'w') as file:
+            json.dump(settings, file)
         document = other.locator('.tool.completed').nth(4)
         expect(document.locator('.output .md h1')).to_have_text('Title')
         written = other.locator('.tool.completed').nth(2)
