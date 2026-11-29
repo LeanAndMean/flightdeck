@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.96.0 — 2026-11-29
+
+### Changed
+
+- Ctrl+Z and Ctrl+Y as Scramjet 2.444.0's: undo now takes back what the page put in the message box too (an earlier message recalled with Up or Down, a `/` or `@` choice, a fork's or `/tree`'s prompt, a question's pasted answer), a walk through earlier messages at once, and `/hotkeys` lists both keys.
+
 ## 0.95.0 — 2026-11-29
 
 ### Added

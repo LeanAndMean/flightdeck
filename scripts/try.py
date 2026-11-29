@@ -577,6 +577,13 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         shot(page, 'files')
         page.keyboard.press('Escape')
         expect(page.locator('#commands')).to_be_hidden()
+        # As Scramjet 2.444.0's Ctrl+Z and Ctrl+Y, over what a choice put in too.
+        page.keyboard.press('Control+z')
+        expect(page.locator('#prompt')).to_have_value('see @notes.txt and @do')
+        page.keyboard.press('Control+y')
+        expect(page.locator('#prompt')).to_have_value('see @notes.txt and @docs/')
+        page.keyboard.press('Escape')
+        expect(page.locator('#commands')).to_be_hidden()
         page.fill('#prompt', '')
         page.fill('#prompt', 'Run a command')
         page.click('#send')
@@ -661,6 +668,17 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         page.press('#prompt', 'ArrowDown')
         expect(page.locator('#prompt')).to_have_value('Also say goodbye')
         page.press('#prompt', 'ArrowDown')
+        expect(page.locator('#prompt')).to_have_value('one\ntwo')
+        # A walk through them is undone at once, as the full screen's.
+        page.press('#prompt', 'ArrowUp')
+        page.press('#prompt', 'ArrowUp')
+        page.press('#prompt', 'ArrowUp')
+        expect(page.locator('#prompt')).to_have_value('Run a command')
+        page.keyboard.press('Control+z')
+        expect(page.locator('#prompt')).to_have_value('one\ntwo')
+        page.keyboard.press('Control+y')
+        expect(page.locator('#prompt')).to_have_value('Run a command')
+        page.keyboard.press('Control+z')
         expect(page.locator('#prompt')).to_have_value('one\ntwo')
         # A line the box wraps: Up from its last row stays in it.
         long = 'a line long enough to wrap ' * 4
@@ -1115,6 +1133,11 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.click('#tree-fork')
         expect(other.locator('#tree')).to_be_hidden()
         expect(other.locator('#prompt')).to_have_value('Again')
+        # Text put in for the user is undone too, as the full screen's.
+        other.keyboard.press('Control+z')
+        expect(other.locator('#prompt')).not_to_have_value('Again')
+        other.keyboard.press('Control+y')
+        expect(other.locator('#prompt')).to_have_value('Again')
         expect(other.locator('#open li.session')).to_have_count(1)
         expect(other.locator('#open li.session .where')).to_have_text(os.path.join(work, 'home', 'project'))
         other.evaluate('connect()')
@@ -1299,6 +1322,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(keys.locator('.heading').first).to_have_text('Keyboard Shortcuts')
         expect(keys.locator('.heading')).to_contain_text(['Editing', 'Other', 'Lists', 'In next steps and questions', 'In /tree'])
         expect(keys.locator('code', has_text='Ctrl+O').first).to_be_visible()
+        expect(keys.locator('code', has_text='Ctrl+Y')).to_be_visible()
         row = keys.locator('.keys').first.evaluate('g => getComputedStyle(g).display')
         assert row == 'grid', row
         shot(other, 'hotkeys')

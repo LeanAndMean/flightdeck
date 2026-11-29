@@ -3099,7 +3099,7 @@ function typedRow(schema) {
   field.onpaste = (event) => {
     event.preventDefault();
     const text = event.clipboardData.getData('text').replace(/\s/g, ' ').replace(/\p{Cc}/gu, '');
-    field.setRangeText(text, field.selectionStart, field.selectionEnd, 'end');
+    document.execCommand('insertText', false, text);
   };
   field.onkeydown = (event) => {
     if (event.key !== 'Enter' || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
@@ -3712,6 +3712,8 @@ function hotkeySections() {
   return [
     ['Editing', enter.concat([
       ['Up / Down', 'Browse your earlier messages, from the first or last row'],
+      ['Ctrl+Z', 'Undo'],
+      ['Ctrl+Y', 'Redo what undo took back'],
       ['Alt+Enter', 'Queue follow-up message (or send)']])],
     ['Other', [
       ['Escape', 'Cancel autocomplete / interrupt the turn'],
@@ -4146,8 +4148,7 @@ async function treeAction(run) {
 
 function edit(prompt) {
   if (!prompt) return;
-  $('prompt').value = prompt;
-  $('prompt').focus();
+  putPrompt(prompt);
 }
 
 // As the full screen's since Scramjet 2.431.0: Enter goes back without a summary, Shift+S with
@@ -5041,7 +5042,7 @@ function renderCommands() {
 function pick(found, entry) {
   const area = $('prompt');
   if (found.kind === 'command') {
-    area.value = '/' + entry.name + ' ';
+    putPrompt('/' + entry.name + ' ');
   } else {
     const m = found.mention, text = area.value;
     const directory = entry.label.endsWith('/');
@@ -5049,7 +5050,7 @@ function pick(found, entry) {
     let end = m.end;
     if (closed && m.quoted && text[end] === '"') end += 1;
     const inserted = entry.value + (directory ? '' : ' ');
-    area.value = text.slice(0, m.start) + inserted + text.slice(end);
+    putPrompt(inserted, m.start, end);
     const cursor = m.start + inserted.length - (directory && closed ? 1 : 0);
     area.setSelectionRange(cursor, cursor);
   }
@@ -5059,7 +5060,10 @@ function pick(found, entry) {
   renderCommands();
 }
 
-$('prompt').oninput = () => {
+$('prompt').oninput = (event) => {
+  // As the full screen's, undo and redo end a walk through the earlier messages.
+  if (event.inputType === 'historyUndo' || event.inputType === 'historyRedo') browsing = null;
+  if (putting) return;
   const s = sessions.get(current);
   if (s && s.handed) {
     s.handed = null;
@@ -5157,6 +5161,29 @@ function rowAt(area, at) {
   return top;
 }
 
+// Puts `text` in the message box in place of `from`..`to` through the browser's editing, as
+// setting its value would take Ctrl+Z's history with it.
+function putPrompt(text, from = 0, to = $('prompt').value.length) {
+  const area = $('prompt');
+  area.focus();
+  area.setSelectionRange(from, to);
+  editing(text ? 'insertText' : from !== to ? 'delete' : null, text);
+}
+
+// The page's own edits of the message box, which its input handler leaves alone.
+let putting = false;
+function editing(command, text) {
+  if (!command) return;
+  putting = true;
+  try {
+    document.execCommand(command, false, text);
+  } finally {
+    putting = false;
+  }
+}
+
+// As the full screen's, a walk through the earlier messages is undone at once: each step takes
+// the one before it back first, while the box still holds what that step put in.
 function recall(up) {
   const area = $('prompt');
   const s = sessions.get(current);
@@ -5170,13 +5197,17 @@ function recall(up) {
     if (!past.length || (browsing && browsing.at === 0)) return false;
     if (!browsing) browsing = {session: current, at: past.length, saved: area.value};
     browsing.at = Math.min(browsing.at, past.length) - 1;
-    area.value = past[browsing.at];
   } else {
     if (!browsing) return false;
     browsing.at += 1;
-    area.value = browsing.at < past.length ? past[browsing.at] : browsing.saved;
-    if (browsing.at >= past.length) browsing = null;
   }
+  const text = browsing.at < past.length ? past[browsing.at] : browsing.saved;
+  const walk = browsing;
+  if (walk.put && area.value === walk.shown) editing('undo');
+  walk.put = area.value !== text;
+  if (walk.put) putPrompt(text);
+  walk.shown = text;
+  browsing = walk.at < past.length ? walk : null;
   area.setSelectionRange(area.value.length, area.value.length);
   return true;
 }
