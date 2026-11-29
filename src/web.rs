@@ -225,17 +225,30 @@ const LIVE_SESSIONS: &str = "_io.github.leanandmean.scramjet/live_sessions";
 
 async fn state(State(app): State<Arc<App>>) -> Json<Value> {
     let asked = app.agent.request(LIVE_SESSIONS, json!({}));
-    let terminals = match tokio::time::timeout(Duration::from_secs(3), asked).await {
+    let mut terminals = match tokio::time::timeout(Duration::from_secs(3), asked).await {
         Ok(Ok(mut result)) if result["sessions"].is_array() => result["sessions"].take(),
         _ => json!([]),
     };
     let mut state = app.agent.state();
+    let cwd_of = |s: &Value| s["cwd"].as_str().unwrap_or_default().to_owned();
     let cwds: Vec<String> = (state["sessions"].as_array().into_iter().flatten())
-        .map(|s| s["cwd"].as_str().unwrap_or_default().to_owned())
+        .map(cwd_of)
         .collect();
-    let read = cwds.clone();
+    let held: Vec<String> = (terminals.as_array().into_iter().flatten())
+        .map(cwd_of)
+        .collect();
+    let read = cwds.iter().chain(&held).cloned().collect::<Vec<_>>();
     let places = tokio::task::spawn_blocking(move || read.iter().map(|cwd| place(cwd)).collect());
-    let places: Vec<(String, Option<String>)> = places.await.unwrap_or_default();
+    let mut places: Vec<(String, Option<String>)> = places.await.unwrap_or_default();
+    let held_places = places.split_off(cwds.len().min(places.len()));
+    for (terminal, (_, branch)) in terminals
+        .as_array_mut()
+        .into_iter()
+        .flatten()
+        .zip(held_places)
+    {
+        terminal["branch"] = json!(branch);
+    }
     if let Some(sessions) = state["sessions"].as_array_mut() {
         let open: Vec<Open> = (sessions.iter().zip(&cwds).zip(&places))
             .map(|((session, cwd), (_, branch))| Open {
@@ -245,8 +258,9 @@ async fn state(State(app): State<Arc<App>>) -> Json<Value> {
             })
             .collect();
         let pulls = app.pulls.read(&open);
-        for ((session, (place, _)), pull) in sessions.iter_mut().zip(&places).zip(pulls) {
+        for ((session, (place, branch)), pull) in sessions.iter_mut().zip(&places).zip(pulls) {
             session["place"] = json!(place);
+            session["branch"] = json!(branch);
             session["pull"] = json!(pull);
         }
     }

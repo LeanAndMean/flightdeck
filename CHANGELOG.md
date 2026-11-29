@@ -4,6 +4,20 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.102.0 — 2026-11-29
+
+### Added
+
+- The rail groups each machine's sessions under their project: the directory's name (its whole path on hover), its Git branch and `PR #N`, and a `+` starting a session there. Under each project its newest saved sessions, dimmed, one where some are open and two where none are, reopened on their machine when pressed; projects only saved sessions are in follow those with open ones, up to five in all. Each machine's list ends `All N saved ›`, to its place. The saved sessions are the first page of each machine's `session/list`, read once a minute and when its open sessions change. `/api/state` gives each open session's and terminal's `branch`.
+
+### Changed
+
+- The rail's rows no longer have a path line under them; the project's line names it.
+
+### Fixed
+
+- A session another page opened kept no project on this one (the server's `opened` event carries it).
+
 ## 0.101.0 — 2026-11-29
 
 ### Changed

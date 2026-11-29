@@ -792,8 +792,8 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.goto(url)
         # No session shown here yet: the rail, every machine's open sessions, the phone's done turn
         # among them, beside a place to start one.
-        expect(other.locator('#rail-machines li.session')).to_have_count(1)
-        expect(other.locator('#rail-machines li.session.done .mark')).to_have_text('\u2713')
+        expect(other.locator('#rail-machines li.session:not(.saved)')).to_have_count(1)
+        expect(other.locator('#rail-machines li.session:not(.saved).done .mark')).to_have_text('\u2713')
         expect(other.locator('#rail-waiting')).to_be_empty()
         expect(other.locator('#sessions')).to_be_hidden()
         expect(other.locator('#home .lead')).to_have_text('Choose a session or start one.')
@@ -825,10 +825,10 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.check('#rail-foot input.notify')
         expect(other.locator('#notify')).to_be_checked()
         assert other.evaluate("navigator.serviceWorker.ready.then((worker) => worker.active.scriptURL)").endswith('/sw.js')
-        other.click('#rail-machines li.session')
+        other.click('#rail-machines li.session:not(.saved)')
         expect(other.locator('.item.user').first).to_contain_text('Run a command')
         # The rail beside it, the session marked there; the line atop it names its machine and project.
-        home_rail = other.locator('#rail-machines > section').first.locator('li.session:not(.terminal)')
+        home_rail = other.locator('#rail-machines > section').first.locator('li.session:not(.terminal, .saved)')
         expect(home_rail).to_have_class(re.compile(r'\bcurrent\b'))
         expect(other.locator('#sessions')).to_be_hidden()
         expect(other.locator('#crumbs')).to_contain_text(os.path.join(work, 'home', 'project'))
@@ -1086,10 +1086,15 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         assert asked.count('data:image/') == 2, asked[:200]
         shot(other, 'images-sent')
         # Closed, then reopened from the saved list: the replay shows the conversation.
+        # In the rail, a session closed is under its project as saved, dimmed; pressed, it is reopened.
         home_rail.locator('.action').click()
-        expect(other.locator('#rail-machines > section').first.locator('li.empty')).to_have_text('None open.')
-        other.click('#refresh')
-        other.click('#saved li.session')
+        home_block = other.locator('#rail-machines > section').first
+        expect(home_block.locator('li.session:not(.saved)')).to_have_count(0)
+        expect(home_block.locator('li.project')).to_have_count(1)
+        expect(home_block.locator('li.session.saved')).to_have_count(1)
+        expect(home_block.locator('button.all')).to_have_text('All 1 saved \u203a')
+        shot(other, 'rail-saved')
+        home_block.locator('li.session.saved').first.click()
         expect(other.locator('.item.agent').last).to_contain_text('I see two images.')
         expect(other.locator('.item.user').first).to_contain_text('Run a command')
         # The images' prompt as typed, and what it sent folded under it.
@@ -1260,11 +1265,10 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.keyboard.press('Control+y')
         expect(other.locator('#prompt')).to_have_value('Again')
         expect(home_rail).to_have_count(1)
-        expect(home_rail.locator('.where')).to_have_text(os.path.join(work, 'home', 'project'))
+        expect(home_rail.locator('.where')).to_have_count(0)
         other.evaluate('connect()')
         expect(other.locator('.item.user')).to_have_count(2)
         expect(home_rail).to_have_count(1)
-        expect(home_rail.locator('.where')).to_have_text(os.path.join(work, 'home', 'project'))
         # Reloaded, the page shows the fork once, as it is now.
         other.reload()
         expect(home_rail).to_have_count(1)
@@ -1330,6 +1334,12 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         # Its open pull request after it, as the full screen's footer, once `gh` has listed it.
         expect(other.locator('#place-pull')).to_have_text('PR #7', timeout=15000)
         expect(other.locator('#place-pull').locator('xpath=preceding-sibling::span[1]')).to_have_text(' \u00b7 ')
+        # The rail's line for the project: its directory's name, its branch and pull request, a `+`.
+        project_line = other.locator('#rail-machines li.project[title="%s"]' % repo)
+        expect(project_line.locator('.pname')).to_have_text('project')
+        expect(project_line.locator('.branch')).to_have_text('flightdeck-topic')
+        expect(project_line.locator('.pull')).to_have_text('PR #7')
+        expect(project_line.locator('button.new')).to_have_count(1)
         shot(other, 'pull-request')
         git('symbolic-ref', 'HEAD', 'refs/heads/' + checked_out)
         expect(other.locator('#place-text')).to_have_text(repo + ' (' + checked_out + ')', timeout=10000)
@@ -1911,11 +1921,9 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('.tool.in_progress .took')).to_have_text(re.compile(r'^\d\d?s$'), timeout=5000)
         doing = home_rail.locator('.doing')
         expect(doing).to_have_text(re.compile(r'^Running bash while \[ ! -e go-working \]; do sleep 0\.1; done( \d+s)?$'), timeout=15000)
-        expect(home_rail.locator('.where')).to_have_count(0)
         shot(other, 'rail-working')
         open(os.path.join(home_project, 'go-working'), 'w').close()
         expect(doing).to_have_count(0, timeout=15000)
-        expect(home_rail.locator('.where')).to_have_count(1)
         expect(other.locator('.item.agent').last).to_have_text('Worked.')
         waited = other.locator('.tool.completed').last
         expect(waited.locator('.took')).to_have_text(re.compile(r'^\d+\.\ds$'))
@@ -2116,7 +2124,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('#bar')).to_be_visible()
         expect(other.locator('dialog[open]')).to_have_count(0)
         shot(other, 'held-question')
-        other.locator('#rail-machines > section').first.locator('button.new').click()
+        other.locator('#rail-machines > section').first.locator('h2 button.new').click()
         other.click('#new-form button')
         expect(other.locator('#prompt')).to_be_visible()
         other_session = other.url
@@ -2290,7 +2298,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.click('#brand')
         # The rail has what waits on the far machine; a machine's `+` leads to its start form.
         expect(other.locator('#rail-waiting li.session .asks')).to_contain_text('far \u00b7 Allow: echo hello from the agent')
-        other.locator('#rail-machines > section').first.locator('button.new').click()
+        other.locator('#rail-machines > section').first.locator('h2 button.new').click()
         expect(other).to_have_url(re.compile(r'#/m/(?!far$)[^/]+$'))
         expect(other.locator('#cwd')).to_be_focused()
         other.go_back()
@@ -2299,7 +2307,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(page.locator('#back')).to_be_visible()
         expect(page.locator('#where-machine')).to_be_hidden()
         page.click('#back')
-        page.locator('#rail-machines > section').first.locator('li.session:not(.terminal)').first.click()
+        page.locator('#rail-machines > section').first.locator('li.session:not(.terminal, .saved)').first.click()
         expect(page.locator('#waits')).to_have_text(re.compile(r'^\? \d+$'))
         expect(page.locator('#elsewhere')).to_be_visible()
         expect(page.locator('#elsewhere')).to_contain_text('far \u00b7 ')
@@ -2329,6 +2337,9 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(page.locator('#rail-waiting li.session .asks')).to_have_text(re.compile(r'^far \u00b7 Allow: '))
         expect(page.locator('#sessions')).to_be_hidden()
         expect(page.locator('#home')).to_be_hidden()
+        # Every session under its project's name, a fresh-session step's too, which this page learned of from its stream.
+        projects = page.evaluate("[...document.querySelectorAll('#rail-machines li.project .pname')].map((n) => n.textContent)")
+        assert all(projects), projects
         shot(page, 'phone-rail')
         page.locator('#rail-machines li.session:not(.terminal)', has_text='STEP-JOURNEY').first.click()
         expect(page.locator('#view')).to_be_visible()
@@ -2434,10 +2445,17 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.click('#brand')
         expect(other.locator('#start-machine')).to_be_hidden()
         far['process'] = far['restart']()
-        expect(far_rail.locator('li.empty')).to_have_text('None open.', timeout=15000)
+        far_saved = far_rail.locator('li.session.saved').filter(has_text='over there')
+        expect(far_saved).to_have_count(1, timeout=15000)
+        expect(far_rail.locator('li.session:not(.saved)')).to_have_count(0)
         expect(other.locator('#link')).to_have_class('up')
         expect(far_rail.locator('.reason')).to_have_count(0)
         far_down.clear()
+        # Its session, gone with its agent, pressed in the rail from `#/`: reopened on that machine.
+        far_saved.click()
+        expect(other).to_have_url(re.compile(r'#/m/far/s/'))
+        expect(other.locator('.item.user').first).to_contain_text('over there')
+        expect(far_rail.locator('li.session:not(.saved)')).to_have_count(1)
         # Home's sessions are where they were.
         other.locator('#rail .mname').first.click()
         expect(home_rail).to_have_count(2)

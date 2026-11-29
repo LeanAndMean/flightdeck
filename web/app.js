@@ -233,6 +233,7 @@ async function choose(name) {
 
 function unreachable(message) {
   starting = false;
+  pending = null;
   document.body.classList.add('in');
   machineState = null;
   $('login').hidden = true;
@@ -481,6 +482,7 @@ function live(event) {
   if (event.kind === 'opened') {
     s.watched = event.watched ?? null;
     s.watchEnded = null;
+    if (event.cwd) s.cwd = event.cwd;
     if (event.saved) s.saved = true;
     // Reopened by another page: its view starts again with the load, and says it reopens meanwhile.
     if (event.reopening) s.reopening = true;
@@ -1387,6 +1389,7 @@ async function gather() {
     api(baseOf(on) + '/state').catch((error) => ({error: {message: error.message}}))));
   if (reading !== gathered.reading) return;
   gathered.machines = names.map((on, i) => ({name: on, state: states[i]}));
+  for (const m of gathered.machines) if (!m.state.error) readRecent(m.name, m.state);
   placed(states[names.indexOf(machine)]);
   renderRail();
   if (atRail) renderStart();
@@ -1395,14 +1398,113 @@ async function gather() {
 // The shown machine's state as its stream has it now, so the rail need not wait for the next read.
 function liveState(state) {
   const read = new Map(state.sessions.map((s) => [s.sessionId, s]));
-  const now = [...sessions.values()].map((s) => ({...read.get(s.id), sessionId: s.id, cwd: s.cwd, title: s.title,
+  const now = [...sessions.values()].map((s) => ({...read.get(s.id), sessionId: s.id, cwd: s.cwd || (read.get(s.id) || {}).cwd, title: s.title,
     running: s.running, question: s.question, watched: s.watched, reopening: !!s.reopening,
     ...(s.exited ? {ended: 'agent_exited', exited: true} : {})}));
   return {...state, sessions: now, asked: [...asked.values()]};
 }
 
+// Each machine's newest saved sessions, the first page of its `session/list` (50, newest first):
+// read once a minute and when its open sessions change, as every page costs it a read of its files.
+const recent = new Map();
+
+function readRecent(on, state) {
+  const open = state.sessions.map((s) => s.sessionId).concat((state.terminals || []).map((t) => t.sessionId)).sort().join(' ');
+  const known = recent.get(on);
+  if (known && (known.reading || (known.open === open && Date.now() - known.at < 60000))) return;
+  const entry = {rows: known ? known.rows : null, more: known ? known.more : false, open, at: Date.now(), reading: true};
+  recent.set(on, entry);
+  api(baseOf(on) + '/rpc', {method: 'session/list', params: {}}).then((reply) => {
+    if (reply.error) throw new Error(reply.error.message);
+    entry.rows = reply.result.sessions;
+    entry.more = !!reply.result.nextCursor;
+  }).catch(() => {
+    // The rail then shows that machine's open sessions alone; its place's Saved says why.
+    entry.rows = null;
+  }).finally(() => {
+    entry.reading = false;
+    renderRail();
+  });
+}
+
+// What to do once another machine is shown: reopening one of its saved sessions there.
+let pending = null;
+
+function onMachine(on, run) {
+  if (on === machine) return run();
+  pending = {machine: on, run};
+  go(address(on));
+}
+
+// A session started in a project on any machine, then shown.
+async function startIn(on, cwd) {
+  if (on === machine) return newSession(cwd);
+  const reply = await api(baseOf(on) + '/rpc', {method: 'session/new', params: {cwd, mcpServers: []}});
+  if (reply.error) throw new Error(reply.error.message || JSON.stringify(reply.error));
+  go(address(on, reply.result.sessionId));
+}
+
+const projectName = (cwd) => cwd.split(/[\\/]/).filter(Boolean).pop() || cwd;
+
+// A machine's sessions by project: those with open sessions first, the newest first, then those
+// only saved ones are in, up to five projects in all; under each its open sessions, then its
+// newest saved ones (one where some are open, else two).
+function projects(on, rows) {
+  const groups = new Map();
+  const group = (cwd) => {
+    if (!groups.has(cwd)) groups.set(cwd, {cwd, rows: [], saved: [], branch: null, pull: null, newest: 0});
+    return groups.get(cwd);
+  };
+  for (const row of rows) {
+    const g = group(row.s.cwd);
+    g.rows.push(row);
+    g.newest = Math.max(g.newest, Number(new Date(row.s.updated)) || 0);
+    g.branch = g.branch || row.s.branch || null;
+    g.pull = g.pull || row.s.pull || null;
+  }
+  const ordered = [...groups.values()].sort((a, b) => b.newest - a.newest);
+  const known = recent.get(on);
+  const open = new Set(rows.map((row) => row.s.sessionId));
+  for (const r of (known && known.rows) || []) {
+    if (open.has(r.sessionId)) continue;
+    if (!groups.has(r.cwd)) {
+      if (groups.size >= 5) continue;
+      ordered.push(group(r.cwd));
+    }
+    const g = groups.get(r.cwd);
+    if (g.saved.length < (g.rows.length ? 1 : 2)) g.saved.push(r);
+  }
+  return ordered;
+}
+
+function projectLine(on, g, label) {
+  const line = el('li', 'project');
+  line.append(el('bdi', 'pname', projectName(g.cwd)));
+  line.title = g.cwd;
+  if (g.branch) line.append(el('span', 'branch', g.branch));
+  if (g.pull) line.append(el('span', 'pull', 'PR #' + g.pull));
+  const add = el('button', 'action new', '+');
+  add.type = 'button';
+  add.title = 'New session in ' + g.cwd + ' on ' + label;
+  add.onclick = () => startIn(on, g.cwd).catch(report);
+  line.append(add);
+  return line;
+}
+
+// A saved session under its project, dimmed; pressed, it is reopened on its machine.
+function savedRailRow(on, r) {
+  const title = name({id: r.sessionId, title: r.title, cwd: r.cwd});
+  const item = el('li', 'session saved');
+  const at = Date.parse(r.updatedAt);
+  item.append(el('span', 'mark', ''), el('div', 'name', title),
+    el('span', 'age', r.updatedAt ? age(Number.isNaN(at) ? r.updatedAt : localTime(on, at)) : ''));
+  item.title = 'Reopen ' + title;
+  item.onclick = () => onMachine(on, () => reopen(r));
+  return item;
+}
+
 // The rail beside every place from 900px: what waits on any machine first, with what it asks;
-// then each machine under its name, its open sessions a line each, or why it is not reached.
+// then each machine under its name, its sessions by project, or why it is not reached.
 function renderRail() {
   // Until every machine is read, the shown one alone.
   const machines = gathered.machines || (machineState ? [{name: machine, state: machineState}] : null);
@@ -1440,11 +1542,23 @@ function renderRail() {
     const watched = new Set(state.sessions.filter((s) => s.watched !== null && s.watched !== undefined).map((s) => s.sessionId));
     for (const row of rows) {
       row.watching = !!row.terminal && watched.has(row.s.sessionId);
-      list.append(railRow(row, null));
       if (row.state.key === 'waiting') waiting.push(row);
     }
-    if (!rows.length) list.append(el('li', 'empty', 'None open.'));
+    for (const g of projects(m.name, rows)) {
+      list.append(projectLine(m.name, g, label));
+      for (const row of g.rows) list.append(railRow(row, null));
+      for (const r of g.saved) list.append(savedRailRow(m.name, r));
+    }
+    if (!list.children.length) list.append(el('li', 'empty', 'None open.'));
     block.append(list);
+    const known = recent.get(m.name);
+    if (known && known.rows && known.rows.length) {
+      const all = el('button', 'link all', 'All ' + known.rows.length + (known.more ? '+' : '') + ' saved \u203A');
+      all.type = 'button';
+      all.title = 'Every saved session on ' + label;
+      all.onclick = () => go(address(m.name));
+      block.append(all);
+    }
     return block;
   });
   waiting.sort((a, b) => (b.s.updated || 0) - (a.s.updated || 0));
@@ -1505,18 +1619,13 @@ function railRow(row, asks) {
     const left = a.until ? ' ' + Math.max(0, Math.ceil((a.until - Date.now()) / 1000)) + 's' : elapsed(a.since);
     item.append(el('div', 'doing', a.what + left));
     item.lastChild.title = a.what;
-  } else if (asks === null) {
+  } else if (asks === null && (row.terminal || row.state.word === 'agent exited' || row.state.word === 'reopening')) {
     const where = el('div', 'where');
     if (row.terminal) where.append(el('span', 'tag', heldBy(row.terminal, 'terminal')));
     // Words that ask for something: an exited agent's session to reopen, or one reopening.
     if (row.state.word === 'agent exited' || row.state.word === 'reopening') where.append(el('span', 'state', row.state.word));
-    const path = el('span', 'path');
-    path.append(el('bdi', '', s.cwd));
-    path.lastChild.dir = 'ltr';
-    where.append(path);
-    where.title = s.cwd;
     item.append(where);
-  } else {
+  } else if (asks !== null) {
     item.append(el('div', 'asks', asks));
     item.lastChild.title = asks;
   }
@@ -1594,7 +1703,7 @@ function sessionRows(m) {
   for (const t of m.state.terminals || []) {
     const stamped = Math.max(Date.parse(t.updatedAt) || 0, Date.parse(t.since) || 0);
     const updated = stamped ? localTime(m.name, stamped) : null;
-    const s = {sessionId: t.sessionId, cwd: t.cwd, title: t.title, updated};
+    const s = {sessionId: t.sessionId, cwd: t.cwd, title: t.title, updated, branch: t.branch || null};
     rows.push({machine: m.name, label, s, terminal: t, state: terminalState(t)});
   }
   return rows;
@@ -2104,6 +2213,11 @@ function showList(replace) {
   if (atRail) renderStart();
   else renderMachine();
   if (starting && !atRail) focusStart();
+  if (pending && pending.machine === machine && !atRail) {
+    const run = pending.run;
+    pending = null;
+    run();
+  }
   nextAsk();
 }
 
