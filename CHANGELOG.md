@@ -4,6 +4,13 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.97.1 — 2026-11-29
+
+### Fixed
+
+- A `!!` command's `$ command` line is dim, as its rules are, as Scramjet 2.340.4's, so it no longer looks like a `!` command's.
+- A Claude Code command's `!` line asked about before it runs (Scramjet 2.396.0): its question now shows as a message of its own, where it was added to the reply before it, and its approval shows only that question, where it showed the session's last call, finished long before, as the one to allow.
+
 ## 0.97.0 — 2026-11-29
 
 ### Added

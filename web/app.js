@@ -576,6 +576,7 @@ function apply(s, event) {
       }
       break;
     case 'loaded':
+      forgetReplies(s);
       if (event.configOptions) s.configOptions = event.configOptions;
       if (Array.isArray(event.contextFiles)) {
         s.contextFiles = event.contextFiles;
@@ -591,6 +592,7 @@ function apply(s, event) {
     }
     case 'turn':
       unqueued(s, event);
+      forgetReplies(s);
       if (event.job === 'compact') {
         s.compacting = false;
         if (event.error && event.error.code === -32800) s.view.append(el('div', 'item notice', '(cancelled)'));
@@ -685,6 +687,11 @@ function message(s, m, at) {
 
 function blocks(prompt) {
   return (prompt || []).map((block) => block.type === 'text' ? block.text : '[' + block.type + ']').join('\n');
+}
+
+// `scramjet acp` may reuse the last reply's id for what a turn asks before its first request.
+function forgetReplies(s) {
+  for (const key of s.items.keys()) if (key[0] === 'a' || key[0] === 't') s.items.delete(key);
 }
 
 function item(s, key, make) {
@@ -2982,8 +2989,14 @@ function closeAsk() {
 const ASKED_WHOLE = ['create_issue', 'create_pr', 'add_issue_comment', 'add_pr_comment', 'request_permissions', 'subagent'];
 
 function permission(params, s, body, button) {
-  const call = params.toolCall || {};
-  const card = s && s.items.get('c' + call.toolCallId);
+  let call = params.toolCall || {};
+  let card = s && s.items.get('c' + call.toolCallId);
+  // What runs outside a call (a Claude Code command's `!` line) is asked under the last call shown,
+  // finished, or under none: then the question, its content, is all there is.
+  if (card && (card.classList.contains('completed') || card.classList.contains('failed'))) {
+    call = {content: call.content};
+    card = null;
+  }
   const title = call.title || (card && card.querySelector('.name').textContent);
   const toolName = card ? card.firstChild.firstChild.textContent : '';
   const input = call.rawInput !== undefined ? call.rawInput : card && card.rawInput;
@@ -2995,7 +3008,15 @@ function permission(params, s, body, button) {
     for (const where of call.locations || []) body.append(el('p', 'reason', where.path));
   }
   for (const part of call.content || []) {
-    if (part.type === 'content') body.append(el('pre', '', chunkText(part.content)));
+    if (part.type !== 'content') continue;
+    if (title || input !== undefined) {
+      body.append(el('pre', '', chunkText(part.content)));
+    } else {
+      const asked = el('div', 'md');
+      asked.append(markdown.render(chunkText(part.content)));
+      body.append(asked);
+      colorBlocks(asked);
+    }
   }
   if (!shown && input !== undefined && !ASKED_WHOLE.includes(toolName)) {
     body.append(el('pre', '', JSON.stringify(input, null, 2)));

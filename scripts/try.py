@@ -88,6 +88,7 @@ KEYED = [
     (('TERMINAL-JOURNEY',), [[{'text': 'Typed in a terminal.'}]]),
     (('LEVEL-JOURNEY',), [[{'text': 'Answered at the level it had, word by word, slowly, so that the journey presses twice meanwhile.', 'pace': 0.3}]]),
     (('USAGE-JOURNEY',), [[{'text': 'Counted once more.'}]]),
+    (('STAMP-JOURNEY',), [[{'text': 'Stamped.'}]]),
     (('ZED-JOURNEY',), [[{'text': 'Typed in Zed.'}]]),
     (('PICK-JOURNEY',), [[{'call': 'get_scramjet_user_input', 'arguments': {
         'type': 'select', 'message': 'Which **file** should I change?', 'recommended': 1,
@@ -367,12 +368,16 @@ def setup(scramjet, work, peers=(), port=None, windows=False, signin=False):
         file.write('kept\nold line\n')
     with open(os.path.join(project, 'lines.rs'), 'w') as file:
         file.write(''.join('fn f%d() {}\n' % n for n in range(1, 13)))
+    # A Claude Code command whose `!` line runs before its prompt is sent.
+    os.makedirs(os.path.join(project, '.claude', 'commands'), exist_ok=True)
+    with open(os.path.join(project, '.claude', 'commands', 'stamp.md'), 'w') as file:
+        file.write('STAMP-JOURNEY at !`echo stamped-by-shell`\n')
     os.makedirs(os.path.join(project, 'docs'), exist_ok=True)
     open(os.path.join(project, 'docs', 'guide.md'), 'w').close()
     with open(os.path.join(project, 'docs', 'readme.md'), 'w') as file:
         file.write('# Title\n\nSome **bold** text.\n' + ''.join('- item %d\n' % n for n in range(4, 15)))
     # Little kept, so /compact has something to summarize.
-    settings = {'compaction': {'keepRecentTokens': 1}}
+    settings = {'compaction': {'keepRecentTokens': 1}, 'claudeCode': {'commands': True}}
     if not windows:
         os.makedirs(os.path.join(work, 'shared'), exist_ok=True)
         settings['sandbox'] = {'filesystem': {'allowWrite': [os.path.join(work, 'shared')]}}
@@ -1083,6 +1088,19 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.fill('#prompt', '!!echo kept from the model')
         other.click('#send')
         expect(other.locator('.item.shell.excluded .output')).to_have_text('kept from the model')
+        # As Scramjet 2.340.4's: a `!!` command's `$` line dim, a `!` command's in the `!` color.
+        def bang_lines_colored():
+            colors = other.evaluate('''() => {
+                const dim = document.createElement('span');
+                dim.style.color = 'var(--dim)';
+                document.body.append(dim);
+                const colors = ['.item.shell:not(.excluded) .command', '.item.shell.excluded .command', 'body > span:last-child']
+                    .map((q) => getComputedStyle(document.querySelector(q)).color);
+                dim.remove();
+                return colors;
+            }''')
+            assert colors[0] != colors[1] and colors[1] == colors[2], colors
+        bang_lines_colored()
         other.fill('#prompt', '!sleep 30')
         other.click('#send')
         expect(other.locator('#cancel')).to_be_visible()
@@ -1101,6 +1119,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(shells.locator('.command')).to_have_text(['$ echo from the page', '$ echo kept from the model', '$ sleep 30'])
         expect(shells.nth(0).locator('.output')).to_have_text('from the page')
         expect(other.locator('.item.shell.excluded .output')).to_have_text('kept from the model')
+        bang_lines_colored()
         expect(shells.nth(2).locator('.ended.cancelled')).to_have_text('(cancelled)')
         expect(other.locator('.item.agent').last).to_contain_text('Counted once more.')
         # Every command offered, the longest descriptions cut at the page's width rather than widening it.
@@ -1832,6 +1851,27 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.keyboard.press('Control+o')
         expect(counted.locator('.output')).to_have_text('\n'.join(str(n) for n in range(1, 13)))
         other.keyboard.press('Control+o')
+        # A Claude Code command's prompt as sent, once its `!` line has run (Scramjet 2.396.0).
+        other.fill('#prompt', '/claude:stamp')
+        other.click('#send')
+        # Asked first, in a message of its own rather than the last turn's reply.
+        expect(other.locator('#ask')).to_be_visible()
+        # `scramjet acp` names the session's last call, finished long since: only what it asks shows.
+        expect(other.locator('#ask-title')).to_have_text('Allow this tool call?')
+        expect(other.locator('#ask-body .md')).to_contain_text('/claude:stamp runs this command before its prompt is sent:')
+        expect(other.locator('#ask-body .md pre')).to_contain_text('echo stamped-by-shell')
+        expect(other.locator('#ask-body')).not_to_contain_text('seq 1 12')
+        shot(other, 'claude-command-asks')
+        expect(other.locator('.item.agent').last).to_contain_text('/claude:stamp runs this command')
+        expect(other.locator('.item.agent').nth(-2)).to_have_text('Counted.')
+        other.click('#ask-buttons button.primary')
+        expect(other.locator('.item.agent').last).to_have_text('Stamped.')
+        stamp = other.locator('.item.sent').last
+        expect(other.locator('.item.user').last).to_have_text('/claude:stamp')
+        expect(stamp.locator('.heading')).to_contain_text('sent as 1 line')
+        stamp.locator('.more').click()
+        expect(stamp.locator('.md')).to_contain_text('STAMP-JOURNEY at stamped-by-shell')
+        shot(other, 'claude-command')
         # The overview says what a working session does now: its running call.
         other.fill('#prompt', 'Wait for a file (WORKING-JOURNEY)')
         other.click('#send')
