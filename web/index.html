@@ -164,7 +164,7 @@
 <dialog id="tree">
   <form method="dialog">
     <h2>Session Tree</h2>
-    <p class="reason">↑↓ move · PgUp/PgDn page · Ctrl+←→ fold/branch · Enter go · Ctrl+O filters · Esc cancel</p>
+    <p class="reason">↑↓ move · PgUp/PgDn page · Ctrl+←→ fold/branch · Enter go back · Shift+S summarize · Shift+P summarize with prompt · Ctrl+O filters · Esc cancel</p>
     <p id="tree-note" class="reason"></p>
     <div class="row" id="tree-query">
       <span class="t-mark">&gt;</span>
@@ -181,14 +181,19 @@
     <p id="tree-none" class="reason" hidden>No entries found</p>
     <p id="tree-position" class="reason"></p>
     <div id="tree-actions">
-      <label><input id="tree-summarize" type="checkbox"> Summarize the branch left</label>
       <div class="row">
         <input id="tree-label" placeholder="Label" aria-label="Label" spellcheck="false">
         <button id="tree-set-label" type="button">Label</button>
       </div>
       <div class="row">
         <button id="tree-fork" type="button">Fork here</button>
+        <button id="tree-summarize" type="button">Summarize</button>
+        <button id="tree-instruct" type="button">Summarize with prompt</button>
         <button id="tree-go" type="button" class="primary">Go back here</button>
+      </div>
+      <div class="row" id="tree-instructions" hidden>
+        <input id="tree-focus" placeholder="Custom summarization instructions" aria-label="Custom summarization instructions" spellcheck="false">
+        <button id="tree-focus-go" type="button">Summarize</button>
       </div>
     </div>
     <div class="row"><button id="tree-close" type="button">Close</button></div>

@@ -550,9 +550,9 @@ dialog form > .row:last-child { margin-top: 1em; }
 #tree-list .t-summary, #tree-list .t-label { color: var(--warn); }
 #tree-query { align-items: center; gap: 1ch; margin: 0; }
 #tree-search { flex: 1; min-width: 0; }
-#tree-label { flex: 1; min-width: 0; }
-#tree-actions label { display: flex; align-items: center; gap: 1ch; }
-#tree-actions .row { margin-top: .4em; }
+#tree-label, #tree-focus { flex: 1; min-width: 0; }
+#tree-instructions[hidden] { display: none; }
+#tree-actions .row { margin-top: .4em; flex-wrap: wrap; }
 #tree .reason { color: var(--dim); margin: 0; }
 .md .code-block { position: relative; }
 .md .code-block pre { padding-right: 9ch; }

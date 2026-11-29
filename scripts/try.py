@@ -1111,11 +1111,11 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.click('#tree-open')
         rows.filter(has_text='The command printed hello').click()
         expect(other.locator('#tree-fork')).to_be_hidden()
-        other.check('#tree-summarize')
+        # Shift+S goes back with a summary, a key rather than the search's text, as the full screen's.
         # Summarizing, the full screen's status line and no frame; Escape cancels, nothing moves, and
         # the tree opens again at the entry chosen.
         frames = other.locator('.item.compaction').count()
-        other.click('#tree-go')
+        other.locator('#tree-search').press('Shift+S')
         expect(other.locator('#status')).to_contain_text(re.compile(r'Summarizing branch \d+s \(Esc to cancel\)'))
         expect(other.locator('.item.compaction')).to_have_count(frames)
         shot(other, 'branch-summarizing')
@@ -1128,9 +1128,19 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.click('#tree-close')
         other.click('#tree-open')
         rows.filter(has_text='The command printed hello').click()
-        other.check('#tree-summarize')
-        other.click('#tree-go')
+        # Shift+P asks for the summary's instructions; Escape there goes back to the tree.
+        other.locator('#tree-search').press('Shift+P')
+        expect(other.locator('#tree-focus')).to_be_focused()
+        expect(other.locator('#tree-search')).to_have_value('')
+        other.keyboard.press('Escape')
+        expect(other.locator('#tree-instructions')).to_be_hidden()
+        expect(other.locator('#tree')).to_be_visible()
+        other.locator('#tree-search').press('Shift+P')
+        other.fill('#tree-focus', 'keep the greeting')
+        shot(other, 'tree-instructions')
+        other.locator('#tree-focus').press('Enter')
         expect(other.locator('.item.compaction .top')).to_have_text('branch')
+        assert 'keep the greeting' in scripted_provider.BODIES[-1].decode(), scripted_provider.BODIES[-1][-400:]
         expect(other.locator('.item.compaction .heading')).to_have_text('The branch this conversation came back from is summarized')
         expect(other.locator('.item.compaction .md')).to_contain_text('No more replies.')
         expect(other.locator('.item.user')).to_have_count(1)

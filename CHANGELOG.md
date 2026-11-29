@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.92.0 — 2026-11-29
+
+### Changed
+
+- `/tree` goes back as the full screen's since Scramjet 2.431.0: Enter (Go back here) without a summary, Shift+S (Summarize) with one, Shift+P (Summarize with prompt) with instructions for it, typed in a field under the buttons that Escape closes, asked only when the move leaves a branch; the dialog's `Summarize the branch left` checkbox is gone. Shift+S and Shift+P are keys there, not the search's text, as in the full screen.
+
 ## 0.91.0 — 2026-11-25
 
 ### Added

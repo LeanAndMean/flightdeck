@@ -3916,6 +3916,7 @@ async function openTree(sessionId) {
   $('tree-none').hidden = true;
   $('tree-position').textContent = '';
   $('tree-actions').hidden = true;
+  $('tree-instructions').hidden = true;
   $('tree-note').textContent = sessions.get(sessionId).running ? 'Waiting for the turn to pause…' : 'Reading…';
   $('tree').showModal();
   $('tree-search').focus();
@@ -3990,6 +3991,7 @@ function drawTree(selected) {
   $('tree-go').textContent = mine ? 'Go back here' : 'Continue from here';
   $('tree-fork').hidden = !mine;
   $('tree-label').value = entry.label || '';
+  if (!$('tree-instructions').hidden) closeInstructions();
 }
 
 // The full screen's Ctrl+Left: folds the selected branch when it can, else goes to where the
@@ -4051,7 +4053,7 @@ $('tree-filter').onchange = () => {
 };
 
 $('tree').onkeydown = (event) => {
-  if (!tree || !tree.entries || event.target === $('tree-label')) return;
+  if (!tree || !tree.entries || event.target === $('tree-label') || event.target === $('tree-focus')) return;
   const page = Math.max(1, Math.floor($('tree-list').clientHeight / ($('tree-list').firstChild?.offsetHeight || 20)));
   const moves = {ArrowUp: -1, ArrowDown: 1, PageUp: -page, PageDown: page};
   const ctrl = event.ctrlKey || event.altKey;
@@ -4070,6 +4072,9 @@ $('tree').onkeydown = (event) => {
     $('tree-filter').onchange();
   } else if (event.key === 'Enter' && event.target.tagName !== 'BUTTON' && event.target.tagName !== 'SELECT') {
     if (tree.rows.length) $('tree-go').click();
+  } else if (!ctrl && !event.metaKey && (event.key === 'S' || event.key === 'P') && event.shiftKey) {
+    // Keys, not search text, as in the full screen.
+    if (tree.rows.length) $(event.key === 'S' ? 'tree-summarize' : 'tree-instruct').click();
   } else {
     return;
   }
@@ -4100,10 +4105,11 @@ function edit(prompt) {
   $('prompt').focus();
 }
 
-$('tree-go').onclick = () => treeAction(async () => {
+// As the full screen's since Scramjet 2.431.0: Enter goes back without a summary, Shift+S with
+// one, Shift+P with instructions for it (`summarize` false, true or the instructions).
+const goBack = (summarize) => treeAction(async () => {
   const {sessionId} = tree;
   const chosen = tree.entries[treeIndex(tree.chosenId)];
-  const summarize = $('tree-summarize').checked;
   closeTree();
   // A summary's failure is its turn's line; cancelled, the tree opens again at the entry, as there.
   const result = await rpc(EXT + 'navigate_tree', {sessionId, entryId: chosen.entryId, ...(summarize ? {summarize} : {})})
@@ -4120,6 +4126,29 @@ $('tree-go').onclick = () => treeAction(async () => {
   if (!result.moved && s) s.view.append(el('div', 'item notice', 'The conversation already ends there.'));
   edit(result.prompt);
 });
+
+$('tree-go').onclick = () => goBack(false);
+$('tree-summarize').onclick = () => goBack(true);
+// The full screen asks for instructions only when the move leaves a branch to summarize.
+$('tree-instruct').onclick = () => {
+  const chosen = tree.entries[treeIndex(tree.chosenId)];
+  const to = chosen.kind === 'prompt' ? chosen.parentId : chosen.entryId;
+  if (to === tree.currentId) return goBack(false);
+  $('tree-instructions').hidden = false;
+  $('tree-focus').value = '';
+  $('tree-focus').focus();
+};
+$('tree-focus-go').onclick = () => goBack($('tree-focus').value.trim() || true);
+$('tree-focus').onkeydown = (event) => {
+  if (event.key !== 'Enter') return;
+  event.preventDefault();
+  $('tree-focus-go').click();
+};
+
+function closeInstructions() {
+  $('tree-instructions').hidden = true;
+  $('tree-search').focus();
+}
 
 $('tree-fork').onclick = () => treeAction(async () => {
   const {sessionId, chosenId} = tree;
@@ -4141,7 +4170,8 @@ $('tree-close').onclick = closeTree;
 // Escape clears the search before it closes, as in the full screen.
 $('tree').oncancel = (event) => {
   event.preventDefault();
-  if (tree && tree.entries && $('tree-search').value) {
+  if (!$('tree-instructions').hidden) closeInstructions();
+  else if (tree && tree.entries && $('tree-search').value) {
     $('tree-search').value = '';
     treeSearch();
   } else closeTree();
