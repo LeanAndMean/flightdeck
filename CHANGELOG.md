@@ -4,6 +4,16 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.94.0 — 2026-11-29
+
+### Added
+
+- `/effort [LEVEL]` as Scramjet's: a thinking level by name (`off` for none), saved as the default; alone, the level and the model's levels said and the footer's level list focused.
+
+### Changed
+
+- `/theme` refused with where the page's colors come from (the browser's light or dark scheme); `/goal` and `/loop`, which `scramjet acp` does not run, said to run only on Scramjet's own screen.
+
 ## 0.93.0 — 2026-11-29
 
 ### Added

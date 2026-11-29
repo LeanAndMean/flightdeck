@@ -7,7 +7,7 @@ and Flightdeck in front of it on a free local port.
 `browser` drives headless Chromium through a journey (sign in, a session, a turn with a
 permission, a reload in the middle of a turn, notifications, an edit's and a new file's diffs, images attached and sent, `!` commands, `/compact`, a saved
 session reopened, its tree: going back to edit a prompt, a label, a fork; a question answered,
-`/branch`, `/usage`, `/rename`, `/export`, `/reload`, `/status`, `/model`, a small window's turn compacting between calls, `/hotkeys`, `/autopilot`, `/new`,
+`/branch`, `/usage`, `/rename`, `/export`, `/reload`, `/status`, `/model`, `/effort`, a small window's turn compacting between calls, `/hotkeys`, `/autopilot`, `/new`,
 `/resume`, `/mcp`, `/sandbox`, a subagent call's children, a long output previewed, the saved list paged, filtered and a session deleted, a session of 2000 calls reopened) and saves screenshots
 in the scratch directory, whose path is printed; it is removed only by hand. `FLIGHTDECK_CHROMIUM`
 names a Chromium other than Playwright's own. `markdown` renders the `MARKDOWN` cases in Chromium
@@ -1282,6 +1282,9 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.keyboard.press('Shift+Tab')
         expect(other.locator('.item.notice').last).to_have_text('Current model does not support thinking')
         expect(other.locator('#prompt')).to_be_focused()
+        other.fill('#prompt', '/effort high')
+        other.click('#send')
+        expect(other.locator('.item.notice').last).to_have_text('Current model does not support thinking')
         other.keyboard.press('Control+l')
         model = other.locator('#options select[data-option=model]')
         expect(model).to_be_focused()
@@ -1317,6 +1320,24 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('#options .drawn').last).to_have_text(drawn(levels[(at + 2) % len(levels)]))
         for step in range(len(levels) - 2):
             other.keyboard.press('Shift+Tab')
+        expect(level).to_have_value(levels[at])
+        # /effort as the full screen's: a level by name (`off` for `none`), alone the list focused.
+        named = 'off, minimal, low, medium, high'
+        other.fill('#prompt', '/effort nope')
+        other.click('#send')
+        expect(other.locator('.item.notice').last).to_have_text(
+            'Error: scripted/thinker takes no thinking level nope; it takes ' + named)
+        for word, value in (('off', 'none'), ('high', 'high')):
+            other.fill('#prompt', '/effort ' + word)
+            other.click('#send')
+            expect(other.locator('.item.notice').last).to_have_text('Thinking level: ' + word)
+            expect(level).to_have_value(value)
+        other.fill('#prompt', '/effort')
+        other.click('#send')
+        expect(other.locator('.item.notice').last).to_have_text(
+            'Thinking level: high; scripted/thinker takes ' + named + ': /effort LEVEL')
+        expect(level).to_be_focused()
+        level.select_option(levels[at])
         expect(level).to_have_value(levels[at])
         model.select_option('scripted/scripted')
         # A model without levels names none, as the full screen's bar.
@@ -1359,6 +1380,15 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.click('#send')
         expect(other.locator('.item.failed-turn').last).to_have_text(
             "/settings runs only on Scramjet's own screen, not from Flightdeck.")
+        for typed in ('/goal the tests pass', '/loop 5m check'):
+            other.fill('#prompt', typed)
+            other.click('#send')
+            expect(other.locator('.item.failed-turn').last).to_have_text(
+                typed.split()[0] + " runs only on Scramjet's own screen, not from Flightdeck.")
+        other.fill('#prompt', '/theme')
+        other.click('#send')
+        expect(other.locator('.item.failed-turn').last).to_have_text(
+            "/theme runs only on Scramjet's own screen; Flightdeck takes the browser's light or dark scheme.")
         shot(other, 'typed-builtins')
         # /mcp: the servers, one disabled and enabled again, all reconnected.
         other.fill('#prompt', '/mcp')

@@ -3333,6 +3333,7 @@ const BUILTINS = [{name: 'branch', description: 'Go on in a new session with the
   input: {hint: '[path on the machine]'}},
 {name: 'reload', description: 'Read the settings, command sets and models again'},
 {name: 'model', description: 'Choose the model', input: {hint: '[name]'}},
+{name: 'effort', description: 'Set the thinking level, or pick it from a list', input: {hint: '[level]'}},
 {name: 'autopilot', description: 'Run the next step a command recommends after a countdown',
   input: {hint: 'on|off'}},
 {name: 'new', description: 'Start a new session in this project', input: {hint: '[name]'}},
@@ -3411,6 +3412,8 @@ function typedAction(text) {
   }
   const model = /^\s*\/model(?:\s+([\s\S]*))?$/.exec(text);
   if (model) return {what: '/model', run: (sessionId) => chooseModel(sessionId, (model[1] || '').trim())};
+  const effort = /^\s*\/effort(?:\s+([\s\S]*))?$/.exec(text);
+  if (effort) return {what: '/effort', run: (sessionId) => chooseLevel(sessionId, (effort[1] || '').trim())};
   const autopilot = /^\s*\/autopilot(?:\s+([\s\S]*))?$/.exec(text);
   if (autopilot) return {what: '/autopilot', run: (sessionId) => setAutopilot(sessionId, (autopilot[1] || '').trim())};
   const fresh = /^\s*\/(?:new|clear|reset)(?:\s+([\s\S]*))?$/.exec(text);
@@ -3467,6 +3470,30 @@ async function chooseModel(sessionId, wanted) {
   }
   await set(s, models, found[0].value);
   say(sessionId, 'Model: ' + found[0].value);
+}
+
+// `/effort [LEVEL]` as the full screen's, saved as the default by `thought_level`; alone, the
+// footer's level list focused in place of the full screen's picker.
+async function chooseLevel(sessionId, wanted) {
+  const s = sessions.get(sessionId);
+  const levels = option(s, 'thought_level');
+  const all = levels ? choices(levels).map((choice) => choice.value).filter((value) => value !== 'default') : [];
+  if (!all.length) return say(sessionId, 'Current model does not support thinking');
+  const named = all.map((level) => level === 'none' ? 'off' : level).join(', ');
+  const model = option(s, 'model');
+  const modelName = model ? String(model.currentValue) : 'The model';
+  if (!wanted) {
+    const select = $('options').querySelector('select[data-option="thought_level"]');
+    if (select && sessionId === current) select.focus();
+    const now = levels.currentValue === 'default' ? "the model's default" : levels.currentValue === 'none' ? 'off' : levels.currentValue;
+    return say(sessionId, 'Thinking level: ' + now + '; ' + modelName + ' takes ' + named + ': /effort LEVEL');
+  }
+  const level = wanted === 'off' ? 'none' : wanted;
+  if (!all.includes(level)) return say(sessionId, 'Error: ' + modelName + ' takes no thinking level ' + wanted + '; it takes ' + named);
+  const result = await set(s, levels, level);
+  if (result && result.configOptions) s.configOptions = result.configOptions;
+  if (sessionId === current) renderOptions(s);
+  say(sessionId, 'Thinking level: ' + (level === 'none' ? 'off' : level));
 }
 
 async function setAutopilot(sessionId, wanted) {
@@ -3747,6 +3774,9 @@ async function newSession(cwd, title) {
 function plain(error) {
   const refused = /^(\/\S+) is a built-in command, which ACP mode does not run/.exec(error.message);
   if (!refused) return error;
+  if (refused[1] === '/theme') {
+    return {...error, message: "/theme runs only on Scramjet's own screen; Flightdeck takes the browser's light or dark scheme."};
+  }
   return {...error, message: refused[1] + ' runs only on Scramjet\'s own screen, not from Flightdeck.'};
 }
 
