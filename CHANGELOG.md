@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.99.0 — 2026-11-29
+
+### Changed
+
+- A session's approvals, questions, next steps, `/tree` and `/login` take its message box's place, the footer kept below, as Scramjet's full screen draws them, rather than a dialog over the page: the rail and every other place stay usable while one waits, another session shows none of them, and coming back shows what still waits there (issue #1). Later is gone, as leaving the session defers a prompt; Escape does what the full screen's does: it denies an approval, declines a question and dismisses a next-step list. The draft stays in the box underneath and comes back once the prompt is answered. A request naming no session, such as a sign-in started from a machine's place, still shows over the page.
+
 ## 0.98.1 — 2026-11-29
 
 ### Fixed

@@ -107,6 +107,13 @@ KEYED = [
         {'message': 'Explain the change', 'reason': 'Say why', 'fresh_session': False}]}}]]),
     (('STEP-JOURNEY',), [[{'text': 'The step ran.'}, {'call': 'handoff', 'arguments': {
         'status': 'completed', 'summary': 'Ran.'}}]]),
+    # An approval, a question and a next step in one turn, slow at first for a draft to be typed.
+    (('HELD-JOURNEY',), [[{'text': 'Asking three things, one at a time, after a moment to type.', 'pace': 0.3},
+                          {'call': 'bash', 'arguments': {'command': 'echo held'}}],
+                         [{'call': 'get_scramjet_user_input', 'arguments': {'type': 'select', 'message': 'Which one?',
+                          'options': [{'value': 'a', 'label': 'first'}, {'value': 'b', 'label': 'second'}]}}],
+                         [{'call': 'handoff', 'arguments': {'next_steps': [
+                          {'message': '/scramjet:bug the held prompts', 'reason': 'Report it', 'fresh_session': False}]}}]]),
     # Its command waits for the journey, which sees it running first.
     (('TERMINAL-AGAIN',), [[{'call': 'bash', 'arguments': {'command': 'while [ ! -e go-on ]; do sleep 0.1; done; ls'}}],
                            [{'text': 'Listed from the terminal.'}]]),
@@ -647,7 +654,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         page.fill('#prompt', '')
         page.fill('#prompt', 'Run a command')
         page.click('#send')
-        expect(page.locator('#ask')).to_be_visible()
+        expect(page.locator('#ask-pane')).to_be_visible()
         # The command whole, as its card's title, and not its input as JSON.
         expect(page.locator('#ask-title')).to_have_text('Allow: bash')
         expect(page.locator('#ask-body pre.command')).to_have_text('echo hello from the agent  # ' + LONG)
@@ -1176,10 +1183,11 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         # The tree: back to the images' prompt to edit it, leaving the compaction behind.
         other.fill('#prompt', '/tree')
         other.click('#send')
-        expect(other.locator('#tree')).to_be_visible()
+        expect(other.locator('#tree-pane')).to_be_visible()
         rows = other.locator('#tree-list li')
         expect(rows.filter(has_text='What is in these?')).to_have_count(1)
         expect(other.locator('#tree-list li.chosen')).to_contain_text('[compaction')
+        expect(other.locator('#tree-list li.chosen')).to_be_in_viewport()
         expect(rows.filter(has_text='What is in these?')).to_contain_text('\u2022 user: [Image #1]')
         expect(other.locator('#tree-position')).to_have_text(re.compile(r'^\((\d+)/\1\)$'))
         shot(other, 'tree')
@@ -1188,7 +1196,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(rows).to_have_count(1)
         expect(other.locator('#tree-position')).to_have_text('(1/1)')
         other.keyboard.press('Escape')
-        expect(other.locator('#tree')).to_be_visible()
+        expect(other.locator('#tree-pane')).to_be_visible()
         expect(rows.filter(has_text='What is in these?')).to_have_count(1)
         assert rows.count() > 1
         other.keyboard.press('Control+o')
@@ -1201,7 +1209,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         while 'What is in these?' not in other.locator('#tree-list li.chosen').inner_text():
             other.keyboard.press('ArrowUp')
         other.keyboard.press('Enter')
-        expect(other.locator('#tree')).to_be_hidden()
+        expect(other.locator('#tree-pane')).to_be_hidden()
         expect(other.locator('#prompt')).to_have_value(re.compile(r'What is in these\?'))
         expect(other.locator('.item.user')).to_have_count(3)
         expect(other.locator('.compaction')).to_have_count(0)
@@ -1243,7 +1251,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         # The fork's answer before the stream's word of it: the page names the new session itself.
         other.evaluate('source.close()')
         other.click('#tree-fork')
-        expect(other.locator('#tree')).to_be_hidden()
+        expect(other.locator('#tree-pane')).to_be_hidden()
         expect(other.locator('#prompt')).to_have_value('Again')
         # Text put in for the user is undone too, as the full screen's.
         other.keyboard.press('Control+z')
@@ -1281,7 +1289,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         shot(other, 'branch-summarizing')
         other.keyboard.press('Escape')
         expect(other.locator('.item.notice').last).to_have_text('Branch summarization cancelled')
-        expect(other.locator('#tree')).to_be_visible()
+        expect(other.locator('#tree-pane')).to_be_visible()
         expect(other.locator('#tree-list li.chosen')).to_contain_text('The command printed hello')
         expect(other.locator('#status')).not_to_contain_text('Summarizing')
         expect(other.locator('.item.user')).to_have_count(3)
@@ -1294,7 +1302,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('#tree-search')).to_have_value('')
         other.keyboard.press('Escape')
         expect(other.locator('#tree-instructions')).to_be_hidden()
-        expect(other.locator('#tree')).to_be_visible()
+        expect(other.locator('#tree-pane')).to_be_visible()
         other.locator('#tree-search').press('Shift+P')
         other.fill('#tree-focus', 'keep the greeting')
         shot(other, 'tree-instructions')
@@ -1851,7 +1859,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         # A long output previewed as the full screen does, a command's last five lines, then whole.
         other.fill('#prompt', 'Count to twelve (PREVIEW-JOURNEY)')
         other.click('#send')
-        expect(other.locator('#ask')).to_be_visible()
+        expect(other.locator('#ask-pane')).to_be_visible()
         other.click('#ask-buttons button.primary')
         counted = other.locator('.item.tool').last
         expect(counted.locator('.output')).to_have_text('\u2026 7 earlier lines, show all\n8\n9\n10\n11\n12')
@@ -1873,7 +1881,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.fill('#prompt', '/claude:stamp')
         other.click('#send')
         # Asked first, in a message of its own rather than the last turn's reply.
-        expect(other.locator('#ask')).to_be_visible()
+        expect(other.locator('#ask-pane')).to_be_visible()
         # `scramjet acp` names the session's last call, finished long since: only what it asks shows.
         expect(other.locator('#ask-title')).to_have_text('Allow this tool call?')
         expect(other.locator('#ask-body .md')).to_contain_text('/claude:stamp runs this command before its prompt is sent:')
@@ -1895,7 +1903,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.click('#send')
         # The call being written, as the full screen's status line.
         expect(other.locator('#status')).to_have_text(re.compile(r'^[\u2800-\u28ff] Preparing bash( \d+s)? \(Esc to interrupt\)$'))
-        expect(other.locator('#ask')).to_be_visible()
+        expect(other.locator('#ask-pane')).to_be_visible()
         other.click('#ask-buttons button.primary')
         expect(other.locator('.tool.in_progress')).to_have_count(1)
         # A shell call's time at its heading's right, as the full screen's: whole seconds while it runs.
@@ -1971,12 +1979,12 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(choices.nth(1)).to_be_focused()
         other.keyboard.press('ArrowDown')
         expect(typed).to_be_focused()
-        expect(other.locator('#ask-buttons .keys')).to_have_text('↑↓ move · Enter send · Esc later')
+        expect(other.locator('#ask-buttons .keys')).to_have_text('↑↓ move · Enter send · Esc decline')
         other.keyboard.press('Enter')
-        expect(other.locator('#ask')).to_be_visible()
+        expect(other.locator('#ask-pane')).to_be_visible()
         other.keyboard.press('ArrowDown')
         expect(choices.first).to_be_focused()
-        expect(other.locator('#ask-buttons .keys')).to_have_text('↑↓ move · Enter select · Esc later')
+        expect(other.locator('#ask-buttons .keys')).to_have_text('↑↓ move · Enter select · Esc decline')
         other.keyboard.press('Enter')
         expect(other.locator('.item.agent').last).to_have_text('Picked.')
         assert 'notes.txt' in scripted_provider.BODIES[-1].decode(), scripted_provider.BODIES[-1][-400:]
@@ -2025,7 +2033,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(steps.nth(0).locator('span').first).to_have_text('0: /scramjet:troubleshoot STEP-JOURNEY (fresh session)')
         expect(other.locator('#ask-buttons label.fresh input').first).to_be_checked()
         # Left and Right change the step's model, round the list, as the full screen's.
-        expect(other.locator('#ask-buttons .keys')).to_have_text('↑↓ move · Enter select · Tab fresh session · ←→ model · Esc later')
+        expect(other.locator('#ask-buttons .keys')).to_have_text('↑↓ move · Enter select · Tab fresh session · ←→ model · Esc dismiss')
         # A model with no levels says it does not reason, as the full screen's `effort:` line.
         expect(other.locator('#ask-buttons .route .effort')).to_have_text('effort: off')
         chosen = other.locator('#ask-buttons select[data-route=model]')
@@ -2069,7 +2077,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.locator('#ask-buttons button.step').nth(1).focus()
         expect(other.locator('#ask-buttons .route .session')).to_have_text('session: this one')
         other.locator('#ask-buttons button.step').nth(1).click()
-        expect(other.locator('#ask')).to_be_hidden()
+        expect(other.locator('#ask-pane')).to_be_hidden()
         expect(other.locator('#prompt')).to_have_value('Explain the change')
         expect(other.locator('#prompt')).to_be_focused()
         # Outside a command a `handoff` ends the turn (Scramjet 2.440.0): no reply after the step
@@ -2078,6 +2086,57 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('#transcript .item.tool').last.locator('.tool-name')).to_have_text('handoff')
         other.fill('#prompt', '')
         other.locator('#options select[data-option=model]').select_option('scripted/scripted')
+        # A session's prompts hold its message box, as the full screen's bar draws them: each left
+        # for another session unanswered, that one showing none, and answered back in its own.
+        other.fill('#prompt', 'Hold three prompts (HELD-JOURNEY)')
+        other.click('#send')
+        holder = other.url
+        other.fill('#prompt', 'A draft kept')
+        approval = other.locator('#held #ask-pane')
+        expect(approval.locator('#ask-title')).to_have_text('Allow: bash', timeout=15000)
+        expect(approval).to_be_focused()
+        expect(other.locator('#prompt-line')).to_be_hidden()
+        expect(other.locator('#bar')).to_be_visible()
+        expect(other.locator('dialog[open]')).to_have_count(0)
+        shot(other, 'held-approval')
+        other.locator('#rail-machines > section').first.locator('button.new').click()
+        other.click('#new-form button')
+        expect(other.locator('#prompt')).to_be_visible()
+        other_session = other.url
+        assert other_session != holder, other_session
+        expect(other.locator('#held')).to_be_hidden()
+        expect(other.locator('#ask-pane')).to_be_hidden()
+        other.fill('#prompt', 'Typed elsewhere')
+        expect(other.locator('#rail-waiting li.session')).to_have_count(1)
+        other.click('#rail-waiting li.session')
+        expect(approval.locator('#ask-title')).to_have_text('Allow: bash')
+        assert other.url == holder, other.url
+        approval.locator('#ask-buttons button.primary').click()
+        expect(approval.locator('#ask-title')).to_have_text('Choose an option')
+        expect(other.locator('#prompt-line')).to_be_hidden()
+        other.evaluate('to => { location.hash = to; }', other_session.split('#', 1)[1])
+        expect(other.locator('#prompt')).to_have_value('Typed elsewhere')
+        expect(other.locator('#ask-pane')).to_be_hidden()
+        other.click('#rail-waiting li.session')
+        approval.locator('#ask-buttons button.step', has_text='second').click()
+        expect(approval.locator('#ask-title')).to_have_text('Agent suggests a next step')
+        expect(approval.locator('#ask-buttons .keys')).to_contain_text('Esc dismiss')
+        shot(other, 'held-next-step')
+        other.evaluate('to => { location.hash = to; }', other_session.split('#', 1)[1])
+        expect(other.locator('#ask-pane')).to_be_hidden()
+        other.click('#rail-waiting li.session')
+        expect(approval.locator('#ask-title')).to_have_text('Agent suggests a next step')
+        # Escape is the full screen's: the list dismissed, the box and its draft back.
+        other.keyboard.press('Escape')
+        expect(other.locator('#ask-pane')).to_be_hidden()
+        expect(other.locator('#prompt')).to_have_value('A draft kept')
+        expect(other.locator('#prompt')).to_be_focused()
+        expect(other.locator('#rail-waiting li.session')).to_have_count(0)
+        other.fill('#prompt', '')
+        other.evaluate('to => { location.hash = to; }', other_session.split('#', 1)[1])
+        other.locator('#rail li.session.current .action').click()
+        other.evaluate('to => { location.hash = to; }', holder.split('#', 1)[1])
+        expect(other.locator('#prompt')).to_be_visible()
         # Another machine, through home: a session there, a turn with its permission, a reload.
         other.locator('#rail .mname').filter(has_text=re.compile(r'^far$')).click()
         expect(other.locator('#open')).to_contain_text('None yet.')
@@ -2091,21 +2150,21 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
             acme = other.locator('#signin-list > button').filter(has_text='Acme')
             shot(other, 'sign-in-methods')
             acme.click()
-            expect(other.locator('#ask')).to_be_visible()
+            expect(other.locator('#ask-pane')).to_be_visible()
             expect(other.locator('#ask-title')).to_have_text('Sign in')
             expect(other.locator('#ask-body')).to_contain_text('Enter the code ACME-1234 on the Acme page')
             expect(other.locator('#ask-body a')).to_have_attribute('href', 'https://sign-in.example/device')
             other.locator('#ask-buttons button', has_text='Stop signing in').click()
-            expect(other.locator('#ask')).to_be_hidden()
+            expect(other.locator('#ask-pane')).to_be_hidden()
             expect(other.locator('#nav-note')).to_contain_text('Signing in to Acme was stopped.')
             other.click('#new-form button')
             other.click('#nav-note button')
             acme.click()
-            expect(other.locator('#ask')).to_be_visible()
+            expect(other.locator('#ask-pane')).to_be_visible()
             expect(other.locator('#ask-body')).to_contain_text('ACME-1234')
             shot(other, 'sign-in-page')
             open(os.path.join(far['acme'], 'go'), 'w').close()
-            expect(other.locator('#ask')).to_be_hidden()
+            expect(other.locator('#ask-pane')).to_be_hidden()
             expect(other.locator('#nav-note')).to_contain_text('Signed in to Acme.')
             other.click('#new-form button')
             # An API key, typed in a field of its own, saved there and never shown again.
@@ -2116,7 +2175,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
             shot(other, 'api-keys')
             row.locator('input').fill('sk-flightdeck-journey')
             row.locator('input').press('Enter')
-            expect(other.locator('#signin')).to_be_hidden()
+            expect(other.locator('#signin-pane')).to_be_hidden()
             expect(other.locator('.item.notice').last).to_have_text('The API key for scripted is saved.')
             auth = os.path.join(os.path.dirname(far['acme']), 'config/scramjet/auth.json')
             with open(auth, encoding='utf-8') as file:
@@ -2125,7 +2184,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
             other.fill('#prompt', '/login')
             other.click('#send')
             expect(row).to_contain_text('key saved')
-            other.locator('#signin button[type=submit]').click()
+            other.click('#signin-close')
             # Its place has the sign-ins and the key too, and saves a key there.
             session_url = other.url
             other.evaluate("location.hash = '#/m/far'")
@@ -2151,9 +2210,8 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.fill('#prompt', 'Run a command over there')
         other.click('#send')
         expect(other.locator('#ask-body')).to_contain_text('echo hello from the agent')
-        # Put aside, the approval shows in the overview, that session first; pressed, it opens
-        # with its request.
-        other.locator('#ask-buttons button', has_text='Later').click()
+        # Left unanswered, the approval shows in the overview, that session first; pressed, it
+        # opens with its request.
         other.click('#brand')
         waiting = other.locator('#waiting li.session').first
         expect(other.locator('#waiting-count')).to_have_text('1')
@@ -2260,9 +2318,9 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(page.locator('#back')).to_be_visible()
         # Its session's approval waits in the lists, not in a dialog over a place that is not that session.
         expect(page.locator('#open li.session', has_text='over there')).to_be_visible()
-        expect(page.locator('#ask')).to_be_hidden()
+        expect(page.locator('#ask-pane')).to_be_hidden()
         page.go_back()
-        expect(page.locator('#ask')).to_be_hidden()
+        expect(page.locator('#ask-pane')).to_be_hidden()
         page.locator('#machines li.session', has=page.locator('.name', has_text=re.compile(r'^(?!far$)'))).click()
         expect(page.locator('#machine-usage table').first).to_be_visible()
         shot(page, 'phone-machine')

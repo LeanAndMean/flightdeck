@@ -112,6 +112,7 @@
   <button id="elsewhere" type="button" hidden></button>
   <div id="status"></div>
   <div id="watching" hidden></div>
+  <div id="held" aria-live="polite"></div>
   <form id="prompt-form" data-bottom="bar">
     <ul id="commands" role="listbox" aria-label="Commands" hidden></ul>
     <div id="asked" hidden></div>
@@ -162,7 +163,7 @@
 </aside>
 
 <dialog id="tree">
-  <form method="dialog">
+  <div id="tree-pane" class="pane" tabindex="-1">
     <h2>Session Tree</h2>
     <p class="reason">↑↓ move · PgUp/PgDn page · Ctrl+←→ fold/branch · Enter go back · Shift+S summarize · Shift+P summarize with prompt · Ctrl+O filters · Esc cancel</p>
     <p id="tree-note" class="reason"></p>
@@ -197,24 +198,24 @@
       </div>
     </div>
     <div class="row"><button id="tree-close" type="button">Close</button></div>
-  </form>
+  </div>
 </dialog>
 
 <dialog id="signin">
-  <form method="dialog">
+  <div id="signin-pane" class="pane" tabindex="-1">
     <h2 id="signin-title">Sign in</h2>
     <p id="signin-note" class="reason"></p>
     <div id="signin-list"></div>
-    <div class="row"><button type="submit">Close</button></div>
-  </form>
+    <div class="row"><button id="signin-close" type="button">Close</button></div>
+  </div>
 </dialog>
 
 <dialog id="ask">
-  <form id="ask-form" method="dialog">
+  <div id="ask-pane" class="pane" tabindex="-1">
     <h2 id="ask-title"></h2>
     <div id="ask-body"></div>
     <div id="ask-buttons" class="row"></div>
-  </form>
+  </div>
 </dialog>
 </body>
 </html>

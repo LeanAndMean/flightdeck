@@ -438,8 +438,16 @@ li.session .asks { color: var(--accent); }
 dialog { border: 1px solid var(--border); border-radius: 0; background: var(--bg); color: var(--fg); width: min(80ch, 96vw);
   max-height: 90dvh; padding: .8em 2ch; }
 dialog::backdrop { background: rgb(0 0 0 / .55); }
-dialog h2 { color: var(--accent); font-weight: bold; margin: 0 0 .8em; }
-dialog form > .row:last-child { margin-top: 1em; }
+dialog h2, #held h2 { color: var(--accent); font-weight: bold; margin: 0 0 .8em; }
+.pane > .row:last-child { margin-top: 1em; }
+.pane:focus { outline: none; }
+/* A session's prompt in the message box's place, as the full screen's bar draws it, its footer kept below. */
+#held { flex: none; display: flex; flex-direction: column; max-height: 65dvh; overflow-y: auto; padding: 0 1ch; }
+#held > .pane:not(#tree-pane) { flex: none; }
+#held:empty, #held[hidden] { display: none; }
+#held > .pane { border-top: 1px solid var(--border); padding: .6em 0 .3em; }
+#held > .pane + .pane { margin-top: .4em; }
+#prompt-form.held > :not(#bar) { display: none; }
 #ask-body pre { background: var(--tool); padding: .4em 1ch; max-height: 40dvh; overflow: auto; }
 #ask-body pre.command { white-space: pre-wrap; overflow-wrap: anywhere; }
 #ask-body label.choice { display: block; padding: .3em 1ch; border-left: 2px solid var(--line); margin: .35em 0; cursor: pointer; }
@@ -562,10 +570,8 @@ dialog form > .row:last-child { margin-top: 1em; }
 /* As the full screen's: drawn in the text's color, its header bold. */
 .md th, .md td { border: 1px solid var(--fg); padding: 0 1ch; text-align: left; vertical-align: top; }
 .md th { color: var(--fg); font-weight: bold; }
-#tree { display: flex; flex-direction: column; }
-#tree:not([open]) { display: none; }
-#tree form { display: flex; flex-direction: column; gap: .5em; min-height: 0; }
-#tree-list { overflow-y: auto; max-height: 55dvh; border: 1px solid var(--line); }
+#tree-pane { display: flex; flex-direction: column; gap: .5em; min-height: 0; }
+#tree-list { flex: 0 1 auto; min-height: 4.5em; overflow-y: auto; max-height: 55dvh; border: 1px solid var(--line); }
 #tree-list li { padding: 0 1ch 0 0; cursor: pointer; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
 #tree-list li.chosen { background: var(--selected); font-weight: bold; }
 #tree-list .t-mark, #tree-query .t-mark { color: var(--accent); }
@@ -580,7 +586,7 @@ dialog form > .row:last-child { margin-top: 1em; }
 #tree-label, #tree-focus { flex: 1; min-width: 0; }
 #tree-instructions[hidden] { display: none; }
 #tree-actions .row { margin-top: .4em; flex-wrap: wrap; }
-#tree .reason { color: var(--dim); margin: 0; }
+#tree-pane .reason { color: var(--dim); margin: 0; }
 .md .code-block { position: relative; }
 .md .code-block pre { padding-right: 9ch; }
 .md .code-block button.copy { position: absolute; top: 0; right: .5ch; margin: 0; padding: 0 .5ch; color: var(--dim); }

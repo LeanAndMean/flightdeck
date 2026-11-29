@@ -13,6 +13,7 @@ let current = null;
 let seq = 0;
 let source = null;
 let showing = null;
+let askTimer = null;
 let project = '';
 // The agent's name and version, as it told the shown machine.
 let agentInfo = null;
@@ -2454,6 +2455,7 @@ function renderControls() {
   if (!s) return;
   const watched = s.watched !== null;
   $('prompt-form').hidden = watched || !!s.exited;
+  $('held').hidden = $('prompt-form').hidden;
   $('watching').hidden = !watched && !s.exited;
   if (s.exited && s.reopening) {
     $('watching').replaceChildren('The agent exited. Reopening\u2026');
@@ -2714,7 +2716,8 @@ async function openSignIn(out) {
   $('signin-note').textContent = '';
   const list = $('signin-list');
   list.replaceChildren();
-  if (!$('signin').open) $('signin').showModal();
+  hold($('signin-pane'), !!current && !$('view').hidden);
+  $('signin-pane').focus();
   try {
     authMethods = (await rpc('authMethods', {})).authMethods || [];
   } catch (error) {
@@ -2727,7 +2730,7 @@ async function openSignIn(out) {
     button.type = 'button';
     if (description) button.append(el('span', 'reason', description));
     button.onclick = async () => {
-      $('signin').close();
+      closeSignIn();
       try {
         await run();
       } catch (error) {
@@ -2755,7 +2758,11 @@ async function openSignIn(out) {
       note('Signed out.');
     });
   }
-  if (!out) await apiKeys(list, $('signin-note'), () => $('signin').close());
+  if (!out) await apiKeys(list, $('signin-note'), closeSignIn);
+}
+
+function closeSignIn() {
+  release($('signin-pane'));
 }
 
 const KEY_FROM = {saved: 'key saved', 'models.json': 'key in models.json', given: 'key from --api-key'};
@@ -2949,47 +2956,90 @@ function show(key, request, s) {
   const buttons = $('ask-buttons');
   body.replaceChildren();
   buttons.replaceChildren();
+  const pane = $('ask-pane');
   const answer = (reply) => {
     api('answer', {id: request.id, ...reply}).catch(report);
     forget(key);
   };
-  const button = (text, reply, primary) => {
+  // Escape does what the full screen's Esc does: denies, declines, dismisses.
+  pane.escape = null;
+  pane.escapes = '';
+  const button = (text, reply, primary, escapes) => {
     const node = el('button', primary ? 'primary' : '', text);
     node.type = 'button';
     node.onclick = () => answer(typeof reply === 'function' ? reply() : reply);
     buttons.append(node);
+    if (escapes) {
+      pane.escape = () => node.onclick();
+      pane.escapes = text.toLowerCase();
+    }
     return node;
   };
-  const later = el('button', '', 'Later');
-  later.type = 'button';
-  later.autofocus = true;
-  later.onclick = () => { closeAsk(); later.blur(); };
   if (request.method === 'session/request_permission') permission(request.params, s, body, button);
   else if (request.method === 'elicitation/create') elicitation(request.params, body, button);
   else if (request.method === EXT + 'next_step') nextStep(request.params, s, body, button);
   else {
     $('ask-title').textContent = 'The agent asks: ' + request.method;
     body.append(el('pre', '', JSON.stringify(request.params, null, 2)));
-    button('Refuse', {error: {code: -32601, message: 'Not supported by this client'}});
+    button('Refuse', {error: {code: -32601, message: 'Not supported by this client'}}, false, true);
   }
-  buttons.append(later);
+  if (!pane.escape) pane.escape = () => answer({result: {outcome: {outcome: 'cancelled'}}});
   const steps = buttons.querySelectorAll('button.step');
   if (steps.length) {
     const tab = [...steps].some((step) => step.fresh) ? ' · Tab fresh session' : '';
     const model = buttons.querySelector('select[data-route=model]') ? ' · ←→ model' : '';
     const level = buttons.querySelector('select[data-route=level]') ? ' · Shift+Tab effort' : '';
-    buttons.append(el('p', 'reason keys', '↑↓ move · Enter select' + tab + model + level + ' · Esc later'));
+    buttons.append(el('p', 'reason keys', '↑↓ move · Enter select' + tab + model + level + ' · Esc ' + pane.escapes));
   }
-  $('ask').showModal();
-  // Not the first button, which may allow: a stray Enter must not answer.
-  later.focus();
+  hold(pane, !!(request.params && request.params.sessionId));
+  // No button, which may allow: a stray Enter must not answer.
+  pane.focus();
 }
 
 function closeAsk() {
   showing = null;
-  if ($('ask').open) $('ask').close();
-  clearInterval($('ask').timer);
+  clearInterval(askTimer);
+  release($('ask-pane'));
 }
+
+// A session's prompt takes its message box's place, as the full screen's `bar` draws it, the
+// footer staying; one naming no session, and a sign-in from no session, go over the page.
+function hold(pane, inSession) {
+  if (inSession) {
+    if (pane.parentNode !== $('held')) $('held').append(pane);
+    if (pane.home.open) pane.home.close();
+  } else {
+    if (pane.parentNode !== pane.home) pane.home.append(pane);
+    if (!pane.home.open) pane.home.showModal();
+  }
+  heldChanged();
+}
+
+function release(pane) {
+  const focused = pane.contains(document.activeElement);
+  if (pane.parentNode !== pane.home) pane.home.append(pane);
+  if (pane.home.open) pane.home.close();
+  heldChanged();
+  // Back to the message box, as the full screen's editor; not on touch, where it brings the keyboard up.
+  if (focused && !heldPane() && !$('view').hidden && !$('prompt-form').hidden && matchMedia('(pointer: fine)').matches) {
+    $('prompt').focus();
+  }
+}
+
+function heldChanged() {
+  $('prompt-form').classList.toggle('held', $('held').childElementCount > 0);
+}
+
+// The session's prompt holding the box, if any, or a dialog over the page.
+function heldPane() {
+  return !$('view').hidden && !$('held').hidden && $('held').firstElementChild;
+}
+
+function holding() {
+  return !!(document.querySelector('dialog[open]') || heldPane());
+}
+
+for (const name of ['ask', 'tree', 'signin']) $(name + '-pane').home = $(name);
 
 // Calls whose request's text holds all they would do: a publication's preview, the directories asked for.
 const ASKED_WHOLE = ['create_issue', 'create_pr', 'add_issue_comment', 'add_pr_comment', 'request_permissions', 'subagent'];
@@ -3029,7 +3079,7 @@ function permission(params, s, body, button) {
   }
   for (const option of params.options) {
     button(option.name, {result: {outcome: {outcome: 'selected', optionId: option.optionId}}},
-      option.kind === 'allow_once');
+      option.kind === 'allow_once', option.kind === 'reject_once');
   }
 }
 
@@ -3078,7 +3128,7 @@ function signInPage(params, body, button) {
     body.append(link);
   }
   body.append(el('p', 'reason', params.url));
-  button('Stop signing in', {result: {action: 'decline'}});
+  button('Stop signing in', {result: {action: 'decline'}}, false, true);
 }
 
 function elicitation(params, body, button) {
@@ -3116,7 +3166,7 @@ function elicitation(params, body, button) {
     };
   }
   if (properties.typed && (property.type === 'boolean' || property.oneOf)) typedRow(properties.typed);
-  button('Decline', {result: {action: 'decline'}});
+  button('Decline', {result: {action: 'decline'}}, false, true);
 }
 
 // The full screen's last row of a question, an answer of the user's own on one line, which wins
@@ -3141,7 +3191,7 @@ function typedRow(schema) {
   };
   const keys = (what) => () => {
     const line = $('ask-buttons').querySelector('.keys');
-    if (line) line.textContent = '↑↓ move · Enter ' + what + ' · Esc later';
+    if (line) line.textContent = '↑↓ move · Enter ' + what + ' · Esc ' + $('ask-pane').escapes;
   };
   field.onfocus = keys('send');
   field.onblur = keys('select');
@@ -3158,7 +3208,7 @@ function nextStep(params, s, body, button) {
     if (held) return;
     held = true;
     rpc(EXT + 'hold', {sessionId: params.sessionId}).catch(report);
-    clearInterval($('ask').timer);
+    clearInterval(askTimer);
     line.textContent = 'Held.';
   };
   const buttons = $('ask-buttons');
@@ -3253,9 +3303,9 @@ function nextStep(params, s, body, button) {
       line.textContent = 'The recommended step runs in ' + left + ' s.';
     };
     tick();
-    $('ask').timer = setInterval(tick, 250);
+    askTimer = setInterval(tick, 250);
   }
-  button('Dismiss', {result: {cancelled: true}});
+  button('Dismiss', {result: {cancelled: true}}, false, true);
 }
 
 $('login-form').onsubmit = async (event) => {
@@ -3764,7 +3814,9 @@ function hotkeySections() {
       ['Tab', 'Run the step in a fresh session, or in this one'],
       ['Left / Right', "Cycle the step's model"],
       ['Shift+Tab', "Cycle the step's thinking level"],
-      ['Escape', 'Later: close, the request kept']]],
+      ['Escape', 'Dismiss the next steps, or decline the question']]],
+    ['In approvals', [
+      ['Escape', 'Deny']]],
     ['In /tree', [
       ['Up / Down', 'Move selection'],
       ['Page Up / Page Down', 'Move selection a page'],
@@ -3993,7 +4045,7 @@ async function openTree(sessionId) {
   $('tree-actions').hidden = true;
   $('tree-instructions').hidden = true;
   $('tree-note').textContent = sessions.get(sessionId).running ? 'Waiting for the turn to pause…' : 'Reading…';
-  $('tree').showModal();
+  hold($('tree-pane'), true);
   $('tree-search').focus();
   let result;
   try {
@@ -4057,9 +4109,10 @@ function drawTree(selected) {
   $('tree-position').textContent = `(${rows.length ? tree.selected + 1 : 0}/${rows.length})${TREE_FILTERS[tree.filter]}`;
   const chosen = rows.length ? rows[tree.selected].entry : null;
   if (chosen != null) tree.chosenId = entries[chosen].entryId;
+  $('tree-actions').hidden = chosen == null;
+  // After the actions show, which the list gives way to in the message box's place.
   const node = list.children[tree.selected];
   if (node) node.scrollIntoView({block: 'nearest'});
-  $('tree-actions').hidden = chosen == null;
   if (chosen == null) return;
   const entry = entries[chosen];
   const mine = entry.kind === 'prompt';
@@ -4127,7 +4180,7 @@ $('tree-filter').onchange = () => {
   drawTree(treeRowOf(treeIndex(tree.chosenId)));
 };
 
-$('tree').onkeydown = (event) => {
+$('tree-pane').onkeydown = (event) => {
   if (!tree || !tree.entries || event.target === $('tree-label') || event.target === $('tree-focus')) return;
   const page = Math.max(1, Math.floor($('tree-list').clientHeight / ($('tree-list').firstChild?.offsetHeight || 20)));
   const moves = {ArrowUp: -1, ArrowDown: 1, PageUp: -page, PageDown: page};
@@ -4158,11 +4211,11 @@ $('tree').onkeydown = (event) => {
 
 function closeTree() {
   tree = null;
-  if ($('tree').open) $('tree').close();
+  release($('tree-pane'));
 }
 
 async function treeAction(run) {
-  const busy = [...$('tree').querySelectorAll('button, input')];
+  const busy = [...$('tree-pane').querySelectorAll('button, input')];
   for (const node of busy) node.disabled = true;
   try {
     await run();
@@ -4189,7 +4242,7 @@ const goBack = (summarize) => treeAction(async () => {
   const result = await rpc(EXT + 'navigate_tree', {sessionId, entryId: chosen.entryId, ...(summarize ? {summarize} : {})})
     .catch((error) => {
       if (!summarize) report(error);
-      else if (error.code === -32800 && current === sessionId && !document.querySelector('dialog[open]')) {
+      else if (error.code === -32800 && current === sessionId && !holding()) {
         openTree(sessionId);
         tree.chosenId = chosen.entryId;
       }
@@ -4209,6 +4262,8 @@ $('tree-instruct').onclick = () => {
   const to = chosen.kind === 'prompt' ? chosen.parentId : chosen.entryId;
   if (to === tree.currentId) return goBack(false);
   $('tree-instructions').hidden = false;
+  const node = $('tree-list').querySelector('li.chosen');
+  if (node) node.scrollIntoView({block: 'nearest'});
   $('tree-focus').value = '';
   $('tree-focus').focus();
 };
@@ -4242,13 +4297,18 @@ $('tree-set-label').onclick = () => treeAction(async () => {
 
 $('tree-close').onclick = closeTree;
 // Escape clears the search before it closes, as in the full screen.
-$('tree').oncancel = (event) => {
-  event.preventDefault();
+$('tree-pane').escape = () => {
   if (!$('tree-instructions').hidden) closeInstructions();
   else if (tree && tree.entries && $('tree-search').value) {
     $('tree-search').value = '';
     treeSearch();
   } else closeTree();
+};
+$('signin-close').onclick = closeSignIn;
+$('signin-pane').escape = closeSignIn;
+$('signin').oncancel = (event) => {
+  event.preventDefault();
+  closeSignIn();
 };
 $('tree-open').onclick = () => current && openTree(current);
 
@@ -5190,6 +5250,9 @@ function putBack(id, text, images = []) {
 }
 
 function leave() {
+  // The tree and a sign-in opened in a session go with it; what the agent asks stays to come back to.
+  if (tree) closeTree();
+  if ($('signin-pane').parentNode === $('held')) closeSignIn();
   const s = sessions.get(current);
   if (!s) return;
   const key = machine + '\n' + current;
@@ -5339,7 +5402,7 @@ function cycleLevel() {
 // Ctrl+L as the full screen's: the model list opened.
 document.addEventListener('keydown', (event) => {
   if (!event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || event.key.toLowerCase() !== 'l') return;
-  if (event.defaultPrevented || document.querySelector('dialog[open]') || $('view').hidden) return;
+  if (event.defaultPrevented || holding() || $('view').hidden) return;
   const select = $('options').querySelector('select[data-option="model"]');
   if (!select) return;
   event.preventDefault();
@@ -5351,9 +5414,17 @@ document.addEventListener('keydown', (event) => {
   }
 });
 
-// Escape stops the turn, as in the full screen, but where it closes a dialog or the `/` menu.
+// Escape stops the turn, as in the full screen, but where it answers or closes the session's
+// prompt, or closes a dialog or the `/` menu.
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog[open]')) return;
+  const pane = heldPane();
+  if (pane) {
+    if (event.target !== document.body && !$('view').contains(event.target)) return;
+    event.preventDefault();
+    pane.escape();
+    return;
+  }
   const s = sessions.get(current);
   if (s && s.watched === null && (s.running || s.bash)) $('cancel').click();
 });
@@ -5368,7 +5439,7 @@ $('cancel').onclick = () => {
 // Ctrl+O as the full screen's: every call's and summary's whole output, or their previews again.
 document.addEventListener('keydown', (event) => {
   if (!event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || event.key.toLowerCase() !== 'o') return;
-  if (event.defaultPrevented || document.querySelector('dialog[open]')) return;
+  if (event.defaultPrevented || holding()) return;
   event.preventDefault();
   const follow = nearBottom();
   wholeOutput = !wholeOutput;
@@ -5386,7 +5457,7 @@ document.addEventListener('keydown', (event) => {
 // its cursor, `> ` before each line, then a blank line to reply on.
 document.addEventListener('keydown', (event) => {
   if (!event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || event.key.toLowerCase() !== 'q') return;
-  if (event.defaultPrevented || document.querySelector('dialog[open]')) return;
+  if (event.defaultPrevented || holding()) return;
   const s = sessions.get(current);
   const selection = getSelection();
   if (!s || $('view').hidden || !selection.rangeCount || selection.isCollapsed) return;
@@ -5464,7 +5535,7 @@ function quoted(text, atLineStart) {
 // The full screen's list keys: Up and Down move round the steps or options, from the
 // recommended one, Tab flips the focused command step's session, Left and Right change a
 // next step's model and Shift+Tab its effort, round to the first.
-$('ask').onkeydown = (event) => {
+$('ask-pane').onkeydown = (event) => {
   if (event.altKey || event.ctrlKey || event.metaKey) return;
   const steps = [...$('ask-buttons').querySelectorAll('.step')];
   if (!steps.length) return;
@@ -5500,7 +5571,7 @@ $('ask').onkeydown = (event) => {
 
 $('ask').oncancel = (event) => {
   event.preventDefault();
-  closeAsk();
+  $('ask-pane').escape();
 };
 
 // The full screen's Ctrl+T, which a browser keeps for a new tab: the user's `hideThinkingBlock`,
