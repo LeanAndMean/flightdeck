@@ -606,6 +606,16 @@ impl Agent {
     pub fn session(&self, id: &str) -> Option<Session> {
         self.lock().known(id).cloned()
     }
+
+    /// The id session `id` goes on under now, after any `session_changed`.
+    pub fn current_id(&self, id: &str) -> String {
+        let inner = self.lock();
+        let mut id = id;
+        while let Some(new) = inner.renamed.get(id) {
+            id = new;
+        }
+        id.to_owned()
+    }
 }
 
 fn write(inner: &Inner, message: &Value) -> bool {
@@ -791,6 +801,8 @@ mod tests {
         assert!(!agent.ended("a", "end_turn"));
         assert_eq!(agent.state()["sessions"][0]["running"], false);
         assert_eq!(agent.session("a").unwrap().cwd, "/p");
+        assert_eq!(agent.current_id("a"), "b");
+        assert_eq!(agent.current_id("b"), "b");
         agent.closed("a");
         assert!(agent.session("b").is_none());
     }

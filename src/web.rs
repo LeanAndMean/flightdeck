@@ -497,6 +497,8 @@ async fn rpc(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
                     Err(_) => "failed",
                 };
                 let running = agent.ended(&session, how);
+                // A fresh-session step moved the thread on under a new id, which the pages now use.
+                let session = agent.current_id(&session);
                 let (key, value) = match ended {
                     Ok(result) => ("result", result),
                     Err(error) => ("error", error),

@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.99.2 — 2026-11-29
+
+### Fixed
+
+- A turn that went on in a fresh session (a next step's `freshSession`) no longer leaves `Working (Esc to interrupt)` on the status line after its reply, with Escape doing nothing: the server told the pages of the turn's end under the session's old id, which the page had already moved to the new one (issue #3).
+
 ## 0.99.1 — 2026-11-29
 
 ### Fixed

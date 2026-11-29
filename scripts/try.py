@@ -2052,6 +2052,9 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         steps.nth(0).click()
         expect(other.locator('.item.agent').last).to_have_text('The step ran.')
         expect(other.locator('#view')).to_contain_text('New session started')
+        # The turn's end reaches the session under its new id: no stale `Working` (issue #3).
+        expect(other.locator('#status')).to_have_text(re.compile(r'^Waiting for you'))
+        expect(other.locator('#cancel')).to_be_hidden()
         # What the command sent, framed as the full screen's: its kind on the top rule.
         expect(other.locator('.item.sent .label').last).to_have_text('command')
         expect(other.locator('.item.sent .heading').last).to_contain_text('scramjet:troubleshoot, sent as')
