@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.100.0 — 2026-11-29
+
+### Changed
+
+- A sign-in's page offers `New code`, which starts the same sign-in again (its server names each page's method), and ChatGPT's says first that OpenAI's page takes the code only with device code sign-in on in ChatGPT's Security settings, and after it that `/login` in Scramjet's terminal on that machine signs its Flightdeck in too (issue #4).
+
 ## 0.99.2 — 2026-11-29
 
 ### Fixed

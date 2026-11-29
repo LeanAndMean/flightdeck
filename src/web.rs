@@ -533,7 +533,7 @@ async fn rpc(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
             let method = params["methodId"].clone();
             let agent = agent.clone();
             tokio::spawn(async move {
-                let (key, value) = match agent.request("authenticate", params).await {
+                let (key, value) = match agent.authenticate(params).await {
                     Ok(result) => ("result", result),
                     Err(error) => ("error", error),
                 };

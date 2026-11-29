@@ -27,6 +27,8 @@ let base = '/api';
 let peers = [];
 let retry = null;
 let authMethods = [];
+// The sign-ins `New code` stopped to start again.
+const renewing = new Set();
 // Home's own name, which its address uses; and whether the overview's address is the one shown.
 let homeName = '';
 let atOverview = false;
@@ -2823,7 +2825,8 @@ function signedIn(event) {
     const warning = ((event.result._meta || {})[META] || {}).warning;
     note('Signed in to ' + name + '.' + (warning ? ' ' + warning : ''));
   } else if (event.error.code === -32800) {
-    note('Signing in to ' + name + ' was stopped.');
+    // The one `New code` stopped says nothing over the one it started.
+    if (!renewing.delete(event.methodId)) note('Signing in to ' + name + ' was stopped.');
   } else {
     report(event.error);
   }
@@ -2976,7 +2979,7 @@ function show(key, request, s) {
     return node;
   };
   if (request.method === 'session/request_permission') permission(request.params, s, body, button);
-  else if (request.method === 'elicitation/create') elicitation(request.params, body, button);
+  else if (request.method === 'elicitation/create') elicitation(request.params, body, button, request.methodId);
   else if (request.method === EXT + 'next_step') nextStep(request.params, s, body, button);
   else {
     $('ask-title').textContent = 'The agent asks: ' + request.method;
@@ -3122,9 +3125,16 @@ function callInput(name, input) {
   return view;
 }
 
-// A sign-in's page: shown until the sign-in ends, which is the agent's to tell; declining stops it.
-function signInPage(params, body, button) {
+// A sign-in's page: shown until the sign-in ends, which is the agent's to tell; declining stops it,
+// and `New code` starts the same sign-in again, its server having named it.
+function signInPage(params, body, button, methodId) {
   $('ask-title').textContent = 'Sign in';
+  // OpenAI's own wording (the setting's name, from its refusal) and its Codex sign-in page
+  // (learn.chatgpt.com/docs/auth, 2026-11-29): `scramjet acp` signs in to ChatGPT by device code only.
+  const chatgpt = methodId === 'chatgpt';
+  if (chatgpt) {
+    body.append(el('p', 'reason', 'OpenAI\u2019s page takes this code only from an account with device code sign-in on: in ChatGPT\u2019s Security settings, turn on \u201cEnable device code sign-in for Codex, Excel, PowerPoint, and Word\u201d. A workspace\u2019s admin turns it on in its permissions.'));
+  }
   body.append(el('p', 'code', params.message));
   if (/^https?:\/\//i.test(params.url)) {
     const link = el('a', 'button', 'Open the page');
@@ -3134,11 +3144,21 @@ function signInPage(params, body, button) {
     body.append(link);
   }
   body.append(el('p', 'reason', params.url));
+  if (chatgpt) {
+    body.append(el('p', 'reason', 'If OpenAI\u2019s page asks for that setting, turn it on, then press New code. Or sign in with /login in Scramjet in a terminal on ' + (machine || homeName) + ': its Flightdeck shares that sign-in, for the sessions started after it.'));
+  }
+  if (typeof methodId === 'string') {
+    button('New code', () => {
+      renewing.add(methodId);
+      rpc('authenticate', {methodId}).then(() => note('Signing in to ' + methodName(methodId) + '\u2026'), report);
+      return {result: {action: 'decline'}};
+    });
+  }
   button('Stop signing in', {result: {action: 'decline'}}, false, true);
 }
 
-function elicitation(params, body, button) {
-  if (params.mode === 'url') return signInPage(params, body, button);
+function elicitation(params, body, button, methodId) {
+  if (params.mode === 'url') return signInPage(params, body, button, methodId);
   const properties = (params.requestedSchema || {}).properties || {};
   const property = properties.answer || {};
   const message = el('div', 'md');

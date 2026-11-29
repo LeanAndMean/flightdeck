@@ -14,6 +14,8 @@ target/release/flightdeck token     # paste it into the page once
 
 Open `http://127.0.0.1:7717/`. Options after `--` go to `scramjet acp` (`--ask` asks before each tool call, `--sandbox workspace-write` confines commands). `flightdeck --help` lists the rest.
 
+ChatGPT's sign-in from the page is its device code, which OpenAI's page takes only once device code sign-in is on in ChatGPT's Security settings; `/login` in Scramjet's terminal on the same machine signs its Flightdeck in too.
+
 From a phone, over [Tailscale](https://tailscale.com): `tailscale serve --bg 7717` on that machine, then start Flightdeck with `--allow-host <machine>.<tailnet>.ts.net` and open `https://<machine>.<tailnet>.ts.net/`. Why this, and what keeps the token safe: [docs/DESIGN.md](docs/DESIGN.md).
 
 Several machines from one page: run Flightdeck on each, and on the one your browser opens ("home") list the others in `~/.config/flightdeck/peers.json` (`chmod 600`: it holds their tokens):

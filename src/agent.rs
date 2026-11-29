@@ -137,6 +137,8 @@ struct Inner {
     renamed: HashMap<String, String>,
     /// The sign-ins `initialize` offered.
     auth_methods: Value,
+    /// The `authenticate` requests running: their id to their `methodId`.
+    signing: HashMap<u64, Value>,
     /// The agent's name and version, as `initialize` gave them.
     agent_info: Value,
     /// The user's display settings, as `initialize` gave them or `display` last told.
@@ -336,6 +338,16 @@ impl Agent {
         self.request_numbered(id, method, params).await
     }
 
+    /// Runs the sign-in `params` names; each page it opens is told the browsers with its
+    /// `methodId` beside the agent's message, which does not name it.
+    pub async fn authenticate(self: &Arc<Self>, params: Value) -> Result<Value, Failure> {
+        let id = self.next_id();
+        (self.lock().signing).insert(id, params["methodId"].clone());
+        let result = self.request_numbered(id, "authenticate", params).await;
+        self.lock().signing.remove(&id);
+        result
+    }
+
     /// An id for a request not sent yet, which the agent's messages about it may name.
     pub fn next_id(&self) -> u64 {
         let mut inner = self.lock();
@@ -423,6 +435,12 @@ impl Agent {
             let _ = sender.send(message);
             return;
         };
+        if method == "elicitation/create"
+            && let Some(request) = message["params"]["requestId"].as_u64()
+            && let Some(signing) = self.lock().signing.get(&request).cloned()
+        {
+            message["methodId"] = signing;
+        }
         let params = &message["params"];
         let session = params["sessionId"].as_str().map(str::to_owned);
         if let Some(id) = message.get("id") {
@@ -863,6 +881,21 @@ mod tests {
         agent.received(r#"{"jsonrpc":"2.0","method":"elicitation/complete","params":{"elicitationId":"sign-in-1"}}"#);
         assert_eq!(agent.state()["asked"].as_array().unwrap().len(), 1);
         assert_eq!(agent.state()["asked"][0]["id"], 4);
+    }
+
+    #[test]
+    fn a_sign_in_page_names_its_method() {
+        let agent = agent();
+        let id = agent.next_id() + 1;
+        agent.lock().signing.insert(id, json!("chatgpt"));
+        let page = format!(
+            r#"{{"jsonrpc":"2.0","id":3,"method":"elicitation/create","params":{{"requestId":{id},"mode":"url","elicitationId":"sign-in-1","url":"https://x.example/"}}}}"#
+        );
+        agent.received(&page);
+        agent.received(r#"{"jsonrpc":"2.0","id":4,"method":"elicitation/create","params":{"requestId":99,"mode":"url","elicitationId":"sign-in-2","url":"https://x.example/"}}"#);
+        let asked = agent.state()["asked"].clone();
+        assert_eq!(asked[0]["methodId"], "chatgpt");
+        assert_eq!(asked[1]["methodId"], Value::Null);
     }
 
     #[test]
