@@ -4,11 +4,29 @@
 
 const markdown = (() => {
   const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
-  const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/;
+  const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/d;
   const RULE = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
   const QUOTE = /^ {0,3}> ?/;
   const ITEM = /^( {0,3})([-*+]|\d{1,9}[.)])([ \t]+|$)/;
   const PUNCTUATION = /[!-/:-@[-`{-~]/;
+
+  // The source ranges of the elements a render makes, as pulldown-cmark's offsets give them to
+  // Scramjet's copy: each block, emphasis, link and code span.
+  let spans = null;
+
+  function span(start, end) {
+    if (spans && end > start) spans.push([start, end]);
+  }
+
+  // Where each character of `text` stands in the source, from where each of its lines starts.
+  function where(lines, ats) {
+    const map = [];
+    lines.forEach((line, k) => {
+      for (let j = 0; j <= line.length; j++) map.push(ats[k] + j);
+    });
+    map.pop();
+    return map;
+  }
 
   function node(tag, className, text) {
     const made = document.createElement(tag);
@@ -25,27 +43,44 @@ const markdown = (() => {
     return FENCE.test(line) || HEADING.test(line) || RULE.test(line) || QUOTE.test(line) || ITEM.test(line);
   }
 
-  function cells(line) {
-    const trimmed = line.trim().replace(/^\|/, '').replace(/(^|[^\\])\|$/, '$1');
+  // Each cell's text and where each of its characters stands from `at`, the line's start.
+  function cells(line, at = 0) {
+    let start = line.length - line.trimStart().length;
+    let end = line.trimEnd().length;
+    if (line[start] === '|' && start < end) start++;
+    if (end > start && line[end - 1] === '|' && line[end - 2] !== '\\') end--;
     const found = [];
-    let cell = '';
-    for (let i = 0; i < trimmed.length; i++) {
-      if (trimmed[i] === '\\' && trimmed[i + 1] === '|') {
+    let cell = '', map = [];
+    const push = () => {
+      const lead = cell.length - cell.trimStart().length;
+      const kept = cell.trim();
+      found.push({text: kept, map: map.slice(lead, lead + kept.length)});
+      cell = '';
+      map = [];
+    };
+    for (let i = start; i < end; i++) {
+      if (line[i] === '\\' && line[i + 1] === '|') {
         cell += '|';
+        map.push(at + i + 1);
         i++;
-      } else if (trimmed[i] === '|') {
-        found.push(cell.trim());
-        cell = '';
-      } else cell += trimmed[i];
+      } else if (line[i] === '|') {
+        push();
+      } else {
+        cell += line[i];
+        map.push(at + i);
+      }
     }
-    found.push(cell.trim());
+    push();
     return found;
   }
 
-  function blocks(lines, into) {
+  // `ats[k]` is where `lines[k]` starts in the source.
+  function blocks(lines, into, ats) {
+    const end = (k) => ats[k] + lines[k].length;
     let i = 0;
     while (i < lines.length) {
       const line = lines[i];
+      const first = i;
       let match;
       if (blank(line)) {
         i++;
@@ -57,6 +92,7 @@ const markdown = (() => {
           body.push(lines[i++]);
         }
         const closed = i < lines.length;
+        span(ats[first], end(Math.min(i, lines.length - 1)));
         i++;
         // As the full screen's: the fences as ``` and the info after the opening one.
         const info = match[2].trim();
@@ -67,48 +103,66 @@ const markdown = (() => {
         into.append(pre);
       } else if ((match = HEADING.exec(line))) {
         const heading = node('h' + match[1].length);
-        inline(match[2] || '', heading);
+        span(ats[i], end(i));
+        const text = match[2] || '';
+        const at = match[2] ? ats[i] + match.indices[2][0] : ats[i];
+        inline(text, heading, false, Array.from(text, (_, j) => at + j));
         into.append(heading);
         i++;
       } else if (RULE.test(line)) {
         into.append(node('hr'));
         i++;
       } else if (QUOTE.test(line)) {
-        const body = [];
+        const body = [], bodyAts = [];
         while (i < lines.length && !blank(lines[i]) && (QUOTE.test(lines[i]) || !starts(lines[i]))) {
+          const mark = QUOTE.exec(lines[i]);
+          bodyAts.push(ats[i] + (mark ? mark[0].length : 0));
           body.push(lines[i++].replace(QUOTE, ''));
         }
+        span(ats[first], end(i - 1));
         const quote = node('blockquote');
-        blocks(body, quote);
+        blocks(body, quote, bodyAts);
         into.append(quote);
       } else if (ITEM.test(line)) {
-        i = list(lines, i, into);
+        i = list(lines, i, into, ats);
       } else if (tableAt(lines, i)) {
-        i = table(lines, i, into);
+        i = table(lines, i, into, ats);
       } else {
-        const body = [];
+        const body = [], bodyAts = [];
         while (i < lines.length && !blank(lines[i]) && (!body.length || (!starts(lines[i]) && !tableAt(lines, i)))) {
+          const lead = lines[i].length - lines[i].trimStart().length;
+          bodyAts.push(ats[i] + lead);
           body.push(lines[i++].trim());
         }
         const paragraph = node('p');
-        inline(body.join('\n'), paragraph);
+        const map = where(body, bodyAts);
+        span(map[0], map[map.length - 1] + 1);
+        inline(body.join('\n'), paragraph, false, map);
         into.append(paragraph);
       }
     }
   }
 
-  function list(lines, i, into) {
+  function list(lines, i, into, ats) {
     const first = ITEM.exec(lines[i]);
     const ordered = /\d/.test(first[2]);
     const marker = first[2].slice(-1);
     const made = node(ordered ? 'ol' : 'ul');
     if (ordered && parseInt(first[2], 10) !== 1) made.start = parseInt(first[2], 10);
+    const listSpan = spans && spans.push([ats[i], ats[i]]) - 1;
     let loose = false;
     while (i < lines.length) {
       const match = ITEM.exec(lines[i]);
       if (!match || /\d/.test(match[2]) !== ordered || match[2].slice(-1) !== marker) break;
       const indent = match[1].length + match[2].length + Math.min(Math.max(match[3].length, 1), 4);
       const body = [lines[i].slice(match[0].length)];
+      const bodyAts = [ats[i] + match[0].length];
+      const start = ats[i];
+      const add = (k, from) => {
+        from = Math.min(from, lines[k].length);
+        body.push(lines[k].slice(from));
+        bodyAts.push(ats[k] + from);
+      };
       i++;
       while (i < lines.length) {
         const line = lines[i];
@@ -117,7 +171,7 @@ const markdown = (() => {
           while (next < lines.length && blank(lines[next])) next++;
           if (next < lines.length && /^\s*/.exec(lines[next])[0].length >= indent) {
             loose = true;
-            while (i < next) body.push(lines[i++].slice(indent));
+            while (i < next) add(i++, indent);
             continue;
           }
           if (next < lines.length && ITEM.test(lines[next])) loose = true;
@@ -128,17 +182,21 @@ const markdown = (() => {
         // A list under the item, indented less than its text.
         const nested = !indented && lead > match[1].length && ITEM.test(line);
         if (!indented && !nested && starts(line)) break;
-        body.push(indented ? line.slice(indent) : nested ? line.slice(lead) : line);
-        i++;
+        add(i++, indented ? indent : nested ? lead : 0);
       }
+      const last = body.length - 1;
+      const itemEnd = bodyAts[last] + body[last].length;
+      span(start, itemEnd);
+      if (spans) spans[listSpan][1] = itemEnd;
       const entry = node('li');
       const task = /^\[([ xX])\][ \t]+/.exec(body[0]);
       if (task) {
         body[0] = body[0].slice(task[0].length);
+        bodyAts[0] += task[0].length;
         entry.className = 'task';
         entry.append(node('span', 'check', task[1] === ' ' ? '\u2610 ' : '\u2611 '));
       }
-      blocks(body, entry);
+      blocks(body, entry, bodyAts);
       made.append(entry);
       let next = i;
       while (next < lines.length && blank(lines[next])) next++;
@@ -154,28 +212,37 @@ const markdown = (() => {
   function tableAt(lines, i) {
     if (!/^ {0,3}\|/.test(lines[i]) || i + 1 >= lines.length) return false;
     const delimiter = cells(lines[i + 1]);
-    return delimiter.length === cells(lines[i]).length && delimiter.every((cell) => /^:?-+:?$/.test(cell));
+    return delimiter.length === cells(lines[i]).length && delimiter.every((cell) => /^:?-+:?$/.test(cell.text));
   }
 
   // As the full screen's: its columns left-aligned whatever the delimiter row says, its rows going
   // on in every line that starts no other block.
-  function table(lines, i, into) {
-    const head = cells(lines[i]);
+  function table(lines, i, into, ats) {
+    const first = i;
+    const head = cells(lines[i], ats[i]);
     const made = node('table');
-    const row = (values, tag) => {
+    const row = (k, values, tag) => {
+      span(ats[k], ats[k] + lines[k].length);
       const tr = node('tr');
       head.forEach((_, column) => {
         const cell = node(tag);
-        inline(values[column] || '', cell);
+        const value = values[column] || {text: '', map: []};
+        if (value.map.length) span(value.map[0], value.map[value.map.length - 1] + 1);
+        inline(value.text, cell, false, value.map);
         tr.append(cell);
       });
       return tr;
     };
+    const tableSpan = spans && spans.push([ats[i], ats[i]]) - 1;
     const thead = node('thead');
-    thead.append(row(head, 'th'));
+    thead.append(row(i, head, 'th'));
     const tbody = node('tbody');
     i += 2;
-    while (i < lines.length && !blank(lines[i]) && !starts(lines[i]) && !/^ {4}/.test(lines[i])) tbody.append(row(cells(lines[i++]), 'td'));
+    while (i < lines.length && !blank(lines[i]) && !starts(lines[i]) && !/^ {4}/.test(lines[i])) {
+      tbody.append(row(i, cells(lines[i], ats[i]), 'td'));
+      i++;
+    }
+    if (spans) spans[tableSpan][1] = ats[i - 1] + lines[i - 1].length;
     made.append(thead, tbody);
     const wrap = node('div', 'table');
     wrap.append(made);
@@ -187,9 +254,9 @@ const markdown = (() => {
     return /^(https?:\/\/|mailto:)/i.test(url);
   }
 
-  function link(label, url, into) {
+  function link(label, url, into, map) {
     if (!opens(url)) {
-      inline(label, into);
+      inline(label, into, false, map);
       if (url && url !== label) into.append(node('span', 'target', ' (' + url + ')'));
       return;
     }
@@ -198,7 +265,7 @@ const markdown = (() => {
     anchor.rel = 'noopener noreferrer nofollow';
     anchor.target = '_blank';
     anchor.title = url;
-    inline(label, anchor, true);
+    inline(label, anchor, true, map);
     into.append(anchor);
     const shown = url.replace(/^mailto:/i, '');
     if (anchor.textContent !== shown && anchor.textContent !== url) into.append(node('span', 'target', ' (' + url + ')'));
@@ -242,7 +309,7 @@ const markdown = (() => {
         const next = text[at + mark.length];
         const longer = next === mark[0] && mark.length < 3;
         if (!/\s/.test(before) && !longer && !(mark[0] === '_' && next && /\w/.test(next))) {
-          return {tags: tags.split(' '), inner: text.slice(i + mark.length, at), end: at + mark.length};
+          return {tags: tags.split(' '), inner: text.slice(i + mark.length, at), start: i + mark.length, end: at + mark.length};
         }
         at += longer ? 2 : 1;
       }
@@ -251,8 +318,13 @@ const markdown = (() => {
     return null;
   }
 
-  // Within a link's label (`linked`), no other link starts.
-  function inline(text, into, linked) {
+  // Within a link's label (`linked`), no other link starts. `map` says where each character of
+  // `text` stands in the source, for the spans of a render.
+  function inline(text, into, linked, map) {
+    const mark = (from, to) => {
+      if (map) span(map[from], map[to - 1] + 1);
+    };
+    const part = (from, to) => map && map.slice(from, to);
     let plain = '';
     const none = new Set();
     // Where the next `](` is: a `[` with none after it starts no link.
@@ -281,6 +353,7 @@ const markdown = (() => {
           let code = text.slice(i + run.length, end).replace(/\n/g, ' ');
           if (/^ .*[^ ].* $/.test(code)) code = code.slice(1, -1);
           flush();
+          mark(i, end + run.length);
           into.append(node('code', '', code));
           i = end + run.length;
         } else {
@@ -296,8 +369,9 @@ const markdown = (() => {
         if (target) {
           const label = text.slice(i + (image ? 2 : 1), end);
           flush();
+          mark(i, target.end);
           if (image) link('image: ' + (label || target.url), target.url, into);
-          else link(label, target.url, into);
+          else link(label, target.url, into, part(i + 1, end));
           i = target.end;
           continue;
         }
@@ -306,7 +380,8 @@ const markdown = (() => {
         const auto = /^<((?:https?:\/\/|mailto:)[^\s<>]+)>/i.exec(text.slice(i));
         if (auto) {
           flush();
-          link(auto[1], auto[1], into);
+          mark(i, i + auto[0].length);
+          link(auto[1], auto[1], into, part(i + 1, i + 1 + auto[1].length));
           i += auto[0].length;
           continue;
         }
@@ -317,7 +392,7 @@ const markdown = (() => {
           let url = bare[0].replace(/[.,:;!?'"*_~]+$/, '');
           while (url.endsWith(')') && (url.match(/\)/g) || []).length > (url.match(/\(/g) || []).length) url = url.slice(0, -1);
           flush();
-          link(url, url, into);
+          link(url, url, into, part(i, i + url.length));
           i += url.length;
           continue;
         }
@@ -326,13 +401,14 @@ const markdown = (() => {
         const found = emphasis(text, i, none);
         if (found) {
           flush();
+          mark(i, found.end);
           let outer = into;
           for (const tag of found.tags) {
             const made = node(tag);
             outer.append(made);
             outer = made;
           }
-          inline(found.inner, outer, linked);
+          inline(found.inner, outer, linked, part(found.start, found.start + found.inner.length));
           i = found.end;
           continue;
         }
@@ -347,11 +423,151 @@ const markdown = (() => {
     flush();
   }
 
+  function source(text) {
+    return text.replace(/\r\n?/g, '\n');
+  }
+
+  // The nodes `text` renders to; their `spans` the source ranges of its elements.
   function render(text) {
     const made = document.createDocumentFragment();
-    blocks(text.replace(/\r\n?/g, '\n').split('\n'), made);
+    const lines = source(text).split('\n');
+    const ats = [];
+    lines.reduce((at, line) => ats.push(at) && at + line.length + 1, 0);
+    spans = [];
+    try {
+      blocks(lines, made, ats);
+      made.spans = spans;
+    } finally {
+      spans = null;
+    }
     return made;
   }
 
-  return {render, inline};
+  // Scramjet's copy of a selection in a reply (`source.rs`): the shown text aligned with the
+  // source character by character, the source between the selection's ends taken, and widened
+  // to each element (of `spans`) whose shown characters the selection holds whole.
+  const EDITS = 2048;
+
+  function copied(text, spans, shown, from, to) {
+    text = source(text);
+    const kept = [];
+    for (let at = 0; at < shown.length; at++) if (!drawn(shown[at])) kept.push(at);
+    const pairs = align(kept.map((at) => shown[at]), text, EDITS);
+    if (!pairs) return null;
+    const first = pairs.findIndex(([at]) => kept[at] >= from);
+    const last = pairs.findLastIndex(([at]) => kept[at] < to);
+    if (first < 0 || last < 0 || first > last) return null;
+    const start = pairs[first][1], end = pairs[last][1] + 1;
+    const matched = pairs.map(([, at]) => at).filter((at) => !/\s/.test(text[at]));
+    const [wideStart, wideEnd] = widened(spans, matched, start, end);
+    // What the widening took in around the selection keeps no spaces at its ends.
+    return text.slice(wideStart, start).trimStart() + text.slice(start, end) + text.slice(end, wideEnd).trimEnd();
+  }
+
+  function drawn(c) {
+    return c >= '\u2500' && c <= '\u257f';
+  }
+
+  // The first of the sorted `list` at or past `value`.
+  function partition(list, value) {
+    let low = 0, high = list.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (list[middle] < value) low = middle + 1;
+      else high = middle;
+    }
+    return low;
+  }
+
+  function widened(spans, matched, start, end) {
+    for (;;) {
+      const before = [start, end];
+      for (const [from, to] of spans) {
+        const inside = [partition(matched, from), partition(matched, to)];
+        if (inside[0] === inside[1]) continue;
+        if (start <= matched[inside[0]] && matched[inside[1] - 1] < end) {
+          start = Math.min(start, from);
+          end = Math.max(end, to);
+        }
+      }
+      if (start === before[0] && end === before[1]) return [start, end];
+    }
+  }
+
+  // The positions of `a` and `b` a shortest edit script between them keeps, in order; null past
+  // `limit` edits.
+  function align(a, b, limit) {
+    let prefix = 0;
+    while (prefix < a.length && prefix < b.length && a[prefix] === b[prefix]) prefix++;
+    let suffix = 0;
+    while (suffix < a.length - prefix && suffix < b.length - prefix && a[a.length - 1 - suffix] === b[b.length - 1 - suffix]) suffix++;
+    const aEnd = a.length - suffix, bEnd = b.length - suffix;
+    const middle = myers(a.slice(prefix, aEnd), b.slice(prefix, bEnd), limit);
+    if (!middle) return null;
+    const pairs = [];
+    for (let at = 0; at < prefix; at++) pairs.push([at, at]);
+    for (const [x, y] of middle) pairs.push([x + prefix, y + prefix]);
+    for (let at = 0; at < suffix; at++) pairs.push([aEnd + at, bEnd + at]);
+    return pairs;
+  }
+
+  // Myers' O(ND) difference: the furthest reach of each diagonal, kept for each count of edits
+  // to trace the path back.
+  function myers(a, b, limit) {
+    const n = a.length, m = b.length;
+    const snake = (x, k) => {
+      let y = x - k;
+      while (x < n && y < m && a[x] === b[y]) {
+        x++;
+        y++;
+      }
+      return x;
+    };
+    const offset = limit + 1;
+    const reach = new Int32Array(2 * limit + 3);
+    const trace = [];
+    for (let d = 0; d <= limit; d++) {
+      let done = false;
+      for (let k = -d; k <= d; k += 2) {
+        const down = k === -d || (k !== d && reach[offset + k - 1] < reach[offset + k + 1]);
+        const x = snake(down ? reach[offset + k + 1] : reach[offset + k - 1] + 1, k);
+        reach[offset + k] = x;
+        if (x >= n && x - k >= m) {
+          done = true;
+          break;
+        }
+      }
+      trace.push(reach.slice(offset - d, offset + d + 1));
+      if (done) return back(trace, a, b);
+    }
+    return null;
+  }
+
+  function back(trace, a, b) {
+    const pairs = [];
+    let x = a.length, y = b.length;
+    for (let d = trace.length - 1; d >= 1; d--) {
+      const at = (k) => trace[d - 1][k + d - 1];
+      const k = x - y;
+      const down = k === -d || (k !== d && at(k - 1) < at(k + 1));
+      const previous = down ? k + 1 : k - 1;
+      const fromX = at(previous), fromY = fromX - previous;
+      const [startX, startY] = down ? [fromX, fromY + 1] : [fromX + 1, fromY];
+      while (x > startX && y > startY) {
+        x--;
+        y--;
+        pairs.push([x, y]);
+      }
+      x = fromX;
+      y = fromY;
+    }
+    while (x > 0 && y > 0) {
+      x--;
+      y--;
+      pairs.push([x, y]);
+    }
+    return pairs.reverse();
+  }
+
+  return {render, inline, copied};
 })();

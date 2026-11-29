@@ -818,7 +818,10 @@ function later(node) {
 function renderDirty() {
   const follow = nearBottom();
   for (const node of dirty) {
-    node.replaceChildren(markdown.render(node.raw));
+    const made = markdown.render(node.raw);
+    // What a selection copies is aligned with the markdown shown, not with chunks come since.
+    node.source = {text: node.raw, spans: made.spans};
+    node.replaceChildren(made);
     if (node.classList.contains('agent')) copyButtons(node);
     colorBlocks(node);
   }
@@ -5344,10 +5347,28 @@ document.addEventListener('keydown', (event) => {
   copyText(text).catch(report);
 });
 
-// The text of `range` within the conversation `view`, each item's as shown but a reply's held
-// whole, which is its markdown.
+// Copying a selection in the conversation as the full screen's (Scramjet 2.432.0): a reply's part
+// as the markdown it was written in, everything else as shown.
+document.addEventListener('copy', (event) => {
+  const s = sessions.get(current);
+  const selection = getSelection();
+  if (!s || $('view').hidden || !selection.rangeCount || selection.isCollapsed) return;
+  const range = selection.getRangeAt(0);
+  if (!s.view.contains(range.commonAncestorContainer)) return;
+  if (![...s.view.querySelectorAll(':scope > .agent')].some((node) => range.intersectsNode(node))) return;
+  const text = selectedText(s.view, range);
+  selection.removeAllRanges();
+  selection.addRange(range);
+  if (!text) return;
+  event.preventDefault();
+  event.clipboardData.setData('text/plain', text);
+});
+
+// The text of `range` within the conversation `view`, each item's as the browser copies it but a
+// reply's, which is the markdown it shows (`markdown.copied`). It moves the document's selection.
 function selectedText(view, range) {
   const pieces = [];
+  const selection = getSelection();
   for (const node of view.children) {
     if (!range.intersectsNode(node)) continue;
     const whole = document.createRange();
@@ -5355,9 +5376,20 @@ function selectedText(view, range) {
     const part = whole.cloneRange();
     if (range.compareBoundaryPoints(Range.START_TO_START, whole) > 0) part.setStart(range.startContainer, range.startOffset);
     if (range.compareBoundaryPoints(Range.END_TO_END, whole) < 0) part.setEnd(range.endContainer, range.endOffset);
-    const shown = part.toString();
-    const reply = node.classList.contains('agent') && shown.trim() === whole.toString().trim();
-    pieces.push(reply ? node.raw : shown);
+    let text = null;
+    if (node.classList.contains('agent') && node.source) {
+      const before = whole.cloneRange();
+      before.setEnd(part.startContainer, part.startOffset);
+      const from = before.toString().length;
+      text = markdown.copied(node.source.text, node.source.spans, whole.toString(), from, from + part.toString().length);
+    }
+    if (text === null) {
+      // As the browser lays it out, its blocks on lines of their own.
+      selection.removeAllRanges();
+      selection.addRange(part);
+      text = selection.toString();
+    }
+    pieces.push(text);
   }
   return pieces.join('\n').replace(/^\n+|\s+$/g, '');
 }

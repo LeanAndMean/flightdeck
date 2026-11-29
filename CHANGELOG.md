@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.97.0 — 2026-11-29
+
+### Added
+
+- Text selected in a reply copies as the markdown it was written in, as Scramjet 2.432.0's: the marks for bold, code and links within it, and those of a heading, list item, quote, code block or table selected whole (a table's pipes). Prompts and tool output copy as shown. Ctrl+Q quotes the same text. As the page draws no bullets or heading marks, an item or heading whose text is selected whole comes with its mark.
+
 ## 0.96.0 — 2026-11-29
 
 ### Changed

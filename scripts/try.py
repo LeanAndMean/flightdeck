@@ -182,15 +182,69 @@ MARKDOWN = [
      '(https://evil.example/leak?d=secret)</span></p>'),
 ]
 
+# A reply's markdown, the text selected of what it shows (its first occurrence), and what that
+# copies: Scramjet's `source.rs` cases, but that the page shows no bullet or heading marks, so
+# an item or heading selected whole comes with them.
+COPY_CASES = [
+    ('Use **bold `x` text** and `a` [the docs](https://d/e "t") here.', [
+        ('Use bold x text and', 'Use **bold `x` text** and'),
+        ('x', '`x`'),
+        ('bold x', 'bold `x`'),
+        ('ol', 'ol'),
+        ('the docs (https://d/e)', '[the docs](https://d/e "t")'),
+        ('the docs', 'the docs'),
+    ]),
+    ('## Plan\n\n- **one**\n- two\n\n> quoted\n\n```rust\nlet x = 1;\n```\n\nafter', [
+        ('one', '- **one**'),
+        ('ne', 'ne'),
+        ('onetwo', '- **one**\n- two'),
+        ('quoted', '> quoted'),
+        ('let x', 'let x'),
+        ('let x = 1;', 'let x = 1;'),
+        ('```rustlet x = 1;```', '```rust\nlet x = 1;\n```'),
+        ('Plan', '## Plan'),
+        ('Planonetwoquoted```rustlet x = 1;```after',
+         '## Plan\n\n- **one**\n- two\n\n> quoted\n\n```rust\nlet x = 1;\n```\n\nafter'),
+    ]),
+    ('| Name | Size |\n|------|------|\n| a.rs | 12 |\n| b.rs | 7 |\n\nend', [
+        ('NameSizea.rs12b.rs7', '| Name | Size |\n|------|------|\n| a.rs | 12 |\n| b.rs | 7 |'),
+        ('a.rs', 'a.rs'),
+        ('a.rs1', 'a.rs | 1'),
+        ('a.rs12', '| a.rs | 12 |'),
+    ]),
+    ('> a *b*\n> c\n\n1. x\n   more `y`\n2. [ ] z', [
+        ('b', '*b*'),
+        ('a b\nc', '> a *b*\n> c'),
+        ('x\nmore y', '1. x\n   more `y`'),
+        ('z', '2. [ ] z'),
+    ]),
+]
+
 
 def markdown_cases(page):
-    """Each MARKDOWN case rendered in `page`, which has `markdown.js`; the failures."""
+    """Each MARKDOWN case rendered in `page`, which has `markdown.js`, and each COPY_CASES
+    selection copied; the failures."""
     got = page.evaluate("""(cases) => cases.map(([text]) => {
         const box = document.createElement('div');
         box.append(markdown.render(text));
         return box.innerHTML;
     })""", MARKDOWN)
-    return ['%r\n  want %s\n  got  %s' % (text, want, have) for (text, want), have in zip(MARKDOWN, got) if want != have]
+    failed = ['%r\n  want %s\n  got  %s' % (text, want, have) for (text, want), have in zip(MARKDOWN, got) if want != have]
+    copies = page.evaluate("""(cases) => cases.map(([text, selections]) => {
+        const made = markdown.render(text);
+        const box = document.createElement('div');
+        box.append(made);
+        const shown = box.textContent;
+        return selections.map(([selected]) => {
+            const from = shown.indexOf(selected);
+            return from < 0 ? 'not shown in ' + JSON.stringify(shown) : markdown.copied(text, made.spans, shown, from, from + selected.length);
+        });
+    })""", COPY_CASES)
+    for (text, selections), have in zip(COPY_CASES, copies):
+        for (selected, want), got_one in zip(selections, have):
+            if got_one != want:
+                failed.append('copy %r of %r\n  want %r\n  got  %r' % (selected, text, want, got_one))
+    return failed
 
 
 def markdown_only():
@@ -205,7 +259,8 @@ def markdown_only():
         chromium.close()
     for failure in failed:
         print('FAIL', failure)
-    print('FAIL' if failed else 'PASS', '%d of %d' % (len(MARKDOWN) - len(failed), len(MARKDOWN)))
+    total = len(MARKDOWN) + sum(len(selections) for _, selections in COPY_CASES)
+    print('FAIL' if failed else 'PASS', '%d of %d' % (total - len(failed), total))
     return not failed
 
 
@@ -950,6 +1005,26 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.keyboard.press('Control+q')
         expect(other.locator('#prompt')).to_have_value('> Second answer.\n\n')
         other.fill('#prompt', '')
+        # Copied as the markdown shown (Scramjet 2.432.0): an item and a table selected whole come
+        # with their marks, part of a link's label as it is written.
+        copied = 'text => navigator.clipboard.readText().then((c) => c === text)'
+        other.locator('#prompt').blur()
+        answer.locator('li').first.evaluate(select)
+        other.keyboard.press('Control+c')
+        other.wait_for_function(copied, arg='- **bold** and `code`')
+        answer.locator('div.table').evaluate(select)
+        other.keyboard.press('Control+c')
+        other.wait_for_function(copied, arg='| Name | Note |\n|:--|--:|\n| **a** | x |\n| b \\| c | `y` |')
+        answer.locator('a').first.evaluate("""link => {
+          const range = document.createRange();
+          range.setStart(link.firstChild, 4);
+          range.setEnd(link.firstChild, 8);
+          getSelection().removeAllRanges();
+          getSelection().addRange(range);
+        }""")
+        other.keyboard.press('Control+c')
+        other.wait_for_function(copied, arg='docs')
+        other.evaluate('getSelection().removeAllRanges()')
         failed = markdown_cases(other)
         assert not failed, '\n'.join(failed)
         shot(other, 'desktop')
