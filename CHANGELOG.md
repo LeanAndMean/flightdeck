@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.99.1 — 2026-11-29
+
+### Fixed
+
+- With two prompts in a session's message box at once (an approval arriving while `/tree` is open, or a sign-in opened from the transcript during an approval), Escape answers or closes the one with the focus, else the latest, rather than always the first: it no longer closes the tree instead of denying, or denies the agent's approval when meant to close the sign-in. Answering one gives the focus to the one left. Escape while an input method composes text no longer declines a question.
+
 ## 0.99.0 — 2026-11-29
 
 ### Changed

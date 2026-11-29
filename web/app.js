@@ -3020,8 +3020,14 @@ function release(pane) {
   if (pane.parentNode !== pane.home) pane.home.append(pane);
   if (pane.home.open) pane.home.close();
   heldChanged();
+  const left = heldPane();
+  if (focused && left) {
+    if (left === $('tree-pane') && tree && tree.entries) $('tree-search').focus();
+    else left.focus();
+    return;
+  }
   // Back to the message box, as the full screen's editor; not on touch, where it brings the keyboard up.
-  if (focused && !heldPane() && !$('view').hidden && !$('prompt-form').hidden && matchMedia('(pointer: fine)').matches) {
+  if (focused && !$('view').hidden && !$('prompt-form').hidden && matchMedia('(pointer: fine)').matches) {
     $('prompt').focus();
   }
 }
@@ -3030,9 +3036,9 @@ function heldChanged() {
   $('prompt-form').classList.toggle('held', $('held').childElementCount > 0);
 }
 
-// The session's prompt holding the box, if any, or a dialog over the page.
+// The session's latest prompt holding the box, if any.
 function heldPane() {
-  return !$('view').hidden && !$('held').hidden && $('held').firstElementChild;
+  return !$('view').hidden && !$('held').hidden && $('held').lastElementChild;
 }
 
 function holding() {
@@ -5417,12 +5423,13 @@ document.addEventListener('keydown', (event) => {
 // Escape stops the turn, as in the full screen, but where it answers or closes the session's
 // prompt, or closes a dialog or the `/` menu.
 document.addEventListener('keydown', (event) => {
-  if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog[open]')) return;
+  if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || document.querySelector('dialog[open]')) return;
   const pane = heldPane();
   if (pane) {
     if (event.target !== document.body && !$('view').contains(event.target)) return;
     event.preventDefault();
-    pane.escape();
+    // The pane with the focus, else the latest held: an approval held under an open tree is answered first.
+    ([...$('held').children].find((node) => node.contains(event.target)) || pane).escape();
     return;
   }
   const s = sessions.get(current);
