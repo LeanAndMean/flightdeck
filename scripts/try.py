@@ -96,15 +96,15 @@ KEYED = [
     (('TYPED-JOURNEY',), [[{'call': 'get_scramjet_user_input', 'arguments': {
         'type': 'confirm', 'message': 'Delete the notes?'}}],
         [{'text': 'Answered in words.'}]]),
-    (('OFFER-JOURNEY',), [[{'call': 'suggest_scramjet_next_steps', 'arguments': {'recommended_next_step': 1, 'next_steps': [
+    (('OFFER-JOURNEY',), [[{'call': 'handoff', 'arguments': {'recommended_next_step': 1, 'next_steps': [
         {'message': '/scramjet:troubleshoot STEP-JOURNEY', 'reason': 'Look into it', 'fresh_session': False},
-        {'message': '/scramjet:bug the banner', 'reason': 'Report it', 'fresh_session': True}]}}],
-        [{'text': 'Suggested.'}]]),
-    (('TEXT-STEP-JOURNEY',), [[{'call': 'suggest_scramjet_next_steps', 'arguments': {'next_steps': [
+        {'message': '/scramjet:bug the banner', 'reason': 'Report it', 'fresh_session': True}]}}]]),
+    # A tool name of half a phone's width or more first, for the phone's look at its heading.
+    (('TEXT-STEP-JOURNEY',), [[{'call': 'look_up_the_journey_notes', 'arguments': {'path': 'notes.txt'}}],
+                              [{'call': 'handoff', 'arguments': {'next_steps': [
         {'message': '/scramjet:bug the banner', 'reason': 'Report it', 'fresh_session': False},
-        {'message': 'Explain the change', 'reason': 'Say why', 'fresh_session': False}]}}],
-        [{'text': 'Suggested a text.'}]]),
-    (('STEP-JOURNEY',), [[{'text': 'The step ran.'}, {'call': 'report_scramjet_command_status', 'arguments': {
+        {'message': 'Explain the change', 'reason': 'Say why', 'fresh_session': False}]}}]]),
+    (('STEP-JOURNEY',), [[{'text': 'The step ran.'}, {'call': 'handoff', 'arguments': {
         'status': 'completed', 'summary': 'Ran.'}}]]),
     # Its command waits for the journey, which sees it running first.
     (('TERMINAL-AGAIN',), [[{'call': 'bash', 'arguments': {'command': 'while [ ! -e go-on ]; do sleep 0.1; done; ls'}}],
@@ -1842,7 +1842,10 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('#ask')).to_be_hidden()
         expect(other.locator('#prompt')).to_have_value('Explain the change')
         expect(other.locator('#prompt')).to_be_focused()
-        expect(other.locator('.item.agent').last).to_contain_text('Suggested a text.')
+        # Outside a command a `handoff` ends the turn (Scramjet 2.440.0): no reply after the step
+        # Scramjet's ACP sends as text.
+        expect(other.locator('#transcript .item').last).to_have_text(re.compile(r'^\s*Next: Explain the change'))
+        expect(other.locator('#transcript .item.tool').last.locator('.tool-name')).to_have_text('handoff')
         other.fill('#prompt', '')
         other.locator('#options select[data-option=model]').select_option('scripted/scripted')
         # Another machine, through home: a session there, a turn with its permission, a reload.
@@ -1994,7 +1997,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(page.locator('#where-machine')).to_be_visible()
         # A tool name of half the width or more: its title's later rows go back under the output, as
         # Scramjet's `indent_of`, rather than down a narrow column after the name.
-        long_name = page.locator('.tool > summary').filter(has_text='suggest_scramjet_next_steps').last
+        long_name = page.locator('.tool > summary').filter(has_text='look_up_the_journey_notes').last
         expect(long_name).to_be_visible()
         assert long_name.evaluate("(s) => s.querySelector('.name').getBoundingClientRect().left"
                                   " - s.getBoundingClientRect().left < s.querySelector('.tool-name').offsetWidth"), \

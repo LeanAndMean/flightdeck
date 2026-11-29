@@ -31,12 +31,11 @@ CASES = {
         [{'text': 'Ok.'}]],
     'confirm': [[{'call': 'get_scramjet_user_input', 'arguments': {'type': 'confirm', 'message': 'Delete the notes?'}}],
                 [{'text': 'Ok.'}]],
-    'suggest': [[{'text': 'Done with the notes.'}, {'call': 'suggest_scramjet_next_steps', 'arguments': {
+    'suggest': [[{'text': 'Done with the notes.'}, {'call': 'handoff', 'arguments': {
         'recommended_next_step': 1, 'next_steps': [
             {'message': '/scramjet:troubleshoot the cookie', 'reason': 'The change touched the cookie', 'fresh_session': True},
             {'message': '/scramjet:bug the banner wraps', 'reason': 'Report what you saw', 'fresh_session': False},
-            {'message': 'Explain the change', 'reason': 'Say why', 'fresh_session': False}]}}],
-        [{'text': 'Suggested.'}]],
+            {'message': 'Explain the change', 'reason': 'Say why', 'fresh_session': False}]}}]],
     'thinking': [[{'thinking': 'The user wants **the notes**.\nI should read `notes.txt` first.'},
                   {'text': 'I will read the notes.'}, {'call': 'read', 'arguments': {'path': 'notes.txt'}}],
                  [{'thinking': 'Four lines.'}, {'text': 'Read.'}]],
@@ -56,7 +55,7 @@ CASES = {
                {'call': 'read', 'arguments': {'path': 'missing.txt'}}],
               [{'text': 'The notes have **four lines**; `missing.txt` is not there.'}]],
     'status': [[{'text': 'The notes have four lines.'}]],
-    'command': [[{'text': 'Nothing looks wrong.'}, {'call': 'report_scramjet_command_status', 'arguments': {
+    'command': [[{'text': 'Nothing looks wrong.'}, {'call': 'handoff', 'arguments': {
         'status': 'completed', 'summary': 'Looked.'}}]],
 }
 
