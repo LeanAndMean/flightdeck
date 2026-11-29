@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.98.0 — 2026-11-29
+
+### Added
+
+- The session view follows the user's `look` setting where it is `panels`, as Scramjet's full screen draws it: blocks as bands padded a row above and below, with no rules; no `✦` before a reply or `!` before a notice, text a column in; a call's name, two spaces and its title, its time and `✓` or `✗` at the right; a compaction's or command's `[label]` before its heading. Every other look is drawn as the default `tinted`, as before. It changes as the setting does.
+
 ## 0.97.1 — 2026-11-29
 
 ### Fixed

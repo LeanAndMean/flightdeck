@@ -226,7 +226,8 @@ details > summary::-webkit-details-marker { display: none; }
 .tool .state { color: var(--dim); flex: none; order: -1; }
 /* The heading on the rule above: `─ ✓ name title ───`, `▸` in place of the first `─` while folded.
    A long title (a command line) takes two lines until the card is opened. */
-.tool > summary { display: flex; align-items: flex-start; gap: 1ch; container-type: inline-size; --lead: 4ch; }
+.tool > summary { display: flex; align-items: flex-start; gap: 1ch; container-type: inline-size;
+  --lead: calc(var(--name, -1ch) + 5ch); }
 .tool > summary::before { width: 1ch; flex: none; order: -2; }
 .tool:not([open]) > summary::before { content: '\25B8'; background: none; color: var(--edge); }
 .tool > summary::after { flex: 1 0 1ch; }
@@ -320,6 +321,31 @@ details > summary::-webkit-details-marker { display: none; }
 .shell .output .more { min-height: 0; font: inherit; color: var(--dim); }
 .shell .ended.failed { color: var(--bad); }
 .shell .ended.cancelled { color: var(--warn); }
+/* Scramjet's panels look, where the user's `look` is it: bands padded a row above and below, no
+   rules and no marks before replies or notices, text a column in; a call's name, two spaces, its
+   title, then its time and how it went at the right; a frame's `[label]` before its heading. */
+[data-look=panels] .item { padding-left: 1ch; }
+[data-look=panels] .item.banner { padding-left: 0; }
+[data-look=panels] .item.agent::before, [data-look=panels] .notice.warning::before,
+  [data-look=panels] .notice.error::before, [data-look=panels] .failed-turn::before { content: none; }
+[data-look=panels] .user { background: var(--user); padding: 1.35em 1ch 1.35em 3ch; }
+[data-look=panels] .user::before { left: 1ch; }
+[data-look=panels] .tool { padding: 1.35em 0 0; }
+[data-look=panels] .tool > summary { padding-right: 1ch; --lead: calc(var(--name, -2ch) + 3ch); }
+[data-look=panels] .tool > summary::before { margin-right: -1ch; }
+[data-look=panels] .tool > summary .tool-name { margin-right: 1ch; }
+[data-look=panels] .tool .state { order: 2; }
+[data-look=panels] .tool > summary .took::after { content: none; }
+[data-look=panels] .tool > pre.output:not(:empty), [data-look=panels] .tool > .children:not([hidden]) { margin-top: 1.35em; }
+[data-look=panels] .tool::after, [data-look=panels] .compaction::after, [data-look=panels] .sent::after,
+  [data-look=panels] .tool > summary::before, [data-look=panels] .tool > summary::after { background: none; }
+[data-look=panels] .compaction, [data-look=panels] .sent { padding: 1.35em 0 0; }
+[data-look=panels] .compaction .top, [data-look=panels] .sent .top { display: block; float: left; margin: 0 1ch 0 1ch; }
+[data-look=panels] .compaction .top::before, [data-look=panels] .compaction .top::after,
+  [data-look=panels] .sent .top::before, [data-look=panels] .sent .top::after { content: none; }
+[data-look=panels] .compaction .label::before, [data-look=panels] .sent .label::before { content: '['; }
+[data-look=panels] .compaction .label::after, [data-look=panels] .sent .label::after { content: ']'; }
+[data-look=panels] .sent .top:has(.label:empty) { display: none; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); font-size: 1em; }
 #status { padding: 0 1ch; color: var(--dim); min-height: 1.35em; }
 #status .spinner { color: var(--accent); }

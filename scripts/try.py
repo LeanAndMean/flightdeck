@@ -904,6 +904,24 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
                 radius = other.locator('#prompt-line').evaluate('n => getComputedStyle(n).borderTopLeftRadius')
                 assert (radius != '0px') == (name == 'boxed'), (name, radius)
             shot(other, 'bottom-' + name)
+        # The full screen's panels look, followed as the setting changes; any other look is tinted.
+        before = lambda selector: other.locator(selector).first.evaluate('n => getComputedStyle(n, "::before").content')
+        with open(settings_path, 'w') as file:
+            json.dump(dict(settings, look='panels'), file)
+        expect(other.locator('body')).to_have_attribute('data-look', 'panels')
+        assert before('.item.agent') == 'none', 'panels: no mark before a reply'
+        heading = other.locator('.tool.completed > summary').first
+        assert heading.locator('.state').evaluate('n => n.getBoundingClientRect().left') > \
+            heading.locator('.tool-name').evaluate('n => n.getBoundingClientRect().left'), 'panels: how it went at the right'
+        shot(other, 'look-panels')
+        for selector in ('.item.user', '.item.sent, .item.compaction'):
+            if other.locator(selector).count():
+                other.locator(selector).first.evaluate('n => n.scrollIntoView()')
+                shot(other, 'look-panels-' + selector.split('.')[2].strip(', '))
+        with open(settings_path, 'w') as file:
+            json.dump(dict(settings, look='cards'), file)
+        expect(other.locator('body')).to_have_attribute('data-look', 'tinted')
+        assert before('.item.agent') != 'none', 'tinted: a mark before a reply'
         with open(settings_path, 'w') as file:
             json.dump(settings, file)
         document = other.locator('.tool.completed').nth(4)

@@ -924,7 +924,7 @@ function tool(s, u, at) {
   const [input, output, children] = [node.children[1], node.children[2], node.children[3]];
   if (u.name) {
     toolName.textContent = u.name;
-    node.firstChild.style.setProperty('--lead', [...u.name].length + 5 + 'ch');
+    node.firstChild.style.setProperty('--name', [...u.name].length + 'ch');
   }
   if (u.kind) node.dataset.kind = u.kind;
   if (u.title) titleView(name, toolName.textContent, u.title);
@@ -5486,6 +5486,8 @@ function displayed(settings) {
   display = settings || null;
   showThinking();
   showBottom();
+  // The full screen's `look`: `panels` as it draws it, every other as the default `tinted`.
+  document.body.dataset.look = display && display.look === 'panels' ? 'panels' : 'tinted';
   if (!redraw) return;
   for (const node of document.querySelectorAll('.item.tool')) if (node.redraw) node.redraw();
 }
