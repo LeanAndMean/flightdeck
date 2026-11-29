@@ -10,7 +10,12 @@ Flightdeck 0.87.0. One program per machine holds a `scramjet acp` and serves the
 
 ## Current focus
 
-None recorded. The last, the session list's chains and sort (the author, 2026-11-23), finished in 0.78.0 (the first next candidate's last bullet); its filter matched to `/resume`'s search in 0.79.0, its sort in 0.80.0.
+**Catching up with Scramjet 2.446.0** (the author, 2026-11-29): Flightdeck was last verified against 2.331.0, and 115 releases have come since.
+
+1. **The journey first.** Against 2.446.0 it fails at `scripts/try.py`'s `Suggested a text.` check (seen 2026-11-29). Since 2.440.0 `report_scramjet_command_status` and `suggest_scramjet_next_steps` are one tool, `handoff`; the old names still run, but a call by either is shown as `handoff` (Scramjet's `src/agent/tools.rs`, `Call::parse`), and a `handoff` outside a command ends the turn, so the scripted reply after a suggestion never comes. Move the scripted cases in `try.py` and `compare.py` (`OFFER-JOURNEY`, `TEXT-STEP-JOURNEY`, `STEP-JOURNEY`, `suggest`, `command`) to `handoff` with no reply after a suggestion, and give the phone check of a long tool name (`try.py`, `long_name`) another tool of half the width or more. `get_command` (2.441.0, formerly `delegate`) is used nowhere here. The ACP `next_step` request is unchanged, so this needs nothing from Scramjet.
+2. **Then the sweep:** read Scramjet's `CHANGELOG.md` from 2.333.0 to 2.447.0 for what bears on the session view or `scramjet acp`, list each difference under the first next candidate, and close them most useful first. Seen in the changelog but not yet checked in the page: `/tree` no longer asks whether to summarize (Shift+S and Shift+P instead; 2.431.0), where the page's dialog copies that question; Escape before any reply puts the prompt back in the editor (2.431.0); new typed commands `/effort`, `/theme`, `/goal` and `/loop` (2.358.0–2.371.0); Ctrl+Z and Ctrl+Y undo and redo, Ctrl+Q quotes a selection (2.444.0, 2.445.0; the Emacs-keys note below counts Ctrl+Y as yank); Scramjet's own logo in the banner (2.335.9); a `!!` command's block dim (2.340.4); `/copy N` and `.txt` export taken out (2.421.0).
+
+The last focus, the session list's chains and sort (the author, 2026-11-23), finished in 0.78.0 (the first next candidate's last bullet); its filter matched to `/resume`'s search in 0.79.0, its sort in 0.80.0.
 
 The session view as Scramjet 2.290.0's defaults draw it (`tinted`, `bar`, `scramjet-dark` and `scramjet-light`; the author, 2026-11-20) finished in 0.68.1: what remains different is under the first next candidate.
 
@@ -81,7 +86,7 @@ What `scramjet acp` lacks, for the author to take to Scramjet; Flightdeck builds
 
 ## Open questions
 
-- The `Choice:` trailers in Flightdeck's history not yet reviewed by the author: 221 to 0.85.0, of which the steers of 2026-11-19, 2026-11-20 and 2026-11-23 (two) reviewed 32 (their `Reviewed:` trailers), so 189 wait. Next time, in this order: the rest since tinted (0.65.0–0.85.0; 0.67.0's folding `▸` and margins, 0.69.0's no time for replayed calls, 0.77.0's field always shown among them), the shell's (0.55.0–0.64.0, about 40, deferred by the author on 2026-11-23: offer them as one sweep), 74 of 0.24.0–0.54.0 (many made against panels and pi and superseded by the tinted work: sort those out for one confirmation), and the first ones (0.1.0–0.23.0; 0.1.0's foundations are still the agent's own decisions in `docs/DESIGN.md`). Not blocking. `git log --format='%h %s%n%(trailers:key=Choice)'`.
+- The `Choice:` trailers in Flightdeck's history not yet reviewed by the author: 238 to 0.91.0, of which the steers of 2026-11-19, 2026-11-20 and 2026-11-23 (two) reviewed 32 (their `Reviewed:` trailers), so 206 wait (the steer of 2026-11-29 reviewed none). Next time, in this order: the rest since tinted (0.65.0–0.85.0; 0.67.0's folding `▸` and margins, 0.69.0's no time for replayed calls, 0.77.0's field always shown among them), the shell's (0.55.0–0.64.0, about 40, deferred by the author on 2026-11-23: offer them as one sweep), 74 of 0.24.0–0.54.0 (many made against panels and pi and superseded by the tinted work: sort those out for one confirmation), and the first ones (0.1.0–0.23.0; 0.1.0's foundations are still the agent's own decisions in `docs/DESIGN.md`). Not blocking. `git log --format='%h %s%n%(trailers:key=Choice)'`.
 
 ## Retired
 
