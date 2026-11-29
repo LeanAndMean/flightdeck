@@ -33,7 +33,7 @@
 body { margin: 0; background: var(--bg); color: var(--fg); height: 100dvh; display: flex; flex-direction: column; }
 body:not(.in) header { display: none; }
 header { display: flex; align-items: center; gap: 1ch; padding: .35em 1ch; border-bottom: 1px solid var(--rule); }
-/* The phone's bar: back to the overview, where this is, `? N` when anything waits. */
+/* The phone's bar: back to the rail, where this is, `? N` when anything waits. */
 #where { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #where-machine { min-height: 0; color: var(--accent); }
 #where-machine::after { content: ' \203A '; color: var(--dim); }
@@ -145,31 +145,10 @@ li.session.treed .where { grid-column: 3 / 5; }
 li.session.chain .mark { color: var(--dim); }
 .notify-row:not([hidden]), #thinking-row { display: flex; align-items: baseline; gap: 1ch; color: var(--dim); }
 .notify-note { color: var(--dim); }
-/* The overview, a place of its own at `#/`: every machine's sessions, those waiting for the user
-   first, then those working and those open; starting a session on any machine; the machines. */
-#overview { flex: 1; padding: .2em 1ch 1em; overflow: auto; }
-#overview[hidden] { display: none; }
-#overview > * { max-width: 100ch; }
-#overview > h2:first-child { margin-top: .8em; }
-#overview h2.waiting { color: var(--warn); }
-#overview h2:has(+ ul:empty) { display: none; }
-#overview li.session .state { color: var(--dim); white-space: nowrap; }
-#overview li.session.waiting .mark, #overview li.session.waiting .state { color: var(--warn); }
-#overview li.session.failed .mark, #overview li.session.failed .state { color: var(--bad); }
-#overview li.session.done .mark { color: var(--good); }
-#overview li.session.idle .mark, #overview li.session.stopped .mark { color: var(--dim); }
-#overview li.session .where { display: flex; direction: ltr; gap: 1ch; }
-#overview li.session .where .machine { flex: none; color: var(--accent); }
-#overview li.session .where .path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; }
-#overview li.session .asks { color: var(--warn); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#overview li.session .doing { color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#overview li.session .where .tag { flex: none; font-size: inherit; }
-#overview li.session .note { grid-column: 2 / 4; color: var(--dim); }
-#machines li.session .mark.up { color: var(--good); }
-#machines li.session .mark.down { color: var(--bad); }
-#machines li.session .name { color: var(--accent); }
-#machines li.session .where { direction: ltr; white-space: normal; }
-#machines li.session.down .where { color: var(--bad); white-space: normal; }
+/* `#/` from 900px, the rail beside it: a start form on any machine. */
+#home { flex: 1; padding: .2em 2ch 1em; overflow: auto; display: none; }
+#home > * { max-width: 100ch; }
+#home .lead { color: var(--dim); margin: .8em 0; }
 /* A machine's place at `#/m/<machine>`: the list beside a session, with what belongs to the
    machine besides (its line, usage, providers, settings) where no session is chosen. */
 body:not(.machine) #machine-line, body:not(.machine) #machine-more { display: none; }
@@ -456,9 +435,13 @@ dialog h2, #held h2 { color: var(--accent); font-weight: bold; margin: 0 0 .8em;
 #ask-buttons { flex-wrap: wrap; margin-top: .8em; }
 /* On a phone the answers fill each line they wrap onto, rather than trailing off to the right. */
 @media (max-width: 600px) { #ask-buttons > button { flex: 1 1 auto; } }
-/* The rail, from 900px beside every place: what waits on any machine, then each machine's open
-   sessions; the header and its machine choice give way to it. */
+/* The rail, from 900px beside every place and a phone's `#/`: what waits on any machine, then
+   each machine's open sessions, then this browser's settings; from 900px the header gives way to it. */
 #rail, #crumbs { display: none; }
+@media (max-width: 899.98px) {
+  body.in.at-rail #rail { display: flex; flex-direction: column; flex: 1; min-height: 0; border-right: 0; }
+  #rail > #brand { display: none; }
+}
 #rail { overflow: auto; border-right: 1px solid var(--rule); padding: .4em 2ch 1em 1ch; }
 #brand { color: var(--accent); font-weight: bold; border: 0; background: none; padding: 0; min-height: 0; margin: .2em 0; }
 #brand .tri { color: var(--heading); }
@@ -471,19 +454,23 @@ dialog h2, #held h2 { color: var(--accent); font-weight: bold; margin: 0 0 .8em;
 #rail h2 .down { color: var(--bad); font-size: .8em; }
 #rail h2 > * { order: 0; }
 #rail h2 > button.new { order: 2; padding: 0 .7ch; }
-:is(#rail, #open) li.session { grid-template-columns: 2ch minmax(0, 1fr) auto auto; }
-:is(#rail, #open) li.session .age { color: var(--dim); font-size: .9em; }
-:is(#rail, #open) li.session .where, :is(#rail, #open) li.session .asks { grid-column: 2 / 5; }
-:is(#rail, #open) li.session .where { display: flex; direction: ltr; gap: 1ch; }
-:is(#rail, #open) li.session .where .tag { flex: none; font-size: inherit; }
-:is(#rail, #open) li.session .where .path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; }
-:is(#rail, #open) li.session .asks { color: var(--warn); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-:is(#rail, #open) li.session.waiting .mark { color: var(--warn); }
-:is(#rail, #open) li.session.failed .mark { color: var(--bad); }
-:is(#rail, #open) li.session.done .mark { color: var(--good); }
-:is(#rail, #open) li.session.idle .mark, :is(#rail, #open) li.session.stopped .mark { color: var(--dim); }
+#rail li.session { grid-template-columns: 2ch minmax(0, 1fr) auto auto; }
+#rail li.session .age { color: var(--dim); font-size: .9em; }
+#rail li.session .where, #rail li.session .asks, #rail li.session .doing { grid-column: 2 / 5; }
+#rail li.session .where { display: flex; direction: ltr; gap: 1ch; }
+#rail li.session .where .tag { flex: none; font-size: inherit; }
+#rail li.session .where .state { flex: none; }
+#rail li.session.stopped .where .state { color: var(--bad); }
+#rail li.session .where .path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; }
+#rail li.session .asks { color: var(--warn); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#rail li.session .doing { color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#rail li.session.running .mark { color: var(--accent); }
+#rail li.session.waiting .mark { color: var(--warn); }
+#rail li.session.failed .mark { color: var(--bad); }
+#rail li.session.done .mark { color: var(--good); }
+#rail li.session.idle .mark, #rail li.session.stopped .mark { color: var(--dim); }
 #rail .machine .reason { margin: 0 0 0 2.5ch; }
-#rail-foot { display: flex; align-items: baseline; gap: 2ch; margin-top: auto; padding-top: .6em; border-top: 1px solid var(--rule); }
+#rail-foot { display: flex; flex-wrap: wrap; align-items: baseline; gap: .4em 2ch; margin-top: auto; padding-top: .6em; border-top: 1px solid var(--rule); }
 #rail-foot .signout { margin-left: auto; }
 #crumbs { padding: .35em 1ch; border-bottom: 1px solid var(--rule); white-space: nowrap; gap: 2ch; align-items: baseline; }
 #crumbs-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -508,13 +495,13 @@ dialog h2, #held h2 { color: var(--accent); font-weight: bold; margin: 0 0 .8em;
   :root { font-size: 13.5px; }
   body.in { display: grid; grid-template-columns: 40ch minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
   body.in header, #elsewhere { display: none; }
-  body.in #rail { display: flex; flex-direction: column; grid-column: 1; grid-row: 1; }
+  body.in #rail { display: flex; flex-direction: column; grid-column: 1; grid-row: 1; border-right: 1px solid var(--rule); }
   #rail > * { flex: none; }
   #rail > #brand { align-self: flex-start; }
-  #overview .notify-row, #overview .notify-note, #overview .browser-foot { display: none; }
+  #home:not([hidden]) { display: block; }
   #crumbs { display: flex; }
-  main, #overview, #sessions, #panel { grid-column: 2; grid-row: 1; }
-  #overview, body.in.machine #sessions { padding: .2em 2ch 1em; }
+  main, #home, #sessions, #panel { grid-column: 2; grid-row: 1; }
+  body.in.machine #sessions { padding: .2em 2ch 1em; }
   body.in.machine #sessions > * { max-width: 100ch; }
 }
 @media (min-width: 1200px) {

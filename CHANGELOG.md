@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.101.0 — 2026-11-29
+
+### Changed
+
+- The rail is the one list of machines and their open sessions, and the overview is gone: on a phone the rail is the page's home at `#/`, across the screen under the bar, which its back and `? N` lead to; from 900px `#/` beside the rail is a start form (machine, project, Start). A working session's row says what it does now in place of its path; an exited agent's sessions say `agent exited`, a reopening one `reopening`. Hide the model's thinking is at the rail's foot beside Notify me and Sign out. A machine's place no longer lists its open sessions (the rail does), and says why it is not reached on its line.
+
 ## 0.100.0 — 2026-11-29
 
 ### Changed

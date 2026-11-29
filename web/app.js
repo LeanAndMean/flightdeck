@@ -29,9 +29,11 @@ let retry = null;
 let authMethods = [];
 // The sign-ins `New code` stopped to start again.
 const renewing = new Set();
-// Home's own name, which its address uses; and whether the overview's address is the one shown.
+// Home's own name, which its address uses; and whether the rail's own address `#/` is the one shown.
 let homeName = '';
-let atOverview = false;
+let atRail = false;
+// Why the shown machine is not reached, for its place's line.
+let machineError = null;
 let previous = null;
 let machineState = null;
 
@@ -94,7 +96,7 @@ function showLogin() {
   $('login').hidden = false;
   $('sessions').hidden = true;
   $('view').hidden = true;
-  $('overview').hidden = true;
+  $('home').hidden = true;
   if (source) source.close();
   $('token').focus();
 }
@@ -133,14 +135,14 @@ async function boot() {
   document.body.classList.toggle('many', peers.length > 0);
   let wanted = route();
   if (!wanted) {
-    // No address: on a desktop the session shown last in this browser, else the overview.
+    // No address: on a desktop the session shown last in this browser, else the rail's place.
     const last = localStorage.getItem('machine') || '';
     const on = peers.some((peer) => peer.name === last) ? last : '';
     const id = localStorage.getItem(on ? 'current@' + on : 'current');
     history.replaceState(null, '', id && window.innerWidth >= 900 ? address(on, id) : '#/');
     wanted = route();
   }
-  atOverview = wanted.machine === undefined;
+  atRail = wanted.machine === undefined;
   if (wanted.machine) choose(wanted.machine);
   else start(home);
 }
@@ -153,7 +155,7 @@ function keyed(key) {
   return machine ? key + '@' + machine : key;
 }
 
-// The page's places, each with an address, so back goes where the user came from: the overview
+// The page's places, each with an address, so back goes where the user came from: the rail's
 // `#/`, a machine `#/m/<machine>` and a session `#/m/<machine>/s/<session>`.
 function address(on, id) {
   if (on === undefined) return '#/';
@@ -161,7 +163,7 @@ function address(on, id) {
   return id ? place + '/s/' + encodeURIComponent(id) : place;
 }
 
-// The address shown as {machine, session}: machine '' for home, undefined for the overview;
+// The address shown as {machine, session}: machine '' for home, undefined for the rail's place;
 // null when it names no place (none, a sign-in token, an unknown machine).
 function route() {
   const parts = location.hash.split('/');
@@ -195,9 +197,9 @@ function go(hash) {
 // The place the address names shown: its machine chosen first, whose start shows its session.
 function follow() {
   const wanted = route();
-  if (!wanted) return mark(atOverview ? '#/' : address(machine, current), true);
-  atOverview = wanted.machine === undefined;
-  if (!atOverview && wanted.machine !== machine) return choose(wanted.machine);
+  if (!wanted) return mark(atRail ? '#/' : address(machine, current), true);
+  atRail = wanted.machine === undefined;
+  if (!atRail && wanted.machine !== machine) return choose(wanted.machine);
   if (!wanted.session) return showList();
   if (!sessions.has(wanted.session)) return showList(true);
   select(wanted.session);
@@ -234,12 +236,14 @@ function unreachable(message) {
   document.body.classList.add('in');
   machineState = null;
   $('login').hidden = true;
+  $('home').hidden = !atRail;
   $('view').hidden = true;
-  $('sessions').hidden = atOverview;
-  document.body.classList.toggle('machine', !atOverview);
-  if (!atOverview) renderMachine();
+  $('sessions').hidden = atRail;
+  document.body.classList.toggle('at-rail', atRail);
+  document.body.classList.toggle('machine', !atRail);
+  machineError = message;
+  if (!atRail) renderMachine();
   $('link').className = 'down';
-  $('open').replaceChildren(el('li', 'error', message));
   $('saved').replaceChildren();
   nextAsk();
   gatherSoon();
@@ -253,6 +257,7 @@ function start(state) {
   $('login').hidden = true;
   $('title').textContent = $('title').dataset.machine = machine || state.machine;
   machineState = state;
+  machineError = null;
   project = state.project;
   agentInfo = state.agent || null;
   homeDir = state.home || null;
@@ -1339,33 +1344,10 @@ function sessionRow(title, cwd, when, chain) {
   return row;
 }
 
-// The sessions open on the shown machine, as the rail has them: state mark, name, age, where.
-function renderOpen() {
-  if (!machineState) return;
-  const gathered = (overview.machines || []).find((m) => m.name === machine && !m.state.error);
-  const read = new Map((gathered || {state: machineState}).state.sessions.map((s) => [s.sessionId, s]));
-  const list = $('open');
-  list.replaceChildren();
-  for (const s of sessions.values()) {
-    const known = read.get(s.id) || {};
-    const request = [...asked.values()].find((a) => a.params && a.params.sessionId === s.id);
-    const watched = s.watched !== null;
-    const state = stateOf({...known, running: s.running, question: s.question}, request);
-    const item = railRow({machine, s: {sessionId: s.id, cwd: s.cwd, title: s.title, updated: known.updated},
-      state, terminal: watched ? s.watched : null, watching: watched}, null);
-    if (state.asks) item.append(el('div', 'asks', state.asks));
-    item.onclick = () => select(s.id);
-    list.append(item);
-  }
-  $('open-count').textContent = sessions.size ? String(sessions.size) : '';
-  if (!sessions.size) list.append(el('li', 'empty', 'None yet.'));
-}
-
 function renderList() {
-  renderOpen();
   renderSaved();
   const s = sessions.get(current);
-  $('title').textContent = s ? name(s) : atOverview ? 'Overview' : $('title').dataset.machine || $('title').textContent;
+  $('title').textContent = s ? name(s) : atRail ? 'Flightdeck' : $('title').dataset.machine || $('title').textContent;
   renderCrumbs(s);
   renderPanel();
   renderRail();
@@ -1385,32 +1367,29 @@ function renderCrumbs(s) {
   line.replaceChildren(place, ' ', where, el('span', 'dim', ' \u203A '), el('b', '', name(s)));
 }
 
-// Every machine reached through home, its open sessions and today's cost, read from each one's
-// state every 5 seconds for the rail and the overview; the cost, which reads the saved sessions,
-// once a minute while the overview is in sight.
-const overview = {timer: 0, soon: 0, reading: 0, machines: null, costs: new Map()};
+// Every machine reached through home and its open sessions, read from each one's state every 5
+// seconds for the rail.
+const gathered = {timer: 0, soon: 0, reading: 0, machines: null};
 
 function gatherSoon() {
-  clearTimeout(overview.soon);
-  overview.soon = setTimeout(gather, 300);
+  clearTimeout(gathered.soon);
+  gathered.soon = setTimeout(gather, 300);
 }
 
 async function gather() {
-  clearTimeout(overview.soon);
-  clearTimeout(overview.timer);
-  overview.timer = setTimeout(gather, 5000);
+  clearTimeout(gathered.soon);
+  clearTimeout(gathered.timer);
+  gathered.timer = setTimeout(gather, 5000);
   if (document.hidden || !document.body.classList.contains('in')) return;
-  const reading = ++overview.reading;
+  const reading = ++gathered.reading;
   const names = [''].concat(peers.map((peer) => peer.name));
   const states = await Promise.all(names.map((on) =>
     api(baseOf(on) + '/state').catch((error) => ({error: {message: error.message}}))));
-  if (reading !== overview.reading) return;
-  overview.machines = names.map((on, i) => ({name: on, state: states[i]}));
+  if (reading !== gathered.reading) return;
+  gathered.machines = names.map((on, i) => ({name: on, state: states[i]}));
   placed(states[names.indexOf(machine)]);
-  renderOverview();
   renderRail();
-  renderOpen();
-  if (!$('overview').hidden) for (const m of overview.machines) if (!m.state.error) readCost(m.name);
+  if (atRail) renderStart();
 }
 
 // The shown machine's state as its stream has it now, so the rail need not wait for the next read.
@@ -1426,13 +1405,13 @@ function liveState(state) {
 // then each machine under its name, its open sessions a line each, or why it is not reached.
 function renderRail() {
   // Until every machine is read, the shown one alone.
-  const machines = overview.machines || (machineState ? [{name: machine, state: machineState}] : null);
+  const machines = gathered.machines || (machineState ? [{name: machine, state: machineState}] : null);
   if (!machines) return;
   const several = machines.length > 1;
   const waiting = [];
   const blocks = machines.map((m) => {
     const label = m.name || m.state.machine || homeName;
-    const shown = m.name === machine && !atOverview;
+    const shown = m.name === machine && !atRail;
     const state = m.name === machine && machineState && !m.state.error ? liveState(m.state) : m.state;
     const block = el('section', 'machine');
     const head = el('h2');
@@ -1479,7 +1458,7 @@ function renderRail() {
 // The phone's bar, and in a session the first wait elsewhere above its status line.
 function renderBar(waiting, several) {
   const s = sessions.get(current);
-  $('back').hidden = atOverview;
+  $('back').hidden = atRail;
   $('more').hidden = !s;
   $('where-machine').hidden = !s || !several;
   $('where-machine').textContent = machine || homeName;
@@ -1521,9 +1500,16 @@ function railRow(row, asks) {
     item.append(close);
   }
   item.append(el('span', 'age', s.updated ? age(s.updated) : ''));
-  if (asks === null) {
+  const a = s.activity;
+  if (asks === null && row.state.key === 'running' && a) {
+    const left = a.until ? ' ' + Math.max(0, Math.ceil((a.until - Date.now()) / 1000)) + 's' : elapsed(a.since);
+    item.append(el('div', 'doing', a.what + left));
+    item.lastChild.title = a.what;
+  } else if (asks === null) {
     const where = el('div', 'where');
     if (row.terminal) where.append(el('span', 'tag', heldBy(row.terminal, 'terminal')));
+    // Words that ask for something: an exited agent's session to reopen, or one reopening.
+    if (row.state.word === 'agent exited' || row.state.word === 'reopening') where.append(el('span', 'state', row.state.word));
     const path = el('span', 'path');
     path.append(el('bdi', '', s.cwd));
     path.lastChild.dir = 'ltr';
@@ -1547,17 +1533,6 @@ function focusStart() {
   starting = false;
   $('cwd').focus();
   $('cwd').select();
-}
-
-function readCost(on) {
-  const known = overview.costs.get(on);
-  if (known && Date.now() - known.at < 60000) return;
-  overview.costs.set(on, {at: Date.now(), today: known ? known.today : null});
-  api(baseOf(on) + '/rpc', {method: EXT + 'usage', params: {}}).then((reply) => {
-    if (!reply.result) return;
-    overview.costs.get(on).today = reply.result.today;
-    renderOverview();
-  }, () => {});
 }
 
 const firstLine = (text) => (typeof text === 'string' ? text.trim().split('\n')[0] : '');
@@ -1606,7 +1581,7 @@ function terminalState(t) {
   return {key: 'idle', mark: '\u00B7', word: 'open'};
 }
 
-// Each machine's open sessions as the overview's rows: Flightdeck's, then its terminals' and other clients'.
+// Each machine's open sessions as the rail's rows: Flightdeck's, then its terminals' and other clients'.
 function sessionRows(m) {
   const rows = [];
   const label = m.name || m.state.machine;
@@ -1625,94 +1600,16 @@ function sessionRows(m) {
   return rows;
 }
 
-function overviewRow(row, several) {
-  const s = row.s;
-  const title = name({id: s.sessionId, title: s.title, cwd: s.cwd});
-  const item = el('li', 'session ' + row.state.key);
-  item.append(el('span', 'mark', row.state.mark), el('div', 'name', title), el('span', 'state', row.state.word));
-  item.children[1].title = title;
-  const where = el('div', 'where');
-  if (several) where.append(el('span', 'machine', row.label));
-  const path = el('span', 'path');
-  path.append(el('bdi', '', s.cwd + (s.updated ? ' \u00B7 ' + age(s.updated) : '')));
-  path.lastChild.dir = 'ltr';
-  where.append(path);
-  where.title = row.label + ': ' + s.cwd + (s.updated ? '\n' + new Date(s.updated).toLocaleString() : '');
-  item.append(where);
-  if (row.state.asks) {
-    item.append(el('div', 'asks', row.state.asks));
-    item.lastChild.title = row.state.asks;
-  } else if (row.state.key === 'running' && s.activity) {
-    const a = s.activity;
-    const left = a.until ? ' ' + Math.max(0, Math.ceil((a.until - Date.now()) / 1000)) + 's' : elapsed(a.since);
-    item.append(el('div', 'doing', a.what + left));
-    item.lastChild.title = s.activity.what;
-  }
-  if (row.machine === machine && s.sessionId === previous) item.classList.add('current');
-  if (row.terminal) {
-    item.classList.add('terminal');
-    where.prepend(el('span', 'tag', heldBy(row.terminal, 'terminal')));
-    item.onclick = () => watchTerminal(row.machine, row.terminal).catch(report);
-  } else {
-    item.onclick = () => opened({machine: row.machine, session: s.sessionId});
-  }
-  return item;
-}
-
-function machineRow(m, open) {
-  const label = m.name || (m.state.machine || homeName);
-  const item = el('li', 'session ' + (m.state.error ? 'down' : 'up'));
-  item.append(el('span', 'mark ' + (m.state.error ? 'down' : 'up'), '\u25CF'), el('span', 'name', label),
-    el('span', 'state', m.state.error ? 'not reached' : m.name ? '' : 'home'));
-  if (m.state.error) {
-    item.append(el('div', 'where', 'Not reached: ' + m.state.error.message + '. Trying again.'));
-  } else {
-    const parts = [open + ' open'];
-    const cost = overview.costs.get(m.name);
-    if (cost && cost.today) parts.push('today ' + dollars(cost.today));
-    if (m.state.agent && m.state.agent.version) parts.push('Scramjet ' + m.state.agent.version);
-    if (m.state.version) parts.push('Flightdeck ' + m.state.version);
-    item.append(el('div', 'where', parts.join(' \u00B7 ')));
-  }
-  item.onclick = () => go(address(m.name));
-  return item;
-}
-
-function renderOverview() {
-  const machines = overview.machines;
-  if (!machines) return;
-  const several = machines.length > 1;
-  const lists = {waiting: [], working: [], idle: []};
-  const counts = new Map();
-  for (const m of machines) {
-    if (m.state.error) continue;
-    const rows = sessionRows(m);
-    counts.set(m.name, rows.length);
-    for (const row of rows) {
-      const list = row.state.key === 'waiting' ? 'waiting' : row.state.key === 'running' ? 'working' : 'idle';
-      lists[list].push(row);
-    }
-  }
-  for (const [id, rows] of Object.entries(lists)) {
-    rows.sort((a, b) => (b.s.updated || 0) - (a.s.updated || 0));
-    $(id).replaceChildren(...rows.map((row) => overviewRow(row, several)));
-    $(id + '-count').textContent = rows.length ? String(rows.length) : '';
-  }
-  $('none-open').hidden = Object.values(lists).some((rows) => rows.length);
-  $('machines').replaceChildren(...machines.map((m) => machineRow(m, counts.get(m.name) || 0)));
-  $('machines-count').textContent = several ? String(machines.length) : '';
-  renderStart();
-}
-
 function stateOn(on) {
-  const m = overview.machines && overview.machines.find((known) => known.name === on);
+  const m = gathered.machines && gathered.machines.find((known) => known.name === on);
   return m && !m.state.error ? m.state : null;
 }
 
 // The start form's machines, the one shown first chosen; its projects, the chosen machine's.
 function renderStart() {
+  if (!gathered.machines) return;
   const picker = $('start-machine');
-  const reached = overview.machines.filter((m) => !m.state.error);
+  const reached = gathered.machines.filter((m) => !m.state.error);
   const names = reached.map((m) => m.name);
   if (picker.dataset.names !== JSON.stringify(names)) {
     const chosen = picker.dataset.names ? picker.value : machine;
@@ -2197,15 +2094,16 @@ function showList(replace) {
   if (current) previous = current;
   current = null;
   localStorage.removeItem(keyed('current'));
-  mark(atOverview ? '#/' : address(machine), replace);
+  mark(atRail ? '#/' : address(machine), replace);
   $('view').hidden = true;
-  $('sessions').hidden = atOverview;
-  $('overview').hidden = !atOverview;
-  document.body.classList.toggle('overview', atOverview);
-  document.body.classList.toggle('machine', !atOverview);
+  $('sessions').hidden = atRail;
+  $('home').hidden = !atRail;
+  document.body.classList.toggle('at-rail', atRail);
+  document.body.classList.toggle('machine', !atRail);
   renderList();
-  if (!atOverview) renderMachine();
-  if (starting && !atOverview) focusStart();
+  if (atRail) renderStart();
+  else renderMachine();
+  if (starting && !atRail) focusStart();
   nextAsk();
 }
 
@@ -2217,7 +2115,7 @@ function renderMachine() {
   const state = machineState;
   const line = $('machine-line');
   const parts = [machine ? '' : 'home'];
-  if (!state) parts.push('not reached');
+  if (!state) parts.push('not reached' + (machineError ? ': ' + machineError : ''));
   else {
     if (state.agent && state.agent.version) parts.push('Scramjet ' + state.agent.version);
     if (state.version) parts.push('Flightdeck ' + state.version);
@@ -2313,12 +2211,12 @@ async function select(id, keepList) {
     restoreDraft(id);
   }
   current = id;
-  atOverview = false;
+  atRail = false;
   localStorage.setItem(keyed('current'), id);
   mark(address(machine, id), keepList);
   $('view').hidden = false;
-  $('overview').hidden = true;
-  document.body.classList.remove('overview', 'machine');
+  $('home').hidden = true;
+  document.body.classList.remove('at-rail', 'machine');
   $('sessions').hidden = true;
   $('transcript').replaceChildren(s.view, s.queue);
   renderList();
@@ -2901,7 +2799,7 @@ function seen() {
   badge();
 }
 
-// The overview's and the rail's checkboxes, kept alike.
+// Every notify checkbox, kept alike.
 function notifyNote(text) {
   for (const note of document.querySelectorAll('.notify-note')) note.textContent = text;
 }
@@ -2928,7 +2826,7 @@ async function setNotify(on) {
 }
 
 // The shown session's requests, one at a time, and any naming no session; the others wait in the
-// rail, the overview and the line above the status.
+// rail, the phone's `? N` and the line above the status.
 function nextAsk() {
   badge();
   refreshStatus();
