@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.98.1 — 2026-11-29
+
+### Fixed
+
+- Each session keeps its own unsent text and images, as two terminals do: switching sessions no longer carries the message box's draft or attachments into the next one, an untouched session starts empty, and coming back restores its draft (issue #2). A send that fails, or a prompt the turn stopped before the agent took it, goes back to its own session's draft when another is shown.
+
 ## 0.98.0 — 2026-11-29
 
 ### Added

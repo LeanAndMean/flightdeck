@@ -463,6 +463,7 @@ function live(event) {
   }
   if (event.kind === 'closed') {
     sessions.delete(id);
+    drafts.delete(draftKey(id));
     if (current === id) showList(true);
     renderList();
     return;
@@ -538,6 +539,10 @@ function renamed(id, next) {
     sessions.delete(id);
     old.id = next;
     sessions.set(next, old);
+    if (drafts.has(draftKey(id))) {
+      drafts.set(draftKey(next), drafts.get(draftKey(id)));
+      drafts.delete(draftKey(id));
+    }
     if (current === id) {
       current = next;
       localStorage.setItem(keyed('current'), next);
@@ -646,9 +651,7 @@ function unqueued(s, event) {
   sent.node.remove();
   s.view.append(el('div', 'item notice', 'Not sent: the turn stopped before the agent took it.'));
   // Live only: a page replaying the history leaves the box as it is.
-  if (!s.loading && s.id === current && !$('prompt').value) {
-    $('prompt').value = blocks((sent.prompt || []).filter((block) => block.type === 'text'));
-  }
+  if (!s.loading) putBack(s.id, blocks((sent.prompt || []).filter((block) => block.type === 'text')));
 }
 
 function message(s, m, at) {
@@ -2302,7 +2305,10 @@ $('reload-settings').onclick = async () => {
 async function select(id, keepList) {
   const s = sessions.get(id);
   if (!s) return;
-  if (id !== current) leave();
+  if (id !== current) {
+    leave();
+    restoreDraft(id);
+  }
   current = id;
   atOverview = false;
   localStorage.setItem(keyed('current'), id);
@@ -3326,15 +3332,13 @@ $('prompt-form').onsubmit = async (event) => {
   renderAttached();
   const prompt = text.trim() ? [{type: 'text', text}] : [];
   for (const image of images) prompt.push({type: 'image', mimeType: image.mimeType, data: image.data});
+  const to = current;
   try {
-    if (typed) await typed.run(current);
-    else if (follow) await rpc('session/prompt', {sessionId: current, prompt, _meta: {[META]: {queue: 'followUp'}}});
-    else await rpc('session/prompt', {sessionId: current, prompt});
+    if (typed) await typed.run(to);
+    else if (follow) await rpc('session/prompt', {sessionId: to, prompt, _meta: {[META]: {queue: 'followUp'}}});
+    else await rpc('session/prompt', {sessionId: to, prompt});
   } catch (error) {
-    if ($('prompt').value) return report(error);
-    $('prompt').value = text;
-    attached = images.concat(attached);
-    renderAttached();
+    putBack(to, text, images);
     report(error);
   }
 };
@@ -4861,10 +4865,13 @@ const IMAGE_BYTES = 1500000;
 const IMAGE_SIDE = 2048;
 
 async function attach(files) {
+  const to = current;
   for (const file of files) {
     if (!file.type.startsWith('image/')) continue;
     try {
-      attached.push(await fitted(file));
+      const image = await fitted(file);
+      if (to === current) attached.push(image);
+      else putBack(to, '', [image]);
     } catch (error) {
       report(new Error('Cannot attach ' + (file.name || 'the image') + ': ' + (error.message || 'not an image this browser reads')));
     }
@@ -5153,10 +5160,42 @@ function settleLeft(s) {
   }
 }
 
+// Each session's unsent text and images, as two terminals keep their own.
+const drafts = new Map();
+
+function draftKey(id) {
+  return machine + '\n' + id;
+}
+
+function restoreDraft(id) {
+  const draft = drafts.get(draftKey(id));
+  drafts.delete(draftKey(id));
+  browsing = null;
+  $('prompt').value = draft ? draft.text : '';
+  attached = draft ? draft.images : [];
+  renderAttached();
+}
+
+// Puts what a failed or stopped send held back in the session's box, or its draft when another
+// session is shown; text already there is kept.
+function putBack(id, text, images = []) {
+  if (id === current) {
+    if (text && !$('prompt').value) $('prompt').value = text;
+    attached = images.concat(attached);
+    renderAttached();
+    return;
+  }
+  const draft = drafts.get(draftKey(id)) || {text: '', images: []};
+  drafts.set(draftKey(id), {text: draft.text || text, images: images.concat(draft.images)});
+}
+
 function leave() {
   const s = sessions.get(current);
   if (!s) return;
   const key = machine + '\n' + current;
+  const text = $('prompt').value;
+  if (text || attached.length) drafts.set(key, {text, images: attached});
+  else drafts.delete(key);
   left = left.filter((earlier) => earlier.key !== key);
   left.push(unread(s) ? {key, past: own(s), s} : {key, past: own(s)});
 }
