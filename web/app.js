@@ -2946,6 +2946,7 @@ function show(key, request, s) {
   };
   const later = el('button', '', 'Later');
   later.type = 'button';
+  later.autofocus = true;
   later.onclick = () => { closeAsk(); later.blur(); };
   if (request.method === 'session/request_permission') permission(request.params, s, body, button);
   else if (request.method === 'elicitation/create') elicitation(request.params, body, button);
@@ -3159,6 +3160,13 @@ function nextStep(params, s, body, button) {
     if (model) model.addEventListener('change', shownFor);
     route.append(effort);
   }
+  // The full screen's `session:` line, for the selected step: the focused one, else the recommended.
+  const sessionLine = el('span', 'session');
+  let selected = null;
+  const showSession = () => {
+    const fresh = selected && selected.fresh;
+    sessionLine.textContent = 'session: ' + (fresh && fresh.checked ? 'fresh' : 'this one');
+  };
   params.steps.forEach((step, index) => {
     const command = step.message.startsWith('/');
     let fresh = !!step.freshSession;
@@ -3175,6 +3183,8 @@ function nextStep(params, s, body, button) {
     };
     const node = button('', reply, recommended);
     node.classList.add('step');
+    if (recommended || !selected) selected = node;
+    node.addEventListener('focus', () => { selected = node; showSession(); });
     // A text step goes into the message box unsent, as into the full screen's editor.
     if (!command && s && s.id === current) {
       const answer = node.onclick;
@@ -3190,12 +3200,16 @@ function nextStep(params, s, body, button) {
       const box = el('input');
       box.type = 'checkbox';
       box.checked = fresh;
-      box.onchange = () => { fresh = box.checked; label(); holding(); };
+      box.onchange = () => { fresh = box.checked; label(); holding(); showSession(); };
       flip.append(box, ' Fresh session');
       buttons.append(flip);
       node.fresh = box;
     }
   });
+  if (selected) {
+    route.append(sessionLine);
+    showSession();
+  }
   if (route.childNodes.length) buttons.append(route);
   if (params.autoselectMs) {
     const deadline = Date.now() + params.autoselectMs;

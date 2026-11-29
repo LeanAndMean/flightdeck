@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.93.0 — 2026-11-29
+
+### Added
+
+- The next-step list's `session: fresh` or `session: this one` line for the selected step, as the full screen's, beside its model and effort lines; the dialog opens on `Later` without first focusing the first step.
+
 ## 0.92.0 — 2026-11-29
 
 ### Changed
