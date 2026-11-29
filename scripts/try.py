@@ -907,6 +907,31 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.click('#send')
         expect(other.locator('.item.notice').last).to_have_text('Copied the last agent message.')
         assert clipboard() == SCRIPT[4][0]['text'], clipboard()
+        # Ctrl+Q as the full screen's: a reply selected whole quoted as its markdown on a line of
+        # its own, part of one as shown; copied too, and the browser's Ctrl+Z takes it back.
+        select = """node => {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          getSelection().removeAllRanges();
+          getSelection().addRange(range);
+        }"""
+        other.fill('#prompt', 'About this:')
+        # Blurred as a press in the conversation would.
+        other.locator('#prompt').blur()
+        answer.evaluate(select)
+        other.keyboard.press('Control+q')
+        quote = '\n'.join('> ' + line if line.strip() else '>' for line in SCRIPT[4][0]['text'].rstrip().split('\n'))
+        expect(other.locator('#prompt')).to_have_value('About this:\n' + quote + '\n\n')
+        expect(other.locator('#prompt')).to_be_focused()
+        assert other.evaluate('getSelection().isCollapsed')
+        other.wait_for_function('text => navigator.clipboard.readText().then((c) => c === text)', arg=SCRIPT[4][0]['text'].rstrip())
+        other.keyboard.press('Control+z')
+        expect(other.locator('#prompt')).to_have_value('About this:')
+        other.fill('#prompt', '')
+        answer.locator('p').first.click(click_count=3)
+        other.keyboard.press('Control+q')
+        expect(other.locator('#prompt')).to_have_value('> Second answer.\n\n')
+        other.fill('#prompt', '')
         failed = markdown_cases(other)
         assert not failed, '\n'.join(failed)
         shot(other, 'desktop')

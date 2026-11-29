@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.95.0 — 2026-11-29
+
+### Added
+
+- Ctrl+Q as Scramjet's: text selected in the conversation is copied and quoted in the message box at its cursor, each line after `> `, then a blank line to reply on; a reply selected whole comes as its markdown, part of one as shown.
+
 ## 0.94.0 — 2026-11-29
 
 ### Added

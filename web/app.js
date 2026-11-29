@@ -3718,6 +3718,7 @@ function hotkeySections() {
       ['Shift+Tab', 'Cycle thinking level'],
       ['Ctrl+L', 'Open model selector'],
       ['Ctrl+O', 'Toggle tool output expansion'],
+      ['Ctrl+Q', 'Quote the selected text in the prompt'],
       ['/', 'Slash commands'],
       ['@', "A file of the project"],
       ['!', 'Run bash command'],
@@ -5286,6 +5287,56 @@ document.addEventListener('keydown', (event) => {
   }
   if (follow) scrollDown();
 });
+
+// Ctrl+Q as the full screen's: the conversation's selection copied and quoted in the prompt at
+// its cursor, `> ` before each line, then a blank line to reply on.
+document.addEventListener('keydown', (event) => {
+  if (!event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || event.key.toLowerCase() !== 'q') return;
+  if (event.defaultPrevented || document.querySelector('dialog[open]')) return;
+  const s = sessions.get(current);
+  const selection = getSelection();
+  if (!s || $('view').hidden || !selection.rangeCount || selection.isCollapsed) return;
+  const range = selection.getRangeAt(0);
+  if (!s.view.contains(range.commonAncestorContainer)) return;
+  event.preventDefault();
+  const text = selectedText(s.view, range);
+  if (!text) return;
+  const prompt = $('prompt');
+  const {selectionStart: start, selectionEnd: end} = prompt;
+  const before = prompt.value.slice(0, start);
+  // The prompt focused already keeps the document's selection where it was until told.
+  selection.removeAllRanges();
+  prompt.focus();
+  prompt.setSelectionRange(start, end);
+  // Through the editing commands, so that the browser's Ctrl+Z takes it back.
+  document.execCommand('insertText', false, quoted(text, !before || before.endsWith('\n')));
+  copyText(text).catch(report);
+});
+
+// The text of `range` within the conversation `view`, each item's as shown but a reply's held
+// whole, which is its markdown.
+function selectedText(view, range) {
+  const pieces = [];
+  for (const node of view.children) {
+    if (!range.intersectsNode(node)) continue;
+    const whole = document.createRange();
+    whole.selectNodeContents(node);
+    const part = whole.cloneRange();
+    if (range.compareBoundaryPoints(Range.START_TO_START, whole) > 0) part.setStart(range.startContainer, range.startOffset);
+    if (range.compareBoundaryPoints(Range.END_TO_END, whole) < 0) part.setEnd(range.endContainer, range.endOffset);
+    const shown = part.toString();
+    const reply = node.classList.contains('agent') && shown.trim() === whole.toString().trim();
+    pieces.push(reply ? node.raw : shown);
+  }
+  return pieces.join('\n').replace(/^\n+|\s+$/g, '');
+}
+
+// `text` as a CommonMark quote, `> ` before each line and `>` for a blank one, then a blank
+// line; on a line of its own unless `atLineStart`.
+function quoted(text, atLineStart) {
+  const lines = text.split('\n').map((line) => line.trimEnd() ? '> ' + line : '>');
+  return (atLineStart ? '' : '\n') + lines.join('\n') + '\n\n';
+}
 
 // The full screen's list keys: Up and Down move round the steps or options, from the
 // recommended one, Tab flips the focused command step's session, Left and Right change a
