@@ -174,9 +174,13 @@ const markdown = (() => {
     if (ordered && parseInt(first[2], 10) !== 1) made.start = parseInt(first[2], 10);
     const listSpan = spans && spans.push([ats[i], ats[i]]) - 1;
     let loose = false;
+    const same = (line) => {
+      const match = ITEM.exec(line);
+      return match && /\d/.test(match[2]) === ordered && match[2].slice(-1) === marker;
+    };
     while (i < lines.length) {
       const match = ITEM.exec(lines[i]);
-      if (!match || /\d/.test(match[2]) !== ordered || match[2].slice(-1) !== marker) break;
+      if (!same(lines[i])) break;
       const indent = match[1].length + match[2].length + Math.min(Math.max(match[3].length, 1), 4);
       const body = [lines[i].slice(match[0].length)];
       const bodyAts = [ats[i] + match[0].length];
@@ -197,7 +201,7 @@ const markdown = (() => {
             while (i < next) add(i++, indent);
             continue;
           }
-          if (next < lines.length && ITEM.test(lines[next])) loose = true;
+          if (next < lines.length && same(lines[next])) loose = true;
           break;
         }
         const lead = /^\s*/.exec(line)[0].length;
@@ -216,14 +220,13 @@ const markdown = (() => {
       if (task) {
         body[0] = body[0].slice(task[0].length);
         bodyAts[0] += task[0].length;
-        entry.className = 'task';
-        entry.append(node('span', 'check', task[1] === ' ' ? '\u2610 ' : '\u2611 '));
+        entry.className = task[1] === ' ' ? 'task' : 'task done';
       }
       blocks(body, entry, bodyAts);
       made.append(entry);
       let next = i;
       while (next < lines.length && blank(lines[next])) next++;
-      if (next >= lines.length || !ITEM.test(lines[next])) break;
+      if (next >= lines.length || !same(lines[next])) break;
       i = next;
     }
     if (!loose) made.classList.add('tight');

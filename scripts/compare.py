@@ -82,6 +82,12 @@ CASES = {
         {'agent': 'reviewer', 'task': 'Look at the files (TASK-A)'},
         {'agent': 'nobody', 'task': 'Read the notes'}]}}], [{'text': 'The chain stopped.'}]],
     'status': [[{'text': 'The notes have four lines.'}]],
+    # A reply's Markdown beyond paragraphs and code.
+    'markdown': [[{'text': '# The notes\n\nThey have **four lines**, *one* of them `two`.\n\n## What each says\n\n'
+                            '- The first, `one`:\n  - opens the file\n  - and is short\n- The second follows it\n\n'
+                            '1. Read them\n2. Then [the docs](https://example.com/docs)\n\n'
+                            '> A quoted line, and a second sentence long enough to make it wrap past the edge of the screen here.\n\n'
+                            '---\n\n### Last\n\n- [x] done\n- [ ] not yet\n\nThat is ~~all~~ everything.'}]],
     # A project agent, which Scramjet asks about before it runs (`FILES` writes it).
     'local': [[{'call': 'subagent', 'arguments': {'agent': 'local', 'task': 'Look at the files (TASK-A)',
                                                   'agentScope': 'both'}}], [{'text': 'The local agent is done.'}]],
@@ -131,6 +137,8 @@ def term_html(text, light):
                     state['font-style'] = 'italic'
                 elif number == 4:
                     state['text-decoration'] = 'underline'
+                elif number == 9:
+                    state['text-decoration'] = 'line-through'
                 elif number == 22:
                     state.pop('font-weight', None)
                     state.pop('opacity', None)

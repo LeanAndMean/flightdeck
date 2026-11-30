@@ -169,8 +169,9 @@ MARKDOWN = [
     ('1. one\n  - under\n2. two', '<ol class="tight"><li><p>one</p><ul class="tight"><li><p>under</p></li></ul></li>'
      '<li><p>two</p></li></ol>'),
     ('3. three\n\n4. four', '<ol start="3"><li><p>three</p></li><li><p>four</p></li></ol>'),
-    ('- [ ] todo\n- [x] done', '<ul class="tight"><li class="task"><span class="check">\u2610 </span><p>todo</p></li>'
-     '<li class="task"><span class="check">\u2611 </span><p>done</p></li></ul>'),
+    # A list of another kind after a blank line leaves the first tight.
+    ('- a\n- b\n\n1. c', '<ul class="tight"><li><p>a</p></li><li><p>b</p></li></ul><ol class="tight"><li><p>c</p></li></ol>'),
+    ('- [ ] todo\n- [x] done', '<ul class="tight"><li class="task"><p>todo</p></li><li class="task done"><p>done</p></li></ul>'),
     ('> quoted\n> **more**', '<blockquote><p>quoted\n<strong>more</strong></p></blockquote>'),
     ('a\n\n---\n\nb', '<p>a</p><hr><p>b</p>'),
     ('| A | B |\n|:--|--:|\n| `x\\|y` | 2 |\n| short |',

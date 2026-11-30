@@ -552,17 +552,29 @@ dialog h2, #held h2 { color: var(--accent); font-weight: bold; margin: 0 0 .8em;
 .md p { margin: 0 0 1.35em; }
 .md p:last-child { margin-bottom: 0; }
 /* Headings keep the text's size, as in a terminal: color and weight tell them apart. */
-.md h1, .md h2, .md h3, .md h4, .md h5, .md h6 { font-size: 1em; font-weight: bold; color: var(--heading); margin: 1.35em 0 .5em;
+.md h1, .md h2, .md h3, .md h4, .md h5, .md h6 { font-size: 1em; font-weight: bold; color: var(--heading); margin: 1.35em 0;
   display: block; }
 .md h1 { text-decoration: underline; }
 .md h2::after { content: none; }
-.md ul, .md ol { padding-left: 2ch; margin: .3em 0 1em; }
+.md h3::before { content: '### '; }
+.md h4::before { content: '#### '; }
+.md h5::before { content: '##### '; }
+.md h6::before { content: '###### '; }
+/* As the full screen's: every bullet `-`, a nested list's 4 columns past its parent's, a task's box
+   part of its marker, and blank lines only where the text has them. */
+.md ul, .md ol { padding-left: 2ch; margin: 0 0 1.35em; }
 .md ul { list-style-type: '- '; }
-.md ul ul { list-style-type: '\00B7  '; }
 .md ol { list-style: decimal; padding-left: 3ch; }
+.md li :is(ul, ol) { margin: 0 0 0 2ch; }
+.md ol > li > :is(ul, ol) { margin-left: 1ch; }
 .md li::marker { color: var(--accent); }
-.md li.task { list-style: none; }
-.md li.task .check { margin-left: -2ch; color: var(--accent); }
+.md li.task { margin-left: 4ch; }
+.md li.task > :is(ul, ol) { margin-left: -2ch; }
+.md ol > li.task > :is(ul, ol) { margin-left: -3ch; }
+.md ul > li.task::marker { content: '- [ ] '; }
+.md ul > li.task.done::marker { content: '- [x] '; }
+.md ol > li.task::marker { content: counter(list-item) '. [ ] '; }
+.md ol > li.task.done::marker { content: counter(list-item) '. [x] '; }
 .md .tight > li > p { margin: 0; }
 .md code { color: var(--accent); }
 /* As the full screen's: the fences, and the code two columns in, in its syntax colors. */
@@ -575,8 +587,9 @@ dialog h2, #held h2 { color: var(--accent); font-weight: bold; margin: 0 0 .8em;
 .syntax-function { color: var(--s-function); } .syntax-variable { color: var(--s-variable); }
 .syntax-string { color: var(--s-string); } .syntax-number { color: var(--s-number); } .syntax-type { color: var(--s-type); }
 .syntax-inserted { color: var(--good); } .syntax-deleted { color: var(--bad); }
-.md blockquote { margin: .5em 0; padding-left: 1ch; border-left: 2px solid var(--border); color: var(--muted); font-style: italic; }
-.md hr { border: 0; border-top: 1px solid var(--line); margin: 1em 0; }
+.md blockquote { margin: 0 0 1.35em; padding-left: 1ch; border-left: 2px solid var(--border); color: var(--muted); font-style: italic; }
+/* A rule in the middle of a row of its own, between blank rows. */
+.md hr { border: 0; border-top: 1px solid var(--line); margin: calc(1.35em * 1.5) 0; max-width: 80ch; }
 .md a { color: var(--link); }
 .md strong { color: var(--fg); }
 .md .target { color: var(--dim); overflow-wrap: anywhere; }

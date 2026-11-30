@@ -4,6 +4,14 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.110.5 — A reply's lists, tasks, headings and rules as the full screen draws them
+
+### Fixed
+
+- A task item (`- [x] done`) shows its box in its bullet and its text on the same line, where the text fell to the line below the box.
+- A list followed by a blank line and a list of another kind (`-` then `1.`) stays tight, where its items were spaced apart.
+- A nested list's bullet is `-` four columns past its parent's, with no blank lines around it; a `###` heading and deeper shows its marks; a blank line follows every heading and quote; a rule is at most 80 columns, in a row of its own: all as Scramjet's full screen draws them.
+
 ## 0.110.4 — A wide code line wrapped under its indentation
 
 ### Fixed
