@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.115.3 — A compaction's summary cut at its first 10 rows as drawn
+
+### Fixed
+
+- A compaction's or branch summary shows its first 10 rows as drawn, and counts its rows so, as the full screen's: it showed its first 10 source lines, so a summary with wrapped lines or headings showed more than the full screen does and counted fewer in all.
+
 ## 0.115.2 — `/status` and `/hotkeys` in the text's color
 
 ### Fixed

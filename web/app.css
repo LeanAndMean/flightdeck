@@ -337,6 +337,7 @@ details > summary::-webkit-details-marker { display: none; }
 .compaction .heading .why { color: var(--dim); }
 .compaction .md:not(:empty), .sent .md:not(:empty) { margin-top: 1.35em; }
 .sent .more { min-height: 0; font: inherit; color: var(--dim); }
+.compaction .md.cut { overflow: hidden; }
 .compaction .more { display: block; min-height: 0; font: inherit; color: var(--dim); }
 .failed-turn { color: var(--bad); }
 /* A `!` command as the full screen's block: between rules across the transcript, in the `!` color

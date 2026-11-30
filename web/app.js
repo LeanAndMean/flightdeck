@@ -1561,26 +1561,45 @@ function documentView(node, output, file) {
   output.replaceChildren(...shown);
 }
 
-// A summary as the full screen shows it before Ctrl+O: its first lines, rendered.
+// A summary as the full screen's `summary_block` shows it before Ctrl+O: rendered, its first rows
+// as laid out.
 function summaryView(node, summary) {
   node.redraw = () => summaryView(node, summary);
-  const lines = summary.replace(/\s+$/, '').split('\n');
-  const kept = node.dataset.whole || wholeOutput ? lines : lines.slice(0, PREVIEW.summary);
-  const doc = node.lastChild;
-  doc.replaceChildren(markdown.render(kept.join('\n')));
+  const doc = node.querySelector(':scope > .md');
+  doc.replaceChildren(markdown.render(summary.replace(/\s+$/, '')));
   colorBlocks(doc);
-  if (kept.length < lines.length) {
-    const note = el('button', 'link more', '\u2026 (' + (lines.length - kept.length) + ' more lines, ' +
-      lines.length + ' total, show all)');
-    note.type = 'button';
-    note.title = 'Ctrl+O shows every output whole';
-    note.onclick = () => {
-      node.dataset.whole = '1';
-      summaryView(node, summary);
-    };
-    doc.append(note);
+  summaryRows(node);
+  if (!node.measured) {
+    node.measured = true;
+    summaryWidths.observe(node.firstChild);
   }
 }
+
+// Rows are counted from the drawn height, every block's margin being a row.
+function summaryRows(node) {
+  const doc = node.querySelector(':scope > .md');
+  node.querySelector(':scope > .more')?.remove();
+  doc.classList.remove('cut');
+  doc.style.maxHeight = '';
+  const row = parseFloat(getComputedStyle(doc).lineHeight);
+  const rows = Math.round(doc.scrollHeight / row);
+  if (node.dataset.whole || wholeOutput || !(rows > PREVIEW.summary)) return;
+  doc.classList.add('cut');
+  doc.style.maxHeight = PREVIEW.summary * row + 'px';
+  const note = el('button', 'link more', '\u2026 (' + (rows - PREVIEW.summary) + ' more lines, ' +
+    rows + ' total, show all)');
+  note.type = 'button';
+  note.title = 'Ctrl+O shows every output whole';
+  note.onclick = () => {
+    node.dataset.whole = '1';
+    summaryRows(node);
+  };
+  node.append(note);
+}
+
+const summaryWidths = new ResizeObserver((entries) => {
+  for (const {target} of entries) summaryRows(target.parentNode);
+});
 
 // What a command or skill sent, as the full screen frames it (`command_prompt`): labeled as its
 // kind, its name and how many lines it sent until Ctrl+O, then its text rendered.

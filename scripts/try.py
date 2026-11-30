@@ -1452,10 +1452,17 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('.compaction .heading')).to_have_text(re.compile(r'^The context was about [\d.]+k? tokens; kept the last \d+ items$'))
         expect(other.locator('.compaction .md')).to_contain_text('Summary of the conversation so far.')
         expect(other.locator('#usage')).to_contain_text('?/200k (?%)')
-        expect(other.locator('.compaction .md')).not_to_contain_text('</modified-files>')
+        # Its first 10 rows as drawn, counted as the full screen's wrapped rows.
+        expect(other.locator('.compaction .more')).to_have_text(re.compile(r'^\u2026 \((\d+) more lines, (\d+) total, show all\)$'))
+        more, total = map(int, re.findall(r'\d+', other.inner_text('.compaction .more')))
+        assert total - more == 10, (more, total)
+        row = other.evaluate("parseFloat(getComputedStyle(document.querySelector('.compaction .md')).lineHeight)")
+        assert abs(other.evaluate("document.querySelector('.compaction .md').clientHeight") - 10 * row) < 1
+        assert other.evaluate("document.querySelector('.compaction .md').scrollHeight") > 10 * row
         other.click('.compaction .more')
         expect(other.locator('.compaction .md')).to_contain_text('</modified-files>')
         expect(other.locator('.compaction .more')).to_have_count(0)
+        assert abs(other.evaluate("document.querySelector('.compaction .md').clientHeight") - total * row) < 1
         expect(other.locator('#cancel')).to_be_hidden()
         asked = scripted_provider.BODIES[-1].decode()
         assert 'from the page' in asked and 'kept from the model' not in asked, asked[-2000:]
