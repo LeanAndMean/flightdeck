@@ -1949,6 +1949,9 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('#ask-body .md pre')).to_contain_text('echo stamped-by-shell')
         expect(other.locator('#ask-body')).not_to_contain_text('seq 1 12')
         shot(other, 'claude-command-asks')
+        # The rail too names its command, not the finished call's.
+        asks = other.locator('#rail-waiting li.session .asks')
+        expect(asks).to_have_text(re.compile(r' \u00b7 Allow: echo stamped-by-shell$'))
         expect(other.locator('.item.agent').last).to_contain_text('/claude:stamp runs this command')
         expect(other.locator('.item.agent').nth(-2)).to_have_text('Counted.')
         other.click('#ask-buttons button.primary')

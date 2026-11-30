@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.105.3 — The rail names a Claude Code command's `!` line
+
+### Fixed
+
+- A Claude Code command's `!` line asked about before it runs: the rail and a phone's line of what waits elsewhere say `Allow:` and that command, where they named the session's last call, finished long before. Each machine's server remembers which calls finished, replayed ones too, and relays a request asked under one with only what it asks.
+
 ## 0.105.2 — A call with no summary named once
 
 ### Fixed

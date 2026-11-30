@@ -5,7 +5,7 @@
 //! a browser coming back catches up from.
 
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::process::Stdio;
 use std::sync::{Arc, Mutex, MutexGuard};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -135,6 +135,8 @@ struct Inner {
     sessions: BTreeMap<String, Session>,
     /// Sessions that went on under another id (`session_changed`): old id to new.
     renamed: HashMap<String, String>,
+    /// Each session's calls announced finished, live or replayed, by their id.
+    finished: HashMap<String, HashSet<String>>,
     /// The sign-ins `initialize` offered.
     auth_methods: Value,
     /// The `authenticate` requests running: their id to their `methodId`.
@@ -441,8 +443,11 @@ impl Agent {
         {
             message["methodId"] = signing;
         }
+        let session = message["params"]["sessionId"].as_str().map(str::to_owned);
+        if let Some(session) = &session {
+            self.finishing(session, &method, &mut message["params"]);
+        }
         let params = &message["params"];
-        let session = params["sessionId"].as_str().map(str::to_owned);
         if let Some(id) = message.get("id") {
             self.lock().asked.insert(id.to_string(), message.clone());
         } else if method == "$/cancel_request" {
@@ -499,11 +504,43 @@ impl Agent {
                 && let Some(known) = inner.sessions.remove(&old)
             {
                 inner.sessions.insert(new.to_owned(), known);
+                if let Some(calls) = inner.finished.remove(&old) {
+                    inner.finished.insert(new.to_owned(), calls);
+                }
                 inner.renamed.insert(old, new.to_owned());
             }
         }
         let message = json!({"kind": "acp", "message": message.take()});
         self.publish(message, false);
+    }
+
+    /// Notes `session`'s calls finishing; a permission request asked under one finished (a
+    /// Claude Code command's `!` line) keeps only what it asks, as its call is not what it allows.
+    fn finishing(&self, session: &str, method: &str, params: &mut Value) {
+        let mut inner = self.lock();
+        let calls = inner.finished.entry(session.to_owned()).or_default();
+        if method == "session/request_permission" {
+            let call = &mut params["toolCall"];
+            if let Some(id) = call["toolCallId"].as_str()
+                && calls.contains(id)
+            {
+                *call = json!({"toolCallId": id, "content": call["content"].take()});
+            }
+            return;
+        }
+        let update = &params["update"];
+        let (Some("tool_call" | "tool_call_update"), Some(id)) = (
+            update["sessionUpdate"].as_str(),
+            update["toolCallId"].as_str(),
+        ) else {
+            return;
+        };
+        match update["status"].as_str() {
+            Some("completed" | "failed") => calls.insert(id.to_owned()),
+            // An id given again, after a move in the tree: its new call is not finished.
+            _ if update["sessionUpdate"] == "tool_call" => calls.remove(id),
+            _ => false,
+        };
     }
 
     fn exited(&self, status: Option<i32>) {
@@ -583,6 +620,7 @@ impl Agent {
             id = new;
         }
         inner.sessions.remove(&id);
+        inner.finished.remove(&id);
     }
 
     /// Counts a turn in; whether any is left running.
@@ -871,6 +909,29 @@ mod tests {
         assert!(agent.answer(&json!(7), result.clone()).is_ok());
         assert!(agent.answer(&json!(7), result).is_err());
         assert_eq!(agent.state()["asked"], json!([]));
+    }
+
+    #[test]
+    fn a_request_under_a_finished_call_keeps_only_what_it_asks() {
+        let agent = agent();
+        let ask = |id: u64| {
+            let call = r#"{"toolCallId":"call-1","title":"seq 1 12","rawInput":{"command":"seq 1 12"},"content":[{"type":"content","content":{"type":"text","text":"Run it?"}}]}"#;
+            agent.received(&format!(r#"{{"jsonrpc":"2.0","id":{id},"method":"session/request_permission","params":{{"sessionId":"a","toolCall":{call}}}}}"#));
+            agent.state()["asked"].as_array().unwrap().last().unwrap()["params"]["toolCall"].clone()
+        };
+        let update = |fields: &str| {
+            agent.received(&format!(r#"{{"jsonrpc":"2.0","method":"session/update","params":{{"sessionId":"a","update":{{"toolCallId":"call-1",{fields}}}}}}}"#));
+        };
+        update(r#""sessionUpdate":"tool_call","title":"seq 1 12","status":"pending""#);
+        assert_eq!(ask(1)["title"], "seq 1 12");
+        update(r#""sessionUpdate":"tool_call_update","status":"completed""#);
+        let asked = ask(2);
+        assert_eq!(asked["title"], Value::Null);
+        assert_eq!(asked["rawInput"], Value::Null);
+        assert_eq!(asked["content"][0]["content"]["text"], "Run it?");
+        // The id given again to a new call, after a move in the tree.
+        update(r#""sessionUpdate":"tool_call","title":"seq 1 12","status":"pending""#);
+        assert_eq!(ask(3)["title"], "seq 1 12");
     }
 
     #[test]

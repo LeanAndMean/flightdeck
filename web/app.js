@@ -1666,7 +1666,13 @@ function asking(request) {
     const call = p.toolCall || {};
     const input = call.rawInput && typeof call.rawInput === 'object' ? call.rawInput : {};
     const what = typeof input.command === 'string' ? input.command : call.title;
-    return {word: 'approval', asks: what ? 'Allow: ' + firstLine(what) : 'Allow a tool call'};
+    if (what) return {word: 'approval', asks: 'Allow: ' + firstLine(what)};
+    // Asked under no call of its own: the question is what it asks, its command if it shows one.
+    const part = (call.content || []).find((part) => part.type === 'content');
+    const text = part ? chunkText(part.content) : '';
+    const fenced = /^```[^\n]*\n([^\n]+)/m.exec(text);
+    if (fenced) return {word: 'approval', asks: 'Allow: ' + fenced[1].trim()};
+    return {word: 'approval', asks: plainLine(text) || 'Allow a tool call'};
   }
   if (request.method === 'elicitation/create') return {word: 'question', asks: plainLine(p.message) || 'Waiting for your answer'};
   if (request.method === EXT + 'next_step') return {word: 'next step', asks: 'Choose the next step'};
