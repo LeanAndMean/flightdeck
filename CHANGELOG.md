@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.116.2 — The message box one row until its text needs more
+
+### Fixed
+
+- The message box starts at one row and grows with its text to 30% of the window, as Scramjet's editor does at its default `editorMaxHeightPercent`, where it kept two rows and grew to 40%.
+
 ## 0.116.1 — A call heading's later lines wrap as the full screen's
 
 ### Fixed

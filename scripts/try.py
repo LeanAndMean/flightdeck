@@ -717,6 +717,19 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
                 && item.getBoundingClientRect().right <= edge + 0.5;
         }'''), 'the context path is not cut with an ellipsis at the row\'s edge'
         shot(page, 'banner')
+        # As the full screen's editor, the box is a row per line of text, to 30% of the window.
+        rows = '''box => { const style = getComputedStyle(box);
+            return [box.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom), parseFloat(style.lineHeight)]; }'''
+        page.fill('#prompt', 'one')
+        height, line = page.locator('#prompt').evaluate(rows)
+        assert abs(height - line) < 1, (height, line)
+        page.fill('#prompt', 'one\ntwo\nthree')
+        height, line = page.locator('#prompt').evaluate(rows)
+        assert abs(height - 3 * line) < 1, (height, line)
+        page.fill('#prompt', '\n'.join(['line'] * 80))
+        box = page.locator('#prompt').evaluate('box => [box.offsetHeight, box.scrollHeight, window.innerHeight]')
+        assert abs(box[0] - 0.3 * box[2]) < 1 and box[1] > box[0], box
+        page.fill('#prompt', '')
         # The session's commands, offered as `/` and a name is typed, matched fuzzily as the
         # full screen's: Tab puts the chosen one in (Enter would send it, as below for /help).
         page.type('#prompt', '/troub')

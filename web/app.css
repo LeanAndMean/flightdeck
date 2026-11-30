@@ -404,9 +404,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); 
 #prompt-line::before { content: '>'; padding: .3em 1ch 0 0; color: var(--accent); font-weight: bold; }
 #prompt { flex: 1; min-width: 0; resize: vertical; border: 0; background: transparent; padding: .3em 0; outline: none; }
 @supports (field-sizing: content) {
-  #prompt { field-sizing: content; resize: none; min-height: calc(2lh + .6em); max-height: 40dvh; }
-  /* As the full screen's, the list follows the prompt's last row. */
-  #prompt-line:has(#commands:not([hidden])) #prompt { min-height: calc(1lh + .6em); }
+  /* As the full screen's editor: one row, growing to `editorMaxHeightPercent`'s default 30%. */
+  #prompt { field-sizing: content; resize: none; min-height: calc(1lh + .6em); max-height: 30dvh; }
 }
 /* The full screen's `bar`: where the session is and its modes at the left; at the right the output rate,
    the context's gauge and fill, the cost and the model after a mark in the level's color, ` · ` between,
