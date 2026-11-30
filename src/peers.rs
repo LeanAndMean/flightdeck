@@ -138,7 +138,7 @@ impl Peers {
 }
 
 /// One request on a connection of its own, kept open while the answer's body is read.
-async fn exchange<S>(stream: S, request: Request<Body>) -> Result<Response<Incoming>, String>
+pub async fn exchange<S>(stream: S, request: Request<Body>) -> Result<Response<Incoming>, String>
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
@@ -185,7 +185,7 @@ fn peer(name: String, url: &str, token: String) -> Result<Peer, String> {
     })
 }
 
-fn tls() -> Result<tokio_rustls::TlsConnector, String> {
+pub fn tls() -> Result<tokio_rustls::TlsConnector, String> {
     let mut roots = rustls::RootCertStore::empty();
     for certificate in rustls_native_certs::load_native_certs().certs {
         let _ = roots.add(certificate);

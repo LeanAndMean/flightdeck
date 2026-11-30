@@ -3,6 +3,7 @@ mod highlight;
 mod peers;
 mod place;
 mod pull;
+mod update;
 mod web;
 
 use std::net::SocketAddr;
@@ -15,6 +16,7 @@ flightdeck: a browser dashboard for Scramjet, over ACP
 Usage:
   flightdeck [options] [-- scramjet acp options]
   flightdeck token        print this machine's token
+  flightdeck update       replace this program with the newest release
 
 Options:
   --listen ADDR      the address to serve on (default 127.0.0.1:7717)
@@ -77,6 +79,18 @@ fn config_dir() -> Option<PathBuf> {
     let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"));
     Some(
         xdg.or_else(|| home.map(|home| PathBuf::from(home).join(".config")))?
+            .join("flightdeck"),
+    )
+}
+
+/// Where the daily check keeps what it found.
+fn state_dir() -> Option<PathBuf> {
+    let xdg = std::env::var_os("XDG_STATE_HOME")
+        .filter(|dir| !dir.is_empty())
+        .map(PathBuf::from);
+    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"));
+    Some(
+        xdg.or_else(|| home.map(|home| PathBuf::from(home).join(".local/state")))?
             .join("flightdeck"),
     )
 }
@@ -145,6 +159,12 @@ async fn main() {
                 Err(error) => fail(&error),
             };
         }
+        Some("update") => {
+            return match update::update_self().await {
+                Ok(said) => println!("{said}"),
+                Err(error) => fail(&error),
+            };
+        }
         _ => {}
     }
     let options = options(arguments).unwrap_or_else(|error| fail(&error));
@@ -165,6 +185,11 @@ async fn main() {
     let peers = config_dir().map(|dir| dir.join("peers.json"));
     let peers = peers.map_or(Ok(peers::Peers::none()), |path| peers::Peers::read(&path));
     let peers = peers.unwrap_or_else(|error| fail(&error));
+    let latest = update::Latest::default();
+    if let Some(dir) = state_dir() {
+        let file = dir.join("version.json");
+        tokio::spawn(update::daily(latest.clone(), file, update::releases()));
+    }
     let app = Arc::new(web::App {
         agent: agent::Agent::new(options.scramjet, options.acp),
         token,
@@ -173,6 +198,7 @@ async fn main() {
         project: options.project,
         peers,
         pulls: pull::Pulls::new(),
+        latest,
     });
     eprintln!(
         "flightdeck {}: http://{listen}/ (sign in with `flightdeck token`)",

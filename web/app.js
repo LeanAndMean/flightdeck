@@ -1522,6 +1522,11 @@ function renderRail() {
     to.onclick = () => go(address(m.name));
     const up = state.error ? 'down' : m.name === machine && $('link').className === 'down' ? 'down' : 'up';
     head.append(to, el('span', up, '\u25CF'));
+    if (!state.error && state.update) {
+      const update = el('span', 'update', '\u2191 ' + state.update);
+      update.title = updateText(state, label);
+      head.append(update);
+    }
     block.append(head);
     if (state.error) {
       block.append(el('p', 'reason', 'Not reached: ' + state.error.message + '. Trying again.'));
@@ -2221,6 +2226,12 @@ function showList(replace) {
   nextAsk();
 }
 
+// What a machine's newer release asks of the user: the server keeps its version until restarted.
+function updateText(state, label) {
+  return 'Flightdeck ' + state.update + ' is out (' + label + ' runs ' + state.version + '): run `flightdeck update` on ' +
+    label + ', then restart its Flightdeck. Its open sessions stay saved, to reopen.';
+}
+
 // A machine's place: its line, then, below its sessions, its usage, its providers and its
 // settings, read again each time the place is shown.
 const place = {usage: 0, providers: 0};
@@ -2236,6 +2247,7 @@ function renderMachine() {
   }
   line.replaceChildren(el('b', '', machine || homeName), ' ', el('span', state ? 'up' : 'down', '\u25CF'), ' ',
     el('span', 'dim', parts.filter(Boolean).join(' \u00B7 ')));
+  if (state && state.update) line.append(el('span', 'update', updateText(state, machine || homeName)));
   $('machine-more').hidden = !state;
   if (!state) return;
   readUsage();

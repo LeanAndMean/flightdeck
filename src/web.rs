@@ -35,6 +35,8 @@ pub struct App {
     pub project: String,
     pub peers: Peers,
     pub pulls: Pulls,
+    /// The newest release the daily check found.
+    pub latest: crate::update::Latest,
 }
 
 pub fn router(app: Arc<App>) -> Router {
@@ -270,6 +272,7 @@ async fn state(State(app): State<Arc<App>>) -> Json<Value> {
     state["home"] = json!(home.map(|home| home.display().to_string()));
     state["project"] = json!(app.project);
     state["version"] = json!(env!("CARGO_PKG_VERSION"));
+    state["update"] = json!(crate::update::newer(&app.latest, env!("CARGO_PKG_VERSION")));
     let peers = app.peers.list.iter().map(|peer| json!({"name": peer.name}));
     state["peers"] = peers.collect();
     Json(state)
@@ -714,6 +717,7 @@ mod tests {
             project: "/tmp".into(),
             peers: Peers::none(),
             pulls: Pulls::new(),
+            latest: Default::default(),
         }))
     }
 
@@ -872,6 +876,7 @@ mod tests {
             project: "/far".into(),
             peers: Peers::none(),
             pulls: Pulls::new(),
+            latest: Default::default(),
         }));
         tokio::spawn(async move { axum::serve(listener, peer).await });
         let dir =
@@ -890,6 +895,7 @@ mod tests {
             project: "/home".into(),
             peers,
             pulls: Pulls::new(),
+            latest: Default::default(),
         }))
     }
 

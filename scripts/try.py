@@ -344,6 +344,34 @@ for line in sys.stdin:
 '''
 
 
+RELEASES = {}
+
+
+def release_list(listed):
+    """A local release list in GitHub's form for the servers' daily check, which never reaches GitHub
+    here: `new` lists a release newer than any Flightdeck, `old` one older."""
+    if not RELEASES:
+        import http.server
+        tags = {'/new': 'v99.0.0', '/old': 'v0.1.0'}
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                body = json.dumps([{'tag_name': tags[self.path], 'prerelease': True, 'assets': []}]).encode() \
+                    if self.path in tags else b''
+                self.send_response(200 if body else 404)
+                self.send_header('Content-Length', str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *_):
+                pass
+
+        server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        RELEASES['base'] = 'http://127.0.0.1:%d' % server.server_address[1]
+    return RELEASES['base'] + '/' + listed
+
+
 def setup(scramjet, work, peers=(), port=None, windows=False, signin=False):
     """A Flightdeck in its own scratch home under `work`, relaying to `peers` ((name, url, token)).
 
@@ -417,6 +445,7 @@ def setup(scramjet, work, peers=(), port=None, windows=False, signin=False):
         json.dump({'providers': {'scripted': {'baseUrl': base, 'api': 'openai-completions', 'apiKey': 'x',
                                               'models': models}}}, file)
     env = scramjet_env(work)
+    env['FLIGHTDECK_RELEASES'] = release_list('new' if peers else 'old')
     # Under mirrored networking a port free in WSL may be held on Windows: there Flightdeck picks.
     port = port or (0 if windows else free_port())
     binary = os.path.join(ROOT, 'target/debug/flightdeck')
@@ -808,6 +837,12 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('#home')).to_be_hidden()
         expect(other.locator('#open')).to_have_count(0)
         expect(other.locator('#machine-line')).to_contain_text(re.compile(r'home \u00b7 Scramjet \S+ \u00b7 Flightdeck \S+'))
+        # The daily check's newer release (the journey's own list, never GitHub's): beside home in the
+        # rail and on its place; the far machine's list holds none newer.
+        expect(other.locator('#machine-line .update')).to_contain_text(
+            re.compile(r'^Flightdeck 99\.0\.0 is out \((\S+) runs \S+\): run `flightdeck update` on \1, then restart'))
+        expect(other.locator('#rail-machines h2').first.locator('.update')).to_have_text('\u2191 99.0.0')
+        expect(other.locator('#rail-machines h2').filter(has_text=re.compile(r'^far')).locator('.update')).to_have_count(0)
         expect(other.locator('#machine-usage tr').filter(has_text='Today')).to_contain_text(re.compile(r'\$\d'))
         expect(other.locator('#machine-usage tr').filter(has_text='scripted/scripted')).to_be_visible()
         expect(other.locator('#provider-keys .key-row').filter(has_text='scripted')).to_be_visible()
@@ -2221,6 +2256,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
             session_url = other.url
             other.evaluate("location.hash = '#/m/far'")
             expect(other.locator('#machine-line')).to_have_text(re.compile(r'^far \u25cf Scramjet '))
+            expect(other.locator('#machine-line .update')).to_have_count(0)
             expect(other.locator('#providers li.session', has_text='Acme').locator('button')).to_have_text(['Sign in', 'Sign out'])
             key = other.locator('#provider-keys .key-row').filter(has_text='scripted')
             expect(key).to_contain_text('key saved')

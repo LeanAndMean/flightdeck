@@ -4,6 +4,13 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.103.0 — 2026-11-30
+
+### Added
+
+- `flightdeck update` replaces the program with the newest release of `LeanAndMean/flightdeck` (prereleases included), read anonymously from GitHub over HTTPS: the archive `flightdeck-VERSION-ARCH-OS.tar.gz` is checked against the release's `SHA256SUMS`, and the new program must say the release's version, before it is renamed into place; nothing is replaced when a check fails. A running server keeps its version until restarted, and the command says so.
+- A daily check of the release list (`version.json` in `$XDG_STATE_HOME/flightdeck`, else `~/.local/state/flightdeck`): `/api/state`'s `update` names a newer release, shown as `↑ VERSION` beside the machine in the rail and on its place with what to run. `FLIGHTDECK_RELEASES` names another list, as the tests and the journey do, so they never reach GitHub.
+
 ## 0.102.0 — 2026-11-29
 
 ### Added
