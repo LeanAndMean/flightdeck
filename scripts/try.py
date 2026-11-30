@@ -2701,6 +2701,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(typed.locator('.name')).to_have_text('Fix the build from a terminal (TERMINAL-JOURNEY)')
         expect(typed.locator('.mark')).to_have_text('\u00b7')
         expect(typed.locator('.where .tag')).to_have_text('terminal')
+        expect(typed.locator('.where .outcome')).to_have_count(0)
         home_rows = home_rail
         expect(home_rows.first).to_be_visible()
         in_zed = terminals.filter(has_text='ZED-JOURNEY')
@@ -2727,6 +2728,8 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('.item.user').last).to_have_text('List the files from the terminal (TERMINAL-AGAIN)')
         terminal_row = other.locator('#rail li.session.watched')
         expect(terminal_row.locator('.tag')).to_have_text('terminal')
+        # Followed, its row says how its last turn came out, as a session of the page's does.
+        expect(terminal_row.locator('.where .outcome')).to_have_text('Listed from the terminal.')
         shot(other, 'terminal-watch')
         # Closed, it is no longer followed, and the rail has it as the terminal's again.
         terminal_row.locator('.action').click()

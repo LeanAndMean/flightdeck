@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.116.0 — A followed terminal's session says how its last turn came out
+
+### Changed
+
+- A terminal's or another ACP client's session followed from the page shows in the rail, after its `terminal` tag, its last reply's first line once its turn is done, as the page's own sessions do; one not followed shows its tag alone, as before.
+
 ## 0.115.3 — A compaction's summary cut at its first 10 rows as drawn
 
 ### Fixed

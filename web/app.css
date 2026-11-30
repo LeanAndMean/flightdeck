@@ -525,6 +525,7 @@ dialog h2, #held h2 { color: var(--accent); font-weight: bold; margin: 0 0 .8em;
 #rail li.session .where, #everywhere li.session .where { display: flex; direction: ltr; gap: 1ch; }
 #rail li.session .where .tag, #everywhere li.session .where .tag { flex: none; font-size: inherit; }
 #rail li.session .where .state { flex: none; }
+#rail li.session .where .outcome { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #rail li.session.stopped .where .state { color: var(--bad); }
 /* A machine's sessions under their projects: the directory's name, its branch and pull request. */
 #rail li.project, #everywhere li.project { display: flex; align-items: baseline; gap: 1ch; margin: .45em 0 .1em; padding-left: .5ch; white-space: nowrap; }

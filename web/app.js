@@ -2257,6 +2257,11 @@ function railRow(row, asks) {
     if (row.terminal) where.append(el('span', 'tag', heldBy(row.terminal, 'terminal')));
     // Words that ask for something: an exited agent's session to reopen, or one reopening.
     if (row.state.word === 'agent exited' || row.state.word === 'reopening') where.append(el('span', 'state', row.state.word));
+    if (row.terminal && row.state.key === 'idle' && s.outcome) {
+      const outcome = plainLine(s.outcome);
+      where.append(el('span', 'outcome', outcome));
+      where.title = outcome;
+    }
     item.append(where);
   } else if (asks === null && s.outcome && row.state.key !== 'running' && row.state.key !== 'waiting') {
     // How its last turn came out: its last reply's first line.
@@ -2350,7 +2355,10 @@ function sessionRows(m) {
   for (const t of m.state.terminals || []) {
     const stamped = Math.max(Date.parse(t.updatedAt) || 0, Date.parse(t.since) || 0);
     const updated = stamped ? localTime(m.name, stamped) : null;
-    const s = {sessionId: t.sessionId, cwd: t.cwd, title: t.title, updated, branch: t.branch || null};
+    // Its last reply's first line, known once it has been followed here.
+    const followed = m.state.sessions.find((x) => x.sessionId === t.sessionId && x.watched !== null && x.watched !== undefined);
+    const s = {sessionId: t.sessionId, cwd: t.cwd, title: t.title, updated, branch: t.branch || null,
+      outcome: followed ? followed.outcome : null};
     rows.push({machine: m.name, label, s, terminal: t, state: terminalState(t)});
   }
   return rows;
