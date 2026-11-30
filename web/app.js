@@ -58,7 +58,9 @@ function keepWords(text) {
   let at = 0;
   for (const match of matches) {
     if (match.index > at) parts.push(text.data.slice(at, match.index));
-    parts.push(el('span', 'word', match[0]));
+    const word = el('span', 'word', match[0]);
+    word.style.setProperty('--n', [...match[0]].length);
+    parts.push(word);
     at = match.index + match[0].length;
   }
   if (at < text.data.length) parts.push(text.data.slice(at));

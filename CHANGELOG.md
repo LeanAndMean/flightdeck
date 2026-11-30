@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.110.9 — The text after a long path goes on beside it
+
+### Fixed
+
+- A hyphenated word longer than a row, as a long path in an error, no longer leaves the text after it to start a row of its own: it is cut at the row's edge and the text goes on after its end, as the full screen shows it.
+
 ## 0.110.8 — A hyphenated word kept whole at a row's end
 
 ### Fixed

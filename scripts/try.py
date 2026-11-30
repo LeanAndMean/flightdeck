@@ -40,6 +40,8 @@ LONG = 'and a comment long enough that this command wraps over more than two lin
 HOME_SESSION = re.compile(r'#/m/(?!far/)[^/]+/s/[^/]+$')
 FAR_SESSION = re.compile(r'#/m/far/s/[^/]+$')
 
+# A hyphenated word longer than a row, at desktop width too.
+LONG_PATH = '/srv/' + 'a-long-directory/' * 14 + 'notes.txt'
 SCRIPT = [
     [{'text': 'I will run it.'}, {'call': 'bash', 'arguments': {'command': 'echo hello from the agent  # ' + LONG}}],
     [{'text': 'The command printed hello. ' + 'This answer streams slowly, word by word. ' * 6, 'pace': 0.15}],
@@ -50,6 +52,7 @@ SCRIPT = [
      {'call': 'read', 'arguments': {'path': 'lines.rs'}},
      {'call': 'read', 'arguments': {'path': 'docs/readme.md', 'limit': 12}}],
     [{'text': 'Second answer.\n\n- **bold** and `code`\n- [the docs](https://example.com/docs)\n\n'
+               'Its file: ' + LONG_PATH + ' and after it.\n\n'
                '| Name | Note |\n|:--|--:|\n| **a** | x |\n| b \\| c | `y` |\n\n'
                '```html\n<b>not markup</b>\n  <i>' + 'a line-too-wide ' * 12 + '</i>\n```\n\n![leak](https://evil.example/pixel.png)', 'pace': 0.02}],
     [{'text': 'I see two images.'}],
@@ -1099,6 +1102,21 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
             return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size;
         })''')
         assert len(rows) == 12 and set(rows) == {1}, rows
+        # One longer than a row starts its own row, is cut at the edge, and the text after it goes on
+        # after its end, as the full screen's `Wrap`.
+        cut = answer.locator('p .word', has_text='long-directory').evaluate('''(word) => {
+            const range = document.createRange();
+            range.selectNodeContents(word);
+            const rects = [...range.getClientRects()];
+            range.setStart(word.nextSibling, 1);
+            range.setEnd(word.nextSibling, 4);
+            const after = range.getBoundingClientRect();
+            range.selectNodeContents(word.previousSibling);
+            const before = [...range.getClientRects()].at(-1);
+            return {rows: new Set(rects.map((rect) => Math.round(rect.top))).size, left: rects[0].left - word.parentNode.getBoundingClientRect().left,
+                    own: rects[0].top > before.top, after: Math.round(after.top) === Math.round(rects.at(-1).top)}
+        }''')
+        assert cut['rows'] > 1 and abs(cut['left']) < 1 and cut['own'] and cut['after'], cut
         expect(answer.locator('th')).to_have_text(['Name', 'Note'])
         expect(answer.locator('td')).to_have_text(['a', 'x', 'b | c', 'y'])
         # Its fences as the full screen shows them, its tags colored as text, never markup.

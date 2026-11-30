@@ -173,9 +173,14 @@ main[hidden] { display: none; }
 .item { margin: 0 0 1.35em; padding: 0 0 0 2ch; white-space: pre-wrap; overflow-wrap: anywhere; position: relative;
   --rule-y: .62em; --edge: var(--accent); }
 /* A hyphenated word moved whole to the next row, and cut at its edge only when longer than a row,
-   as the full screen breaks; inline where a row is cut rather than wrapped. */
-.word { display: inline-block; max-width: 100%; text-indent: 0; word-break: break-all; }
-.clip .word, .listed .word { display: inline; word-break: normal; }
+   the text after it going on after its end, as the full screen breaks (`Wrap` in `text.rs`): before
+   it a break and a gap as wide as it (`--n` columns) or the row, which the word's margin takes back,
+   so the line breaks before the gap when the word does not fit; the word itself breaks anywhere.
+   Inline where a row is cut rather than wrapped. */
+.word { --w: min(calc(var(--n) * 1ch), 100%); word-break: break-all; }
+.word::before { content: '\200b'; padding-left: var(--w); margin-right: calc(-1 * var(--w)); }
+.clip .word, .listed .word { word-break: normal; }
+.clip .word::before, .listed .word::before { content: none; }
 /* A long session's items out of sight are not laid out, which keeps a phone's typing quick. */
 #transcript > div > .item { content-visibility: auto; contain-intrinsic-size: auto 8em; }
 .item.banner { padding-left: 0; }
