@@ -37,7 +37,8 @@ const markdown = (() => {
 
   // A code block's lines each in its own element, so that a line too wide wraps under its own
   // indentation, as the full screen's (`Wrap` in Scramjet's `text.rs`). Each keeps its line
-  // break, so the block's text is unchanged. `indent` gives a line's later rows' column.
+  // break, so the block's text is unchanged. `indent` gives a line's later rows' column, or that and
+  // the quote borders they start with (`{indent, lead}`).
   function hang(code, indent = (text) => /^ */.exec(text)[0].length) {
     const lines = [node('span', 'line')];
     for (const child of [...code.childNodes]) {
@@ -52,8 +53,17 @@ const markdown = (() => {
     }
     if (lines.length > 1 && !lines.at(-1).childNodes.length) lines.pop();
     for (const line of lines) {
-      const spaces = indent(line.textContent.replace(/\n$/, ''));
+      const shape = indent(line.textContent.replace(/\n$/, ''));
+      const {indent: spaces, lead = ''} = typeof shape === 'number' ? {indent: shape} : shape;
       if (spaces) line.style.setProperty('--hang', spaces + 'ch');
+      // The quote borders a line starts with, drawn again down its later rows as `Wrap` repeats
+      // them: CSS cannot repeat the characters themselves.
+      const borders = [...lead].flatMap((c, at) => c === '\u2502' ? [at] : []);
+      if (borders.length) {
+        line.classList.add('bordered');
+        line.style.backgroundPosition = borders.map((at) => `calc(${at + 0.5}ch - 0.25px) 1lh`).join(', ');
+        line.style.backgroundImage = borders.map(() => 'linear-gradient(currentColor, currentColor)').join(', ');
+      }
     }
     code.replaceChildren(...lines);
   }

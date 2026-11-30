@@ -152,6 +152,9 @@ CASES = {
                  {'call': 'bash', 'arguments': {'command': "printf -- '- [ ] a task that goes on long enough to wrap at the edge\\n\\ta tabbed line that goes on long enough to wrap\\n'"}},
                  {'call': 'read', 'arguments': {'path': 'hang.py'}}],
                 [{'text': 'Done.'}]],
+    # Output lines whose later rows repeat the quote borders they start with, as `Wrap`'s.
+    'quoted': [[{'call': 'bash', 'arguments': {'command': "printf '\u2502 a quoted line that goes on long enough to wrap at the edge of it\\n  \u2502 \u2502 - a nested item in a quote that goes on long enough to wrap\\n\u2502not a border, a word that goes on long enough to wrap at the edge\\n'"}}],
+               [{'text': 'Done.'}]],
     'refused': [[{'status': 400, 'error': 'This model does not take that many tokens: 250000 asked, 200000 allowed.'}]],
     # A `!` command's lines too long for a row: cut at the edge, wrapped under their indentation whole.
     'bang': [[{'text': 'Ready.'}]],
@@ -168,7 +171,7 @@ CASES = {
 PROMPT = {'command': '/scramjet:troubleshoot %s'}
 
 # The cases whose first approval each side answers with allowing all until the session ends.
-ALLOW = {'errors', 'running', 'image', 'previews', 'hanging'}
+ALLOW = {'errors', 'running', 'image', 'previews', 'hanging', 'quoted'}
 
 # What each case adds to the sandbox's settings.
 SANDBOX = {'grant': {'mode': 'workspace-write'}}

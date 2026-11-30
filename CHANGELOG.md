@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.114.3 — A quoted output line's border repeated on its later rows
+
+### Fixed
+
+- A call's output line that starts with quote borders (`│ `) repeats them down its wrapped rows, its text going on under the text after them, as the full screen's.
+
 ## 0.114.2 — A word split by a code block's colors kept whole at a row's end
 
 ### Fixed

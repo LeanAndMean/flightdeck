@@ -1227,7 +1227,7 @@ function showOutput(node, output, content) {
   let text = nodes.every((part) => typeof part === 'string') && nodes.join('').replace(/\n+$/, '');
   if (shell && text) nodes = [text = shellShown(text, node.classList.contains('failed'))];
   const lines = text ? text.split('\n') : [];
-  node.hangs = lines.some((line) => outputIndent(line, Infinity) > 0);
+  node.hangs = lines.some((line) => outputIndent(line, Infinity).indent > 0);
   if (lines.length && !node.measured) {
     node.measured = true;
     outputColumns.observe(node.firstChild);
@@ -1271,17 +1271,25 @@ function hung(parts, columns) {
   });
 }
 
-// Where the full screen's `Wrap` starts a line's later rows: under its indentation, a list
-// item's text or a task's box, if that is within the first half of `width`; else at its start.
+// Where the full screen's `Wrap` starts a line's later rows (`indent`), and the quote borders
+// (`│`, each a word of its own ending in the first half of `width`) they start with (`lead`, as
+// written): under the line's indentation, a list item's text or a task's box, if that is within
+// the first half; else just after the borders.
 function outputIndent(line, width) {
-  const [, lead, first, gap, second, gap2, third] = /^( *)(\S*)(?:( +)(\S+))?(?:( +)(\S+))?/
-    .exec(line.replace(/\t/g, '    '));
+  const text = line.replace(/\t/g, '    ');
+  let lead = '';
+  for (const [border] of text.matchAll(/ *\u2502(?= |$)/gy)) {
+    if (!(lead.length + border.length < width / 2)) break;
+    lead += border;
+  }
+  const [, spaces, first, gap, second, gap2, third] = /^( *)(\S*)(?:( +)(\S+))?(?:( +)(\S+))?/
+    .exec(text.slice(lead.length));
   const marker = /^([-*+\u2022\u25cf]|\d+[.)])$/.test(first);
-  let indent = lead.length + (marker ? [...first].reduce((sum, c) => sum + cells(c), 0) + 1 : 0);
-  if (!(indent < width / 2)) return 0;
+  let indent = lead.length + spaces.length + (marker ? [...first].reduce((sum, c) => sum + cells(c), 0) + 1 : 0);
+  if (!(indent < width / 2)) return {indent: lead ? lead.length + 1 : 0, lead};
   if (marker && gap === ' ' && indent + 4 < width / 2
     && (second === '[x]' || (second === '[' && gap2 === ' ' && third === ']'))) indent += 4;
-  return indent;
+  return {indent, lead};
 }
 
 // The columns a call's output has as laid out, for a preview's rows and where wrapped rows start:
@@ -1341,10 +1349,10 @@ function wrapRows(line, width) {
   const rows = [];
   let row = '';
   let column = 0;
-  const indent = outputIndent(line, width);
+  const {indent, lead} = outputIndent(line, width);
   const breakRow = () => {
     rows.push(row);
-    row = ' '.repeat(indent);
+    row = lead + ' '.repeat(indent - lead.length);
     column = indent;
   };
   const parts = line.replace(/\t/g, '    ').split(/( +)/);
@@ -1394,7 +1402,7 @@ function commandOutput(node, output, text, ended) {
   node.redraw = () => commandOutput(node, output, text, ended);
   const lines = text ? text.replace(/\t/g, '    ').split('\n') : [];
   const whole = node.dataset.whole || wholeOutput;
-  node.hangs = whole && lines.some((line) => outputIndent(line, Infinity) > 0);
+  node.hangs = whole && lines.some((line) => outputIndent(line, Infinity).indent > 0);
   if (node.hangs && !node.measured) {
     node.measured = true;
     outputColumns.observe(node.firstChild);

@@ -215,6 +215,7 @@ details > summary::-webkit-details-marker { display: none; }
 .tool pre.output { tab-size: 4; }
 .tool pre.output .hung { display: block; }
 .tool pre.output .line, .md pre .line { display: block; min-height: 1lh; padding-left: var(--hang, 0); text-indent: calc(-1 * var(--hang, 0)); }
+.line.bordered { background-repeat: no-repeat; background-size: 1px calc(100% - 1lh); }
 .tool pre.output .md { color: var(--fg); font-family: inherit; }
 /* A question's message and its answer, the user's, are not dimmed as output is. */
 .tool > .asked, .tool pre.output.answer { color: var(--fg); }
