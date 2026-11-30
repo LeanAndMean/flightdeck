@@ -4,6 +4,11 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.136.0 — `/usage`'s report
+
+### Changed
+
+- `/usage` (and `/cost`, `/stats`) shows the full screen's report in the conversation's place, where it opened the session's panel: `Usage · All` and a tab for each provider, opening on the session's provider, each with its quotas, what was spent today, this week and in the last 30 days (in dollars, or tokens where nothing is priced), and the models most of it went to. Tab and the arrows, or a press on a tab, move between them; Escape, Enter or Close go back to the conversation. `scramjet acp`'s `usage` sends no costliest session, no 30 days before and no details, so the report has none; a provider's own today and week are shown only when it alone answered in the last 30 days. The panel keeps its sections, opened from the footer or `Session ▸`.
 ## 0.135.0 — `/sandbox`'s screen
 
 ### Changed

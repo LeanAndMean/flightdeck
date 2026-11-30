@@ -1799,11 +1799,36 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(home_rail).to_have_count(1)
         expect(other.locator('.item.compaction .top')).to_have_text('branch')
         expect(other.locator('.item.compaction .heading')).to_have_text('The branch this conversation came back from is summarized')
-        # /usage opens the session's panel beside the conversation (1280px), at its tokens; the
-        # panel renames the session, and its link leads to the machine's usage.
-        expect(other.locator('#panel')).to_be_hidden()
+        # /usage as the full screen's: a summary in the conversation's place, on the session's
+        # provider's tab, Tab and the arrows (or a press) moving to every provider's.
         other.fill('#prompt', '/cost')
         other.click('#send')
+        usage = other.locator('#report .usage-report')
+        expect(other.locator('#report-title')).to_have_text('Usage')
+        expect(other.locator('#report-keys')).to_have_text('Tab provider \u00b7 \u2191\u2193 PgUp/PgDn scroll \u00b7 Esc close')
+        expect(other.locator('#report-tabs button.chosen')).to_have_text('scripted')
+        assert other.locator('#report-tabs button').all_text_contents()[:2] == ['All', 'scripted']
+        expect(usage.locator('div').first).to_have_text('Usage \u00b7 scripted')
+        expect(usage).to_contain_text(re.compile(r'Today [\d.]+k? tokens   This week [\d.]+k? tokens   Last 30 days [\d.]+k? tokens'))
+        expect(usage).to_contain_text(re.compile(r'(All|Most) of it went to +(scripted|small|thinker)  [\d.]+k? tokens \(\d+%\)'))
+        expect(other.locator('#transcript')).to_be_hidden()
+        expect(other.locator('#report')).to_be_focused()
+        other.keyboard.press('ArrowLeft')
+        expect(other.locator('#report-tabs button.chosen')).to_have_text('All')
+        expect(usage.locator('div').first).to_have_text('Usage \u00b7 All')
+        other.keyboard.press('Tab')
+        expect(usage.locator('div').first).to_have_text('Usage \u00b7 scripted')
+        other.locator('#report-tabs button', has_text='All').click()
+        expect(usage.locator('div').first).to_have_text('Usage \u00b7 All')
+        expect(other.locator('#report')).to_be_focused()
+        shot(other, 'usage')
+        other.keyboard.press('Escape')
+        expect(other.locator('#report')).to_be_hidden()
+        expect(other.locator('#transcript')).to_be_visible()
+        # The session's panel beside the conversation (1280px), at its tokens; the panel renames
+        # the session, and its link leads to the machine's usage.
+        expect(other.locator('#panel')).to_be_hidden()
+        other.click('#usage')
         expect(other.locator('#panel')).to_be_visible()
         expect(other.locator('#transcript')).to_be_visible()
         expect(other.locator('#panel-toggle')).to_be_hidden()

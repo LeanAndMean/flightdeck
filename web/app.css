@@ -173,6 +173,10 @@ main[hidden] { display: none; }
 #report-head { white-space: pre; overflow: hidden; text-overflow: clip; min-width: 0; }
 #report-head .keys { color: var(--dim); }
 #report-pane > .row { margin-top: 0; flex-wrap: nowrap; }
+/* A report's tabs as `ReportView`'s: each name between spaces, the one shown bold, the others muted. */
+#report-tabs { white-space: pre; overflow: hidden; }
+#report-tabs button { border: 0; background: none; min-height: 0; padding: 0 1ch; margin: 0 1ch 0 0; font: inherit; color: var(--muted); }
+#report-tabs button.chosen { color: var(--fg); font-weight: bold; }
 /* `/model`'s, `/effort`'s, `/login`'s and `/logout`'s pickers, and their text entries, as the full screen's selectors: a bold title, its keys muted,
    `> ` and the query, the rows (the selected bold after an accent `›`, the current one's `✓` in the
    success color, a made sign-in's mark muted, headings bold in the headings' color a blank row below the rows above them,
@@ -321,14 +325,16 @@ details > summary::-webkit-details-marker { display: none; }
 .diff .add .changed { color: var(--card, var(--tool)); background: var(--good); }
 .notice { color: var(--dim); }
 /* `/status` and the page's `say` are the full screen's `say`, in the text's color where a notice is dim. */
-.session-info, .notice.said { color: var(--fg); }
+.session-info, .notice.said, .usage-report { color: var(--fg); }
 /* `/status` as the full screen's Session Info: bold headings, muted labels, the quota's bar. */
 .session-info .heading { font-weight: bold; }
 .session-info .heading:first-child { margin-bottom: 1.35em; }
 .session-info .heading ~ .heading { margin-top: 1.35em; }
-.session-info .label { color: var(--muted); }
-.session-info .bar { color: var(--accent); }
-.session-info .warning { color: var(--warn); }
+.session-info .label, .usage-report .label { color: var(--muted); }
+.session-info .bar, .usage-report .bar { color: var(--accent); }
+.session-info .warning, .usage-report .warning { color: var(--warn); }
+/* `/usage`'s summary as the full screen's: a row per line, an empty one a row high, a wrapped one's later rows under its two columns' indentation. */
+.usage-report > div { min-height: 1lh; padding-left: 2ch; text-indent: -2ch; }
 /* A report as the full screen's note of it: the text's color, each part under a bold heading a row below the last. */
 .report-text { color: var(--fg); }
 .report-text .heading { font-weight: bold; margin-top: 1lh; }

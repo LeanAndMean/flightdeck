@@ -4660,7 +4660,7 @@ function typedAction(text) {
     return {what: '/compact', run: (sessionId) => rpc(EXT + 'compact', {sessionId, ...(instructions ? {instructions} : {})})};
   }
   if (/^\s*\/tree\s*$/.test(text)) return {what: '/tree', run: openTree};
-  if (/^\s*\/(?:usage|cost|stats)\s*$/.test(text)) return {what: '/usage', run: (sessionId) => showPanel(sessionId, 'panel-usage')};
+  if (/^\s*\/(?:usage|cost|stats)\s*$/.test(text)) return {what: '/usage', run: showUsage};
   const branch = /^\s*\/(?:branch|clone)(?:\s+([\s\S]*))?$/.exec(text);
   if (branch) {
     const name = (branch[1] || '').trim();
@@ -5102,7 +5102,7 @@ async function showStatus(sessionId) {
     heading('Cost');
     row('Total:', total);
   }
-  const provider = model && String(model.currentValue).includes('/') ? String(model.currentValue).split('/')[0] : 'unknown';
+  const provider = providerOf(model ? String(model.currentValue) : '');
   const quota = (quotas || []).find((quota) => quota.provider === provider);
   if (quota) {
     const now = Date.now();
@@ -5391,9 +5391,14 @@ function showHotkeys(sessionId) {
 let reportOf = null;
 let reportScroll = 0;
 
+let reportTabs = [];
+
 function openReport(sessionId, title, note) {
   if (reportOf === null) reportScroll = $('transcript').scrollTop;
   reportOf = sessionId;
+  reportTabs = [];
+  $('report-tabs').hidden = true;
+  $('report-keys').textContent = REPORT_KEYS;
   $('report-title').textContent = title;
   $('report').replaceChildren(el('div', 'item notice', note));
   $('report').scrollTop = 0;
@@ -5420,7 +5425,126 @@ $('report-pane').escape = closeReport;
 $('report-close').onclick = closeReport;
 $('report').addEventListener('keydown', (event) => {
   if (event.key === 'Enter' && !event.isComposing) closeReport();
+  const count = reportTabs.length;
+  if (count < 2 || event.altKey || event.ctrlKey || event.metaKey) return;
+  const at = reportTabs.findIndex((tab) => tab.chosen);
+  if ((event.key === 'Tab' && !event.shiftKey) || event.key === 'ArrowRight') showReportTab((at + 1) % count);
+  else if (event.key === 'ArrowLeft') showReportTab((at + count - 1) % count);
+  else return;
+  event.preventDefault();
 });
+
+const REPORT_KEYS = '\u2191\u2193 PgUp/PgDn scroll \u00b7 Esc close';
+
+// A report of several tabs, as `ReportView`'s: one shown at a time, the tabs under the title.
+function showReportTab(at) {
+  reportTabs.forEach((tab, n) => { tab.chosen = n === at; });
+  $('report').replaceChildren(reportTabs[at].shown());
+  $('report').scrollTop = 0;
+  $('report-tabs').replaceChildren(...reportTabs.map((tab, n) => {
+    const button = el('button', n === at ? 'chosen' : '', tab.name);
+    button.type = 'button';
+    button.onclick = () => {
+      showReportTab(n);
+      $('report').focus();
+    };
+    return button;
+  }));
+  $('report-tabs').hidden = reportTabs.length < 2;
+  $('report-keys').textContent = (reportTabs.length > 1 ? 'Tab provider \u00b7 ' : '') + REPORT_KEYS;
+}
+
+// `/usage` as the full screen's (`usage.rs`'s `view` and `summary`): every provider's summary and
+// each one's, the session's provider's shown first, from `usage`'s totals and last 30 days' models.
+// `usage` sends no costliest session, no 30 days before and no details, so none are shown.
+async function showUsage(sessionId) {
+  openReport(sessionId, 'Usage', 'Reading the saved sessions\u2026');
+  let result;
+  try {
+    result = await rpc(EXT + 'usage', {});
+  } catch (error) {
+    if (reportOf === sessionId) closeReport();
+    throw error;
+  }
+  if (reportOf !== sessionId) return;
+  const model = option(sessions.get(sessionId), 'model');
+  const current = providerOf(model ? String(model.currentValue) : '');
+  const others = [];
+  for (const row of result.models || []) {
+    const name = providerOf(row.model);
+    if (name !== current && !others.includes(name)) others.push(name);
+  }
+  const now = Date.now();
+  reportTabs = [null, current, ...others].map((only) => ({name: only ?? 'All', shown: () => usageSummary(result, only, current, now)}));
+  showReportTab(1);
+}
+
+const providerOf = (model) => model.includes('/') ? model.slice(0, model.indexOf('/')) : 'unknown';
+const bareModel = (model) => (model.includes('/') ? model.slice(model.indexOf('/') + 1) : model) || 'unknown';
+// A quota seen longer ago than this says when it was seen.
+const STALE = 15 * 60 * 1000;
+
+function usageSummary(result, only, current, now) {
+  const node = el('div', 'item notice usage-report');
+  const line = (...parts) => {
+    const row = el('div');
+    row.append(...parts);
+    node.append(row);
+  };
+  const muted = (text) => el('span', 'label', text);
+  line(el('b', '', 'Usage \u00b7 ' + (only ?? 'All')));
+  line();
+  const quotas = (result.quotas || []).filter((quota) => only == null || quota.provider === only)
+    .sort((a, b) => (a.provider !== current) - (b.provider !== current) || (a.provider < b.provider ? -1 : a.provider > b.provider ? 1 : 0));
+  for (const quota of quotas) {
+    const seen = now - quota.observedAt > STALE ? 'as of ' + clock(quota.observedAt, now) : null;
+    if (only == null) line('  ', el('b', '', quota.provider), ...(seen ? [muted(' \u00b7 ' + seen)] : []));
+    else if (seen) line('  ', muted(seen));
+    node.append(...quotaRows(quota, now));
+    line();
+  }
+  const models = (result.models || []).filter((row) => only == null || providerOf(row.model) === only);
+  if (!models.length) {
+    line('  ', muted('No responses saved in the last 30 days.'));
+    return node;
+  }
+  const add = (sum, row) => ({requests: sum.requests + row.requests, inputTokens: sum.inputTokens + row.inputTokens,
+    outputTokens: sum.outputTokens + row.outputTokens, cost: sum.cost + row.cost, unpriced: sum.unpriced || row.unpriced});
+  const none = {requests: 0, inputTokens: 0, outputTokens: 0, cost: 0, unpriced: false};
+  const priced = models.some((row) => row.cost > 0);
+  const amount = (t) => priced ? dollars(t.cost, t.unpriced, 2) || (t.unpriced ? '$?' : '$0.00')
+    : tokens(t.inputTokens + t.outputTokens) + ' tokens';
+  // A provider's today and week are every provider's when it alone answered in the last 30 days;
+  // else `usage` does not say them.
+  const alone = only == null || result.models.every((row) => providerOf(row.model) === only);
+  const spent = alone ? [['Today', result.today], ['This week', result.thisWeek], ['Last 30 days', result.last30Days]]
+    : [['Last 30 days', models.reduce(add, none)]];
+  const said = el('div');
+  spent.forEach(([label, totals], n) => said.append(n ? '   ' : '  ', muted(label), ' ' + amount(totals)));
+  node.append(said);
+  line();
+  const measure = (row) => priced ? row.cost : row.inputTokens + row.outputTokens;
+  const byModel = [];
+  for (const row of models) {
+    const name = bareModel(row.model);
+    const group = byModel.find((group) => group.name === name);
+    if (group) {
+      group.size += measure(row);
+      group.totals = add(group.totals, row);
+    } else byModel.push({name, size: measure(row), totals: add(none, row)});
+  }
+  byModel.sort((a, b) => b.size - a.size);
+  const all = byModel.reduce((sum, group) => sum + group.size, 0);
+  const shares = byModel.filter((group) => all > 0 && group.size / all >= 0.01).slice(0, 3);
+  if (shares.length) {
+    const went = el('div');
+    went.append('  ', muted((byModel.length === 1 ? 'All of it went to' : 'Most of it went to').padEnd(21)));
+    shares.forEach((group, n) => went.append(n ? '   ' : '', group.name + '  ' + amount(group.totals) + ' ',
+      muted('(' + (group.size / all * 100).toFixed(0) + '%)')));
+    node.append(went);
+  }
+  return node;
+}
 
 // `/system-prompt` as the full screen's (`system_prompt.rs`): each part of the instructions under
 // a heading naming it, then each tool's definition, from Scramjet 2.453.0's `system_prompt`.
