@@ -5304,8 +5304,25 @@ async function showSystemPrompt(sessionId) {
     throw error;
   }
   if (reportOf !== sessionId) return;
-  $('report').replaceChildren(systemPromptShown(prompt, Math.floor($('report').clientWidth / cellWidth($('report'))) - 4));
+  reportColumns = reportWidth();
+  $('report').replaceChildren(systemPromptShown(prompt, reportColumns));
 }
+
+let reportColumns = 0;
+const reportWidth = () => Math.floor($('report').clientWidth / cellWidth($('report'))) - 4;
+
+function hangPart(body, columns) {
+  body.textContent = body.source;
+  markdown.hang(body, (line) => outputIndent(line, columns > 0 ? columns : Infinity));
+}
+
+// Where a part's later rows start depends on the width (`outputIndent`'s first half).
+new ResizeObserver(() => {
+  const columns = reportWidth();
+  if (columns <= 0 || columns === reportColumns) return;
+  reportColumns = columns;
+  for (const body of $('report').querySelectorAll('.report-text > .lines')) hangPart(body, columns);
+}).observe($('report'));
 
 function systemPromptShown(prompt, columns) {
   const node = el('div', 'item notice report-text');
@@ -5314,8 +5331,9 @@ function systemPromptShown(prompt, columns) {
   const estimate = (text) => Math.ceil([...text].length / 4);
   const section = (name, text, tokens) => {
     node.append(el('div', 'heading', '\u2500\u2500 ' + name + ' \u00b7 ' + tokenCount(tokens) + ' tokens \u2500\u2500'));
-    const body = el('div', 'lines', visible(text));
-    markdown.hang(body, (line) => outputIndent(line, columns > 0 ? columns : Infinity));
+    const body = el('div', 'lines');
+    body.source = visible(text);
+    hangPart(body, columns);
     node.append(body);
   };
   for (const part of prompt.parts || []) {

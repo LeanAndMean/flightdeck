@@ -455,7 +455,9 @@ def setup(scramjet, work, peers=(), port=None, windows=False, signin=False):
     project = os.path.join(work, 'project')
     os.makedirs(project, exist_ok=True)
     with open(os.path.join(project, 'AGENTS.md'), 'w') as file:
-        file.write('Keep notes.txt sorted.\n')
+        # Its last line indented past half a narrow report's columns, so where its later rows start
+        # follows the width.
+        file.write('Keep notes.txt sorted.\n' + ' ' * 28 + '- a deep item' + ' that goes on' * 12 + '\n')
     subprocess.run(['git', 'init', '-q'], cwd=project, check=True)
     with open(os.path.join(project, 'notes.txt'), 'w') as file:
         file.write('one\ntwo\nfour\n')
@@ -1952,6 +1954,14 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
                                 " getComputedStyle(document.body).color]")
         assert colors[0] == colors[1], colors
         assert other.locator('#report .line[style*="--hang: 2ch"]').count() > 0, 'hung'
+        deep = other.locator('#report .line', has_text='- a deep item')
+        assert 'hang: 30ch' in (deep.get_attribute('style') or ''), deep.get_attribute('style')
+        # Narrowed, the deep item's indentation is past half the columns: its rows start at the first.
+        width = other.viewport_size
+        other.set_viewport_size({'width': 500, 'height': width['height']})
+        until(other, "!(document.evaluate(\"//div[@id='report']//span[contains(., '- a deep item')]\", document, null, 9).singleNodeValue.getAttribute('style') || '').includes('30ch')")
+        other.set_viewport_size(width)
+        until(other, "(document.evaluate(\"//div[@id='report']//span[contains(., '- a deep item')]\", document, null, 9).singleNodeValue.getAttribute('style') || '').includes('30ch')")
         expect(other.locator('#report')).to_be_focused()
         other.keyboard.press('PageDown')
         until(other, "document.querySelector('#report').scrollTop > 0")

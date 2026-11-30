@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.130.1 — `/system-prompt` follows a resize
+
+### Fixed
+
+- `/system-prompt`'s report lays its parts' wrapped rows out again when the page's width changes (a phone turned, a window narrowed), where they kept the indentation measured when it opened.
+
 ## 0.130.0 — `/model`'s and `/effort`'s pickers
 
 ### Changed
