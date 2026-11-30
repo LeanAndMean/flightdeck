@@ -1040,8 +1040,9 @@ function update(s, u, at) {
       break;
     }
     case 'usage_update': {
-      s.usage = {used: u.used, size: u.size, cost: u.cost && typeof u.cost.amount === 'number' ? u.cost.amount : 0};
       const meta = (u._meta || {})['io.github.leanandmean.scramjet'] || {};
+      s.usage = {used: u.used, size: u.size, cost: u.cost && typeof u.cost.amount === 'number' ? u.cost.amount : 0,
+        unpriced: meta.unpriced === true};
       if (meta.tokens) s.tokens = meta.tokens;
       s.rate = meta.outputRate || null;
       break;
@@ -4629,9 +4630,10 @@ async function showStatus(sessionId) {
     if (t.cacheWrite > 0) row('Cache Write:', count(t.cacheWrite));
     row('Total:', count((t.input || 0) + (t.output || 0) + (t.cacheRead || 0) + (t.cacheWrite || 0)));
   }
-  if (s.usage && s.usage.cost > 0) {
+  const total = s.usage && spent(s.usage.cost, s.usage.unpriced);
+  if (total) {
     heading('Cost');
-    row('Total:', '$' + s.usage.cost.toFixed(4));
+    row('Total:', total);
   }
   const provider = model && String(model.currentValue).includes('/') ? String(model.currentValue).split('/')[0] : 'unknown';
   const quota = (quotas || []).find((quota) => quota.provider === provider);
@@ -5473,7 +5475,8 @@ function piCounts(s) {
     ['R', t.cacheRead, ''], ['W', t.cacheWrite, '']]) {
     if (count > 0) counts.push(mark + tokens(count) + after);
   }
-  if (s.usage && s.usage.cost > 0) counts.push('$' + s.usage.cost.toFixed(3));
+  const cost = s.usage && dollars(s.usage.cost, s.usage.unpriced, 3);
+  if (cost) counts.push(cost);
   const line = el('span');
   if (counts.length) line.append(counts.join(' '));
   if (s.usage) {
@@ -5499,7 +5502,8 @@ function figures(s, gauged) {
       gauged.append(el('span', style, filled), rest, ' ', shown);
       parts.push(gauged);
     }
-    if (s.usage.cost > 0) parts.push(el('span', '', '$' + s.usage.cost.toFixed(3)));
+    const cost = dollars(s.usage.cost, s.usage.unpriced, 3);
+    if (cost) parts.push(el('span', '', cost));
   }
   return parts;
 }
@@ -5513,9 +5517,17 @@ function gauge(percent, cells) {
   return ['\u2501'.repeat(full) + (half ? '\u2578' : ''), '\u2501'.repeat(cells - full - half)];
 }
 
-function dollars(row) {
-  const cost = '$' + (row.cost || 0).toFixed(2);
-  return row.unpriced ? cost + '+' : cost;
+// As Scramjet's `dollars`: what was spent, `+?` after it when some of it is not known; null when
+// nothing priced was spent.
+function dollars(cost, unpriced, decimals) {
+  if (!(cost > 0)) return null;
+  return '$' + cost.toFixed(decimals) + (unpriced ? '+?' : '');
+}
+
+// As Scramjet's `spent`, in words: `$0.1234 + unknown`, `unknown` when none of it is known.
+function spent(cost, unpriced) {
+  if (cost > 0) return '$' + cost.toFixed(4) + (unpriced ? ' + unknown' : '');
+  return unpriced ? 'unknown' : null;
 }
 
 function table(heads, rows) {
@@ -5593,7 +5605,7 @@ function renderPanelUsage(s) {
   const parts = [tokens(t.input) + ' in', tokens(t.output) + ' out'];
   if (t.cacheRead) parts.push(tokens(t.cacheRead) + ' cache read');
   if (t.cacheWrite) parts.push(tokens(t.cacheWrite) + ' cache written');
-  if (s.usage) parts.push('$' + s.usage.cost.toFixed(3));
+  if (s.usage) parts.push(dollars(s.usage.cost, s.usage.unpriced, 3) || (s.usage.unpriced ? 'cost unknown' : '$0.000'));
   const more = [];
   if (s.usage) more.push('Context ' + context(s.usage).text);
   if (s.rate) more.push(Math.round(s.rate) + ' tokens/s');
@@ -5643,7 +5655,8 @@ $('panel-machine').onclick = () => go(address(machine));
 
 // The machine's saved sessions' usage, by period and by model, and its providers' quotas.
 function machineUsage(body, result) {
-  const row = (label, r) => [label, String(r.requests), tokens(r.inputTokens), tokens(r.outputTokens), tokens(r.cacheReadTokens), dollars(r)];
+  const row = (label, r) => [label, String(r.requests), tokens(r.inputTokens), tokens(r.outputTokens), tokens(r.cacheReadTokens),
+    dollars(r.cost, r.unpriced, 2) || (r.unpriced ? '$?' : '$0.00')];
   const heads = ['', 'Requests', 'In', 'Out', 'Cache read', 'Cost'];
   body.append(table(heads, [row('Today', result.today), row('This week', result.thisWeek), row('Last 30 days', result.last30Days)]));
   if (result.models.length) {

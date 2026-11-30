@@ -1026,7 +1026,8 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
             re.compile(r'^Flightdeck 99\.0\.0 is out \((\S+) runs \S+\): run `flightdeck update` on \1, then restart'))
         expect(other.locator('#rail-machines h2').first.locator('.update')).to_have_text('\u2191 99.0.0')
         expect(other.locator('#rail-machines h2').filter(has_text=re.compile(r'^far')).locator('.update')).to_have_count(0)
-        expect(other.locator('#machine-usage tr').filter(has_text='Today')).to_contain_text(re.compile(r'\$\d'))
+        # The scripted model has no prices: its cost is not known, `$?` as the full screen's `/usage`.
+        expect(other.locator('#machine-usage tr').filter(has_text='Today').locator('td').last).to_have_text('$?')
         expect(other.locator('#machine-usage tr').filter(has_text='scripted/scripted')).to_be_visible()
         expect(other.locator('#provider-keys .key-row').filter(has_text='scripted')).to_be_visible()
         # Beside the rail, which stands beside every place from 900px.
@@ -1792,6 +1793,10 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(status).to_contain_text(re.compile(r'\nName: renamed copy\nFile: \S+\.jsonl\nID: \S+\n'), use_inner_text=True)
         expect(status).to_contain_text(re.compile(r'\nTokens\nInput: [\d,]+\nOutput: [\d,]+\nTotal: [\d,]+'),
                                        use_inner_text=True)
+        # The scripted model's cost is not known (`usage_update`'s `unpriced`), as the full screen says.
+        expect(status).to_contain_text(re.compile(r'\nCost\nTotal: unknown'), use_inner_text=True)
+        assert other.evaluate("[dollars(0.5, true, 3), dollars(0.5, false, 3), dollars(0, true, 3), spent(0.5, true)]") == \
+            ['$0.500+?', '$0.500', None, '$0.5000 + unknown'], 'dollars'
         other.fill('#prompt', '/model nope')
         other.click('#send')
         expect(other.locator('.item.notice').last).to_have_text('No model matches nope.')

@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.118.0 — A cost partly unknown says so
+
+### Added
+
+- When some of a session's cost is not known (a model without prices), the footer shows `+?` after it, `/status` says `+ unknown` (or `unknown` when none of it is known), the session's panel `cost unknown`, and a machine's usage `$?`, as the full screen does. It needs Scramjet 2.450.0 or later; with an older one the cost shows as before.
+
 ## 0.117.0 — How a saved session ended, in the rail and at `#/`
 
 ### Added
