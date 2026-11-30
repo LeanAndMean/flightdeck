@@ -142,6 +142,11 @@ CASES = {
                   {'call': 'read', 'arguments': {'path': 'long.txt'}},
                   {'call': 'bash', 'arguments': {'command': 'echo ' + 'a fairly long argument list ' * 6 + '&& seq 1 3'}}],
                  [{'text': 'Done.'}]],
+    # Output lines that wrap under their indentation, a list item's text, a task's box and a tab.
+    'hanging': [[{'call': 'bash', 'arguments': {'command': "printf '    an indented line that goes on long enough to wrap at the edge\\n- a list item that goes on long enough to wrap\\n'"}},
+                 {'call': 'bash', 'arguments': {'command': "printf -- '- [ ] a task that goes on long enough to wrap at the edge\\n\\ta tabbed line that goes on long enough to wrap\\n'"}},
+                 {'call': 'read', 'arguments': {'path': 'hang.py'}}],
+                [{'text': 'Done.'}]],
     'refused': [[{'status': 400, 'error': 'This model does not take that many tokens: 250000 asked, 200000 allowed.'}]],
     'command': [[{'text': 'Nothing looks wrong.'}, {'call': 'handoff', 'arguments': {
         'status': 'completed', 'summary': 'Looked.'}}]],
@@ -151,7 +156,7 @@ CASES = {
 PROMPT = {'command': '/scramjet:troubleshoot %s'}
 
 # The cases whose first approval each side answers with allowing all until the session ends.
-ALLOW = {'errors', 'running', 'image', 'previews'}
+ALLOW = {'errors', 'running', 'image', 'previews', 'hanging'}
 
 # What each case adds to the sandbox's settings.
 SANDBOX = {'grant': {'mode': 'workspace-write'}}
@@ -159,6 +164,7 @@ SANDBOX = {'grant': {'mode': 'workspace-write'}}
 # The files each case writes into the project, by path.
 FILES = {'hunks': {'long.txt': ''.join('line %d\n' % n for n in range(1, 31))},
          'found': {'long.txt': ''.join('line %d\n' % n for n in range(1, 31)), 'docs/a.txt': 'line 1 of a, ' + 'long enough to go past the edge of the screen ' * 3 + '\n'},
+         'hanging': {'hang.py': 'def f():\n    return [' + ', '.join('item_%d' % n for n in range(14)) + ']\n'},
          'previews': {'long.txt': ''.join('line %d\n' % n for n in range(1, 31))},
          'tools': {'long.txt': ''.join('line %d\n' % n for n in range(1, 31))},
          'local': {'.scramjet/agents/local.md': trying.REVIEWER.replace('name: reviewer', 'name: local')}}

@@ -969,7 +969,7 @@ async function colorCode(code, info, path) {
   if (!spans || !code.isConnected || code.textContent !== text) return;
   const lined = code.querySelector(':scope > .line');
   code.replaceChildren(...spans.map(([kind, run]) => SYNTAX.has(kind) ? el('span', 'syntax-' + kind, run) : run));
-  if (lined) markdown.hang(code);
+  if (lined) markdown.hang(code, code.indent);
 }
 
 const SYNTAX = new Set(['comment', 'string', 'number', 'keyword', 'function', 'type', 'variable', 'inserted', 'deleted']);
@@ -1183,14 +1183,16 @@ function showOutput(node, output, content) {
   let text = nodes.every((part) => typeof part === 'string') && nodes.join('').replace(/\n+$/, '');
   if (shell && text) nodes = [text = shellShown(text, node.classList.contains('failed'))];
   const lines = text ? text.split('\n') : [];
-  if (shell && lines.length && !node.measured) {
+  node.hangs = lines.some((line) => outputIndent(line, Infinity) > 0);
+  if (lines.length && !node.measured) {
     node.measured = true;
     outputColumns.observe(node.firstChild);
   }
   const most = shell ? 5 : PREVIEW[node.firstChild.firstChild.textContent] || 6;
   const last = shell && lastRows(lines, most, node.columns);
+  const whole = () => output.replaceChildren(...(text ? hung(show(lines), node.columns) : nodes));
   if (node.dataset.whole || wholeOutput || (shell ? !last.more : lines.length <= most)) {
-    output.replaceChildren(...(file ? show(lines) : nodes));
+    whole();
     return;
   }
   const more = shell ? last.more : lines.length - most;
@@ -1201,13 +1203,46 @@ function showOutput(node, output, content) {
   note.title = 'Ctrl+O shows every output whole';
   note.onclick = () => {
     node.dataset.whole = '1';
-    output.replaceChildren(...(file ? show(lines) : nodes));
+    whole();
   };
-  output.replaceChildren(...(shell ? [note, '\n', ...show(kept)] : [...show(kept), '\n', note]));
+  const noted = el('span', 'line');
+  noted.append(note, shell ? '\n' : '');
+  output.replaceChildren(...(shell ? [noted, ...hung(show(kept), node.columns)] : [...hung(show(kept), node.columns), noted]));
 }
 
-// The columns a command's output has as laid out, for its preview's rows: its heading's, but the
-// output's margins (1ch a side). The heading is watched, as the output's height changes with it.
+// An output's lines each in its own element, its later rows under where the full screen's start.
+function hung(parts, columns) {
+  const indent = (line) => outputIndent(line, columns || Infinity);
+  const out = [];
+  for (const part of parts) {
+    if (typeof part === 'string' && typeof out.at(-1) === 'string') out[out.length - 1] += part;
+    else out.push(part);
+  }
+  return out.map((part) => {
+    const lines = typeof part === 'string' ? el('span', '', part) : part;
+    lines.classList.add('hung');
+    lines.indent = indent;
+    markdown.hang(lines, indent);
+    return lines;
+  });
+}
+
+// Where the full screen's `Wrap` starts a line's later rows: under its indentation, a list
+// item's text or a task's box, if that is within the first half of `width`; else at its start.
+function outputIndent(line, width) {
+  const [, lead, first, gap, second, gap2, third] = /^( *)(\S*)(?:( +)(\S+))?(?:( +)(\S+))?/
+    .exec(line.replace(/\t/g, '    '));
+  const marker = /^([-*+\u2022\u25cf]|\d+[.)])$/.test(first);
+  let indent = lead.length + (marker ? [...first].reduce((sum, c) => sum + cells(c), 0) + 1 : 0);
+  if (!(indent < width / 2)) return 0;
+  if (marker && gap === ' ' && indent + 4 < width / 2
+    && (second === '[x]' || (second === '[' && gap2 === ' ' && third === ']'))) indent += 4;
+  return indent;
+}
+
+// The columns a call's output has as laid out, for a preview's rows and where wrapped rows start:
+// its heading's, but the output's margins (1ch a side). The heading is watched, as the output's
+// height changes with it.
 const outputColumns = new ResizeObserver((entries) => {
   const changed = [];
   for (const {target, contentRect} of entries) {
@@ -1217,7 +1252,7 @@ const outputColumns = new ResizeObserver((entries) => {
   }
   for (const [node, columns] of changed) {
     node.columns = columns;
-    if (node.redraw) node.redraw();
+    if (node.redraw && (node.dataset.kind === 'execute' || node.hangs)) node.redraw();
   }
 });
 
@@ -1262,8 +1297,7 @@ function wrapRows(line, width) {
   const rows = [];
   let row = '';
   let column = 0;
-  let indent = 0;
-  let start = true;
+  const indent = outputIndent(line, width);
   const breakRow = () => {
     rows.push(row);
     row = ' '.repeat(indent);
@@ -1275,12 +1309,6 @@ function wrapRows(line, width) {
     const word = parts[i];
     if (!word) continue;
     const wide = [...word].reduce((sum, c) => sum + cells(c), 0);
-    if (start) {
-      const marker = /^([-*+\u2022\u25cf]|\d+[.)])$/.test(word);
-      const at = column + spaces + (marker ? wide + 1 : 0);
-      indent = at < width / 2 ? at : 0;
-      start = false;
-    }
     if (column > indent && column + spaces + wide > width) breakRow();
     else {
       row += ' '.repeat(spaces);
@@ -1446,10 +1474,10 @@ function sentView(node) {
 
 function fileView(file, lines) {
   const count = file.code.split('\n').length;
-  const code = el('code', '', lines.slice(0, count).join('\n'));
-  colorCode(code, '', file.path);
   const rest = lines.slice(count);
-  return rest.length ? [code, '\n' + rest.join('\n')] : [code];
+  const code = el('code', '', lines.slice(0, count).join('\n') + (rest.length ? '\n' : ''));
+  colorCode(code, '', file.path);
+  return rest.length ? [code, rest.join('\n')] : [code];
 }
 
 // A subagent call's children as the full screen's `children.rs` draws them: a parallel call's or a

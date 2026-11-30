@@ -37,8 +37,8 @@ const markdown = (() => {
 
   // A code block's lines each in its own element, so that a line too wide wraps under its own
   // indentation, as the full screen's (`Wrap` in Scramjet's `text.rs`). Each keeps its line
-  // break, so the block's text is unchanged.
-  function hang(code) {
+  // break, so the block's text is unchanged. `indent` gives a line's later rows' column.
+  function hang(code, indent = (text) => /^ */.exec(text)[0].length) {
     const lines = [node('span', 'line')];
     for (const child of [...code.childNodes]) {
       const parts = child.textContent.split('\n');
@@ -50,8 +50,9 @@ const markdown = (() => {
         else lines.at(-1).append(Object.assign(child.cloneNode(false), {textContent: piece}));
       });
     }
+    if (lines.length > 1 && !lines.at(-1).childNodes.length) lines.pop();
     for (const line of lines) {
-      const spaces = /^ */.exec(line.textContent)[0].length;
+      const spaces = indent(line.textContent.replace(/\n$/, ''));
       if (spaces) line.style.setProperty('--hang', spaces + 'ch');
     }
     code.replaceChildren(...lines);

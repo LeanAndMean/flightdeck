@@ -209,7 +209,11 @@ details > summary::-webkit-details-marker { display: none; }
 .tool pre { margin-block: 0; color: var(--muted); }
 .tool pre.output:empty { display: none; }
 .tool pre.output code { color: inherit; }
-.tool pre.output code:has(> span:not(.word)) { color: var(--fg); }
+.tool pre.output code:has(> span:not(.word, .line), > .line > span:not(.word)) { color: var(--fg); }
+/* As the full screen's `Wrap`: a line's later rows under its indentation or a list item's text. */
+.tool pre.output { tab-size: 4; }
+.tool pre.output .hung { display: block; }
+.tool pre.output .line, .md pre .line { display: block; min-height: 1lh; padding-left: var(--hang, 0); text-indent: calc(-1 * var(--hang, 0)); }
 .tool pre.output .md { color: var(--fg); font-family: inherit; }
 /* A question's message and its answer, the user's, are not dimmed as output is. */
 .tool > .asked, .tool pre.output.answer { color: var(--fg); }
@@ -608,7 +612,6 @@ dialog h2, #held h2 { color: var(--accent); font-weight: bold; margin: 0 0 .8em;
 .md code { color: var(--accent); }
 /* As the full screen's: the fences, and the code two columns in, in its syntax colors. */
 .md pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: .5em 0 1em; }
-.md pre .line { display: block; min-height: 1lh; padding-left: var(--hang, 0); text-indent: calc(-1 * var(--hang, 0)); }
 .md pre .fence { display: block; color: var(--fence); }
 .md pre code { display: block; padding-left: 2ch; color: var(--code); }
 .md pre code:has(> .line > span:not(.word)) { color: var(--fg); }

@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.111.7 — A call's output wraps under its indentation, as the full screen's
+
+### Fixed
+
+- A call's output lines too wide for the card go on under their indentation, a list item's text or a task's box, as the full screen's, and a tab takes four columns: their later rows started at the edge.
+
 ## 0.111.6 — A command's preview keeps its last rows, as the full screen's
 
 ### Fixed

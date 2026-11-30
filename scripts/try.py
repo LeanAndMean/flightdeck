@@ -77,7 +77,7 @@ KEYED = [
                                                            [{'text': '## Goal\nCount once before.'}]]),
     (('MIDTURN-MADE',), [MIDTURN, [{'text': 'Counted, compacted.'}]]),
     (('MIDTURN-FAIL',), [MIDTURN, [{'text': 'Counted, uncompacted.'}]]),
-    (('WRAP-JOURNEY',), [[{'call': 'bash', 'arguments': {'command': "echo one; printf 'word %.0s' $(seq 120); echo; echo x; echo y"}}], [{'text': 'Echoed.'}]]),
+    (('WRAP-JOURNEY',), [[{'call': 'bash', 'arguments': {'command': "echo one; printf '  - word %.0s' $(seq 120); echo; echo x; echo y"}}], [{'text': 'Echoed.'}]]),
     (('PREVIEW-JOURNEY',), [[{'call': 'bash', 'arguments': {'command': 'seq 1 12'}}], [{'text': 'Counted.'}]]),
     (('JOURNEY-REVIEWER', 'TASK-A'), [[{'call': 'ls', 'arguments': {'path': '.'}}],
                                       [{'text': 'Two files: **notes.txt** and docs.'}]]),
@@ -2096,6 +2096,9 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.click('#ask-buttons button.primary')
         expect(other.locator('.item.agent').last).to_have_text('Echoed.')
         expect(other.locator('.item.tool').last.locator('.output')).to_have_text('\u2026 (2 earlier lines, show all)\nx\ny')
+        # Shown whole, the long line's later rows go under its list item's text, as `Wrap`'s.
+        other.locator('.item.tool').last.locator('.more').click()
+        expect(other.locator('.item.tool').last.locator('.output .line').nth(1)).to_have_attribute('style', '--hang: 4ch;')
         # A long output previewed as the full screen does, a command's last five lines, then whole.
         other.fill('#prompt', 'Count to twelve (PREVIEW-JOURNEY)')
         other.click('#send')
