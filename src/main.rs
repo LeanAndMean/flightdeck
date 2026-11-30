@@ -150,6 +150,13 @@ fn own_hosts(listen: SocketAddr) -> Vec<String> {
 #[tokio::main]
 async fn main() {
     let mut arguments = std::env::args().skip(1).peekable();
+    if let Some(command @ ("token" | "update")) = std::env::args().nth(1).as_deref() {
+        match std::env::args().nth(2).as_deref() {
+            None => {}
+            Some("-h" | "--help") => return print!("{USAGE}"),
+            Some(extra) => fail(&format!("{command} takes no options, not {extra}")),
+        }
+    }
     match arguments.peek().map(String::as_str) {
         Some("-h" | "--help") => return print!("{USAGE}"),
         Some("-V" | "--version") => return println!("flightdeck {}", env!("CARGO_PKG_VERSION")),

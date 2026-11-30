@@ -2,14 +2,28 @@
 
 A browser dashboard for [Scramjet](https://github.com/LeanAndMean/scramjet) agents, from a phone or a desktop. It starts `scramjet acp` on the machine it runs on and lets you start sessions in any of its projects (those it knows offered as buttons), reopen, find and delete them, send prompts, images and commands, complete `@` file references, run `!` commands in the project, compact a conversation, go back to an earlier message, fork from it or branch the whole conversation, see a session's tokens, cost and context in its panel (`Session ▸`, `/usage`), compact, rename or export it there, switch the model or autopilot by typing (`/model`, `/autopilot`, `/new`, `/resume`), see its file, tokens and provider's quota (`/status`), set the thinking level (`/effort`) or cycle it with Shift+Tab and open the model list with Ctrl+L, list the page's keys (`/hotkeys`), download it as a web page (`/export`), reload the agent's settings, see and reconnect its MCP servers (`/mcp`), change its sandbox (`/sandbox`, `/add-dir`), sign in to its providers or save their API keys (`/login`), follow the stream and each subagent a call starts, copy a reply or a code block (`/copy`), a selection in a reply as its markdown, queue messages while the agent works (Alt+Enter for when it would stop), recall earlier ones with Up, be notified when an agent finishes or waits for you, sign a browser out, and answer the agent's approvals, questions and next steps.
 
-**Status:** 0.65.0, tried in headless Chromium against a scripted model, and once with a real model (a small task on Claude Haiku 5.5): two Flightdecks on one Linux machine, and a Linux one relaying to another on the same PC's Windows (WSL).
+## Status
+
+Alpha: each release is a prerelease until called stable. Tried with Scramjet 2.447.0, the newest when this was written (an older one may lack some of what the page shows), in headless Chromium against a scripted model and once with a real model on a small task: two Flightdecks on one Linux machine, and a Linux one relaying to another on the same PC's Windows (WSL). The ARM Linux and Apple silicon macOS builds are checked only by the release's smoke test (it starts, serves the page and relays one turn), the Intel macOS build not at all.
+
+## Install
+
+Flightdeck runs beside [Scramjet](https://github.com/LeanAndMean/scramjet), which it starts as `scramjet acp`: install Scramjet first. Then download your platform's archive from the [releases](https://github.com/LeanAndMean/flightdeck/releases) (`flightdeck-VERSION-PLATFORM.tar.gz`, for `x86_64-linux` and `aarch64-linux` with glibc 2.31 or later, `aarch64-macos`, `x86_64-macos` and `x86_64-windows`) with that release's `SHA256SUMS`, check it and unpack the program into a directory on your `PATH`:
+
+```sh
+sha256sum --ignore-missing -c SHA256SUMS    # macOS: shasum -a 256 --ignore-missing -c SHA256SUMS
+tar -xzf flightdeck-*-x86_64-linux.tar.gz -C ~/.local/bin
+```
+
+On Windows, `tar` in a terminal unpacks it too, as `flightdeck.exe`. From source instead: `cargo build --release`, the program in `target/release/flightdeck`.
+
+`flightdeck update` replaces the program with the newest release, prereleases included, after checking it against the release's `SHA256SUMS` and its version; it replaces nothing when a check fails. A running Flightdeck keeps its version until restarted, and restarting ends its `scramjet acp`: its sessions stay saved, listed with Reopen. Once a day each Flightdeck looks for a newer release and the page shows it beside the machine.
 
 ## Use
 
 ```sh
-cargo build --release
-target/release/flightdeck --project ~/repos/myproject -- --ask
-target/release/flightdeck token     # paste it into the page once
+flightdeck --project ~/repos/myproject -- --ask
+flightdeck token     # paste it into the page once
 ```
 
 Open `http://127.0.0.1:7717/`. Options after `--` go to `scramjet acp` (`--ask` asks before each tool call, `--sandbox workspace-write` confines commands). `flightdeck --help` lists the rest.
