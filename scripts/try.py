@@ -2274,6 +2274,10 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         # The selected step's session, as the full screen's `session:` line: the recommended one's.
         session_line = other.locator('#ask-buttons .route .session')
         expect(session_line).to_have_text('session: fresh')
+        # The full screen's `→` row in its accent, its reason too: the recommended one until the keys move.
+        color = lambda node: node.evaluate('n => getComputedStyle(n).color')
+        assert color(steps.nth(1)) == color(steps.nth(1).locator('.reason')) != color(steps.nth(0))
+        assert steps.nth(1).evaluate('n => getComputedStyle(n).fontWeight') == '400'
         # Up from the start selects the recommended step; Tab flips the selected step's session.
         other.keyboard.press('ArrowUp')
         expect(steps.nth(1)).to_be_focused()
@@ -2283,6 +2287,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(session_line).to_have_text('session: this one')
         other.keyboard.press('ArrowUp')
         expect(session_line).to_have_text('session: this one')
+        assert color(steps.nth(0)) == color(steps.nth(0).locator('.reason')) != color(steps.nth(1))
         other.keyboard.press('Tab')
         expect(session_line).to_have_text('session: fresh')
         expect(steps.nth(0).locator('span').first).to_have_text('0: /scramjet:troubleshoot STEP-JOURNEY (fresh session)')

@@ -551,9 +551,12 @@ dialog h2, #held h2 { color: var(--accent); font-weight: bold; margin: 0 0 .8em;
   #panel { grid-column: 3; border-left: 1px solid var(--rule); }
   body.panel #panel-toggle { display: none; }
 }
-#ask-buttons button.step { width: 100%; text-align: left; }
-#ask-buttons button.step .reason { display: block; font-weight: normal; }
-#ask-buttons button.step.primary { background: var(--selected); }
+#ask-buttons button.step { width: 100%; text-align: left; color: var(--fg); border-color: var(--line); font-weight: normal; }
+#ask-buttons button.step .reason { display: block; }
+/* The full screen's `→` row: the one the keys reach, the recommended one until they move. */
+#ask-buttons button.step:focus, #ask-buttons:not(:has(.step:focus)) button.step.primary {
+  color: var(--accent); border-color: var(--accent); background: var(--selected); }
+#ask-buttons button.step:focus .reason, #ask-buttons:not(:has(.step:focus)) button.step.primary .reason { color: inherit; }
 #ask-buttons input.typed { width: 100%; }
 #ask-buttons .fresh { width: 100%; margin: -.3em 0 .3em 2ch; color: var(--dim); cursor: pointer; }
 #ask-buttons .route { width: 100%; display: flex; flex-wrap: wrap; gap: .4em 2ch; color: var(--dim); }

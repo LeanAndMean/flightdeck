@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.111.4 — A list's highlighted row is the one the keys are on
+
+### Fixed
+
+- A question's options and the next-step list highlight the row the keys are on, its description too, in the accent color and not bold, as the full screen's `→` row: the page highlighted the recommended row in bold whatever row the keys had reached, and left its description dim.
+
 ## 0.111.3 — A call's preview shown whole, its note too
 
 ### Fixed
