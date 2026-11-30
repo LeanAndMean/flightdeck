@@ -2,7 +2,8 @@
 gets the next reply of a script, streamed. Standard library only.
 
 A reply is a list of parts: {"text": "...", "pace": seconds per word}, {"thinking": "..."} or
-{"call": "bash", "arguments": {...}, "pace": seconds between its name and its arguments}. After the script, every reply says `No more replies.`
+{"call": "bash", "arguments": {...}, "pace": seconds between its name and its arguments};
+a reply of one {"status": 400, "error": "..."} is that HTTP error, its message the provider's. After the script, every reply says `No more replies.`
 `keyed` holds other scripts, each taken by the requests whose body has all of its markers, first
 match first, before the main script; one run out gives way to the next match.
 """
@@ -80,6 +81,12 @@ def serve(replies, keyed=()):
         return next(script, (len(replies), [{'text': 'No more replies.'}]))
 
     def answer(connection, number, reply):
+        if reply and 'status' in reply[0]:
+            body = json.dumps({'error': {'message': reply[0]['error'], 'type': 'invalid_request_error'}}).encode()
+            connection.sendall(b'HTTP/1.1 %d Error\r\ncontent-type: application/json\r\ncontent-length: %d\r\n'
+                               b'connection: close\r\n\r\n%s' % (reply[0]['status'], len(body), body))
+            connection.close()
+            return
         head = b'HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n'
         try:
             connection.sendall(head)

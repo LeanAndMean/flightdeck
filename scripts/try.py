@@ -66,6 +66,8 @@ REVIEWER = '---\nname: reviewer\ndescription: Reviews for the journey\ntools: ls
 # A small window's turn compacting between calls (Scramjet 2.304.0): the summary refused, then made.
 MIDTURN = [{'text': 'Counting.'}, {'call': 'bash', 'arguments': {'command': 'seq 1 1500'}}]
 KEYED = [
+    # A turn its provider refuses.
+    (('PROVIDER-REFUSES-JOURNEY',), [[{'status': 400, 'error': 'This model is not on your plan.'}]]),
     # The first branch summary asked, slow, for the journey to cancel; the next is the script's.
     (('structured summary of this conversation branch',), [[{'text': 'A branch summary that streams slowly, ' * 8, 'pace': 0.3}]]),
     (('context summarization assistant', 'REFUSED-COMPACT'), [[{'call': 'bash', 'arguments': {'command': 'true'}}]]),
@@ -2420,6 +2422,29 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('#rail-waiting li.session')).to_have_count(0)
         other.fill('#prompt', '')
         other.evaluate('to => { location.hash = to; }', other_session.split('#', 1)[1])
+        other.locator('#rail li.session.current .action').click()
+        other.evaluate('to => { location.hash = to; }', holder.split('#', 1)[1])
+        expect(other.locator('#prompt')).to_be_visible()
+        # A first turn the provider refuses: the full screen's `Error:` line, and the context
+        # unknown from the prompt, as no reply reported it; reopened from its file, the same.
+        other.locator('#rail-machines > section').first.locator('h2 button.new').click()
+        other.click('#new-form button')
+        expect(other.locator('#usage')).to_contain_text('0/200k (0.0%)')
+        other.fill('#prompt', 'Ask it (PROVIDER-REFUSES-JOURNEY)')
+        other.click('#send')
+        refused = ('Error: provider: HTTP 400 Bad Request: {"error": {"message": "This model is not on your plan.", '
+                   '"type": "invalid_request_error"}}')
+        expect(other.locator('.item.failed-turn').last).to_have_text(refused)
+        expect(other.locator('#usage')).to_contain_text('?/200k (?%)')
+        name = other.locator('#place-name').text_content()
+        other.locator('#rail li.session.current .action').click()
+        other.click('#refresh')
+        other.fill('#saved-filter', '"%s"' % name)
+        other.locator('#saved li.session').first.click()
+        expect(other.locator('.item.failed-turn')).to_have_text([refused])
+        expect(other.locator('.item.agent')).to_have_count(0)
+        expect(other.locator('#usage')).to_contain_text('?')
+        other.eval_on_selector('#saved-filter', "(box) => { box.value = ''; box.dispatchEvent(new Event('input')); }")
         other.locator('#rail li.session.current .action').click()
         other.evaluate('to => { location.hash = to; }', holder.split('#', 1)[1])
         expect(other.locator('#prompt')).to_be_visible()

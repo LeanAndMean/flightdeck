@@ -4,6 +4,13 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.111.5 — A failed turn as the full screen shows it
+
+### Fixed
+
+- A turn that fails says `Error:` before what went wrong, as the full screen's line, and a reopened session shows its failed turn so too, where it showed Scramjet's `The turn failed:` as a reply.
+- The footer's context is `?` from a new session's first prompt or `!` command until a reply reports it, as the full screen's: it stayed at `0/200k (0.0%)`, through a first turn that failed too; a reopened session whose context is not known says `?`, where it showed none.
+
 ## 0.111.4 — A list's highlighted row is the one the keys are on
 
 ### Fixed

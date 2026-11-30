@@ -137,6 +137,7 @@ CASES = {
     # An image made and read.
     'image': [[{'call': 'bash', 'arguments': {'command': 'echo iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nGM4YWMzIIhh1OJRi0ctHrV41OJRi0ctHrV45FgMAGQL6C7l1KfNAAAAAElFTkSuQmCC | base64 -d > red.png'}},
                {'call': 'read', 'arguments': {'path': 'red.png'}}], [{'text': 'A red box.'}]],
+    'refused': [[{'status': 400, 'error': 'This model does not take that many tokens: 250000 asked, 200000 allowed.'}]],
     'command': [[{'text': 'Nothing looks wrong.'}, {'call': 'handoff', 'arguments': {
         'status': 'completed', 'summary': 'Looked.'}}]],
 }

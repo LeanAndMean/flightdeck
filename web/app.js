@@ -649,6 +649,8 @@ function apply(s, event) {
     case 'loaded':
       forgetReplies(s);
       s.replaying = false;
+      // Sent only once its context is known: until then the full screen's `?`, the window unsent.
+      if (!s.usage) s.usage = {used: null, size: null, cost: 0};
       if (event.configOptions) s.configOptions = event.configOptions;
       if (Array.isArray(event.contextFiles)) {
         s.contextFiles = event.contextFiles;
@@ -656,6 +658,7 @@ function apply(s, event) {
       }
       break;
     case 'prompt': {
+      begun(s);
       const node = el('div', 'item user', blocks(event.prompt));
       node.typed = (event.prompt || []).filter((block) => block.type === 'text').map((block) => block.text).join('\n');
       s.view.append(node);
@@ -675,7 +678,7 @@ function apply(s, event) {
       } else if (event.job === 'summarize' && event.error) {
         if (event.error.code === -32800) s.view.append(el('div', 'item notice', 'Branch summarization cancelled'));
         else s.view.append(failure({...event.error, message: 'Error: ' + event.error.message}));
-      } else if (event.error) s.view.append(failure(plain({message: 'The turn failed', ...event.error})));
+      } else if (event.error) s.view.append(failure(turnFailure(event.error)));
       else if (event.result && event.result.stopReason && event.result.stopReason !== 'end_turn') {
         s.view.append(el('div', 'item notice', 'Stopped: ' + event.result.stopReason));
       }
@@ -740,6 +743,7 @@ function message(s, m, at) {
   if (m.method === EXT + 'queued') return queued(s, m.params);
   if (m.method === EXT + 'user_command') {
     const p = m.params;
+    begun(s);
     // A replayed one comes once, with its result.
     if (p.result === undefined || p.entryId !== undefined || !s.shellBlock) {
       // As the full screen's block: between rules, in the `!` color or dim for `!!`.
@@ -793,12 +797,19 @@ function chunkText(content) {
   return content.type === 'text' ? content.text : '[' + content.type + ']';
 }
 
+// Scramjet sends a context of 0 only for an empty conversation, and nothing until a reply reports
+// one: from the first prompt the full screen's footer says `?` until then.
+function begun(s) {
+  if (s.usage && s.usage.used === 0) s.usage.used = null;
+}
+
 function update(s, u, at) {
   switch (u.sessionUpdate) {
     case 'user_message_chunk': {
       // What a command, a skill or an attachment sent in place of what was typed: folded.
       const meta = (u._meta || {})['io.github.leanandmean.scramjet'] || {};
       if (meta.promptIds && taken(s, meta.promptIds)) break;
+      begun(s);
       if (meta.expands === undefined) {
         item(s, 'u' + u.messageId, () => el('div', 'item user')).append(chunkText(u.content));
         break;
@@ -817,6 +828,11 @@ function update(s, u, at) {
     }
     case 'agent_message_chunk': {
       if (askedInCard(s, chunkText(u.content))) break;
+      const text = chunkText(u.content);
+      if (s.replaying && !s.items.has('a' + u.messageId) && text.startsWith(REPLAYED_FAILURE)) {
+        s.view.append(failure({message: 'Error: ' + text.slice(REPLAYED_FAILURE.length)}));
+        break;
+      }
       const node = item(s, 'a' + u.messageId, () => Object.assign(el('div', 'item agent md'), {raw: ''}));
       node.raw += chunkText(u.content);
       later(node);
@@ -3165,6 +3181,17 @@ function choiceOf(choice) {
 }
 
 // A failure as the page shows it, with a way to sign in when that is what is missing.
+// A turn that failed, as the full screen ends it (`Error: …`); Scramjet replays a saved one as a
+// message of its own, which the page draws the same.
+const TURN_FAILED = -32603;
+const REPLAYED_FAILURE = 'The turn failed: ';
+
+function turnFailure(error) {
+  const said = plain({message: 'The turn failed', ...error});
+  if (said.message !== error.message || (error.code !== TURN_FAILED && error.code !== AUTH_REQUIRED)) return said;
+  return {...said, message: 'Error: ' + said.message};
+}
+
 function failure(error) {
   const node = el('div', 'item failed-turn', error.message);
   if (error.code === AUTH_REQUIRED) {
