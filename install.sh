@@ -3,9 +3,9 @@
 #   curl -fsSL https://raw.githubusercontent.com/LeanAndMean/flightdeck/master/install.sh | sh
 # FLIGHTDECK_INSTALL_DIR names the directory (default ~/.local/bin); FLIGHTDECK_VERSION a release
 # (0.103.3) instead of the newest. The archive is checked against the release's SHA256SUMS, and
-# the program must run and say its version before it replaces anything. Nothing else is changed:
-# when the directory is not first on PATH for flightdeck, the line to add to your shell's startup
-# file is shown.
+# the program must run and say the release's version before it replaces anything. Downloads are
+# HTTPS only. Nothing else is changed: when the directory is not first on PATH for flightdeck, the
+# line to add to your shell's startup file is shown.
 set -eu
 
 repo=LeanAndMean/flightdeck
@@ -18,6 +18,11 @@ fail() {
 
 command -v curl >/dev/null || fail "needs curl"
 command -v tar >/dev/null || fail "needs tar"
+
+# HTTPS only, redirects included, and no TLS before 1.2.
+fetch() {
+  curl --proto '=https' --tlsv1.2 "$@"
+}
 
 case $(uname -s) in
   Linux) os=linux ;;
@@ -54,7 +59,7 @@ fi
 if [ -n "${FLIGHTDECK_VERSION:-}" ]; then
   version=${FLIGHTDECK_VERSION#v}
 else
-  listed=$(curl -fsSL "https://api.github.com/repos/$repo/releases?per_page=1") ||
+  listed=$(fetch -fsSL "https://api.github.com/repos/$repo/releases?per_page=1") ||
     fail "could not read $repo's releases"
   version=$(printf '%s\n' "$listed" | sed -n 's/.*"tag_name": *"v\([^"]*\)".*/\1/p' | head -n 1)
   [ -n "$version" ] || fail "$repo has no release"
@@ -65,12 +70,12 @@ base=https://github.com/$repo/releases/download/v$version
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 echo "Downloading $name"
-status=$(curl -sSL -o "$work/$name" -w '%{http_code}' "$base/$name") || fail "could not download $base/$name"
+status=$(fetch -sSL -o "$work/$name" -w '%{http_code}' "$base/$name") || fail "could not download $base/$name"
 if [ "$status" = 404 ]; then
   fail "v$version has no release with $name: not every version in the changelog is released, and the releases and their archives are listed at https://github.com/$repo/releases"
 fi
 [ "$status" = 200 ] || fail "could not download $base/$name (HTTP $status)"
-curl -fsSL -o "$work/SHA256SUMS" "$base/SHA256SUMS" || fail "could not download $base/SHA256SUMS"
+fetch -fsSL -o "$work/SHA256SUMS" "$base/SHA256SUMS" || fail "could not download $base/SHA256SUMS"
 
 expected=$(awk -v name="$name" '$2 == name || $2 == "*" name { print $1 }' "$work/SHA256SUMS")
 [ -n "$expected" ] || fail "SHA256SUMS does not list $name"
@@ -84,9 +89,10 @@ fi
 [ "$actual" = "$expected" ] || fail "$name does not match its checksum in SHA256SUMS; nothing was installed"
 
 tar -xzf "$work/$name" -C "$work" flightdeck
-said=$("$work/flightdeck" --version 2>&1) ||
-  fail "the downloaded program does not run here (Linux's need glibc 2.31 or newer): $said"
-said=${said#flightdeck }
+said=$("$work/flightdeck" --version 2>"$work/error") ||
+  fail "the downloaded program does not run here (Linux's need glibc 2.31 or newer): $(cat "$work/error")"
+[ "$said" = "flightdeck $version" ] || fail "the downloaded program says '$said' rather than flightdeck $version; nothing was installed"
+said=$version
 
 mkdir -p "$dir"
 before=

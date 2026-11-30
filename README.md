@@ -31,7 +31,7 @@ On Windows, in PowerShell:
 irm https://raw.githubusercontent.com/LeanAndMean/flightdeck/master/install.ps1 | iex
 ```
 
-Each takes the newest release, prereleases included, checks its archive against the release's `SHA256SUMS`, and puts the program in `~/.local/bin` (on Windows `%LOCALAPPDATA%\Programs\flightdeck`, put first on your user Path). `FLIGHTDECK_INSTALL_DIR` names another directory and `FLIGHTDECK_VERSION` another release (`0.103.3`); on Windows `FLIGHTDECK_NO_MODIFY_PATH` leaves the Path alone. Nothing else is changed: when the directory is not on your `PATH`, `install.sh` shows the line to add.
+Each takes the newest release, prereleases included, over HTTPS only, checks its archive against the release's `SHA256SUMS` and the program's version against the release's, installing nothing when either differs, and puts the program in `~/.local/bin` (on Windows `%LOCALAPPDATA%\Programs\flightdeck`, put first on your user Path). `FLIGHTDECK_INSTALL_DIR` names another directory and `FLIGHTDECK_VERSION` another release (`0.103.3`); on Windows `FLIGHTDECK_NO_MODIFY_PATH` leaves the Path alone. Nothing else is changed: when the directory is not on your `PATH`, `install.sh` shows the line to add.
 
 By hand instead: download your platform's archive from the [releases](https://github.com/LeanAndMean/flightdeck/releases) (`flightdeck-VERSION-PLATFORM.tar.gz`, for `x86_64-linux` and `aarch64-linux` with glibc 2.31 or later, `aarch64-macos`, `x86_64-macos` and `x86_64-windows`) with that release's `SHA256SUMS`, check it and unpack the program into a directory on your `PATH`:
 

@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.127.0 — Release and install hardening
+
+### Changed
+
+- `install.sh` and `install.ps1` stop before installing anything when the downloaded program says a version other than the release's, as `flightdeck update` does; `install.sh` downloads over HTTPS with TLS 1.2 or newer only, redirects included. The release workflow's actions are pinned to their commits (as Scramjet 2.454.0's).
+
 ## 0.126.0 — `/system-prompt`
 
 ### Added

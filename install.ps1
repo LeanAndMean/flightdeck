@@ -2,7 +2,8 @@
 #   irm https://raw.githubusercontent.com/LeanAndMean/flightdeck/master/install.ps1 | iex
 # FLIGHTDECK_INSTALL_DIR names the directory (default %LOCALAPPDATA%\Programs\flightdeck);
 # FLIGHTDECK_VERSION a release (0.103.3) instead of the newest. The archive is checked against the
-# release's SHA256SUMS, and the program must run and say its version before it replaces anything.
+# release's SHA256SUMS, and the program must run and say the release's version before it replaces
+# anything.
 # The directory is put first on your user Path unless FLIGHTDECK_NO_MODIFY_PATH is set.
 # In a scope of its own, so that `iex` leaves the caller's session as it was: its
 # preferences, variables and functions.
@@ -62,8 +63,10 @@
         & "$env:SystemRoot\System32\tar.exe" -xzf (Join-Path $work $name) -C $work flightdeck.exe
         if ($LASTEXITCODE -ne 0) { Fail "could not unpack $name" }
         $new = Join-Path $work 'flightdeck.exe'
-        try { $said = (& $new --version | Out-String).Trim() -replace '^flightdeck ', '' } catch { Fail "the downloaded program does not run here: $($_.Exception.Message)" }
+        try { $said = (& $new --version | Out-String).Trim() } catch { Fail "the downloaded program does not run here: $($_.Exception.Message)" }
         if ($LASTEXITCODE -ne 0) { Fail "the downloaded program does not run here (exit code $LASTEXITCODE)" }
+        if ($said -ne "flightdeck $version") { Fail "the downloaded program says '$said' rather than flightdeck $version; nothing was installed" }
+        $said = $version
 
         New-Item -ItemType Directory -Force $dir | Out-Null
         $target = Join-Path $dir 'flightdeck.exe'
