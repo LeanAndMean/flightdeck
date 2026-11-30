@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.117.0 — How a saved session ended, in the rail and at `#/`
+
+### Added
+
+- A saved session's row in the rail and on a desktop's `#/` says how it ended, its last reply's first line, as a finished open one's does; a terminal's or another client's session says it before it is followed. It needs Scramjet 2.451.0 or later; with an older one the rows show as before.
+
 ## 0.116.9 — An edit's diff as the full screen's
 
 ### Fixed

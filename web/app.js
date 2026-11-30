@@ -2234,6 +2234,13 @@ function projectLine(on, g, label) {
   return line;
 }
 
+// How a listed session ended, its last reply's first line: `session/list`'s and `live_sessions`'
+// `outcome` (Scramjet 2.451.0).
+function savedOutcome(r) {
+  const outcome = ((r._meta || {})[META] || {}).outcome;
+  return typeof outcome === 'string' ? plainLine(outcome) : '';
+}
+
 // A saved session under its project, dimmed; pressed, it is reopened on its machine.
 function savedRailRow(on, r) {
   const title = name({id: r.sessionId, title: r.title, cwd: r.cwd});
@@ -2241,6 +2248,8 @@ function savedRailRow(on, r) {
   const at = Date.parse(r.updatedAt);
   item.append(el('span', 'mark', ''), el('div', 'name', title),
     el('span', 'age', r.updatedAt ? age(Number.isNaN(at) ? r.updatedAt : localTime(on, at)) : ''));
+  const outcome = savedOutcome(r);
+  if (outcome) item.append(el('div', 'outcome', outcome));
   item.title = 'Reopen ' + title;
   item.onclick = () => onMachine(on, () => reopen(r));
   return item;
@@ -2470,10 +2479,10 @@ function sessionRows(m) {
   for (const t of m.state.terminals || []) {
     const stamped = Math.max(Date.parse(t.updatedAt) || 0, Date.parse(t.since) || 0);
     const updated = stamped ? localTime(m.name, stamped) : null;
-    // Its last reply's first line, known once it has been followed here.
+    // Its last reply's first line: as followed here, else as its file has it.
     const followed = m.state.sessions.find((x) => x.sessionId === t.sessionId && x.watched !== null && x.watched !== undefined);
     const s = {sessionId: t.sessionId, cwd: t.cwd, title: t.title, updated, branch: t.branch || null,
-      outcome: followed ? followed.outcome : null};
+      outcome: followed && followed.outcome ? followed.outcome : ((t._meta || {})[META] || {}).outcome || null};
     rows.push({machine: m.name, label, s, terminal: t, state: terminalState(t)});
   }
   return rows;
@@ -2584,7 +2593,7 @@ function renderEverywhere() {
   if (reading.length) note.push('Reading every saved session on ' + reading.join(', ') + '\u2026');
   if (partial.length) note.push('Only the newest 50 searched on ' + partial.join(', ') + ': the rest could not be read.');
   if (!tokens.length && reached.some((m) => (recent.get(m.name) || {}).more)) note.push('The newest 50 of each machine; a search looks through all of them.');
-  const drawn = JSON.stringify([query, several, note, shown.map((item) => [item.on, item.row.sessionId, item.row.updatedAt, item.row.title, item.chain, item.open, !!item.terminal]),
+  const drawn = JSON.stringify([query, several, note, shown.map((item) => [item.on, item.row.sessionId, item.row.updatedAt, item.row.title, item.chain, item.open, !!item.terminal, savedOutcome(item.row)]),
     Math.floor(Date.now() / 60000)]);
   if (drawn === everywhereDrawn) return;
   everywhereDrawn = drawn;
@@ -2619,6 +2628,11 @@ function renderEverywhere() {
       where.append(path);
       where.title = r.cwd;
       row.append(where);
+      const outcome = savedOutcome(r);
+      if (outcome) {
+        row.append(el('div', 'outcome', outcome));
+        row.lastChild.title = outcome;
+      }
       row.onclick = item.terminal ? () => watchTerminal(item.on, item.terminal).catch(report)
         : () => onMachine(item.on, () => reopen(r));
       list.append(row);

@@ -1403,6 +1403,8 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(home_block.locator('li.session:not(.saved)')).to_have_count(0)
         expect(home_block.locator('li.project')).to_have_count(1)
         expect(home_block.locator('li.session.saved')).to_have_count(1)
+        # Under it, how it ended: its last reply's first line, from `session/list`.
+        expect(home_block.locator('li.session.saved .outcome')).to_have_text('I see two images.')
         expect(home_block.locator('button.all')).to_have_text('All 1 saved \u203a')
         shot(other, 'rail-saved')
         home_block.locator('li.session.saved').first.click()
@@ -2773,7 +2775,8 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(typed.locator('.name')).to_have_text('Fix the build from a terminal (TERMINAL-JOURNEY)')
         expect(typed.locator('.mark')).to_have_text('\u00b7')
         expect(typed.locator('.where .tag')).to_have_text('terminal')
-        expect(typed.locator('.where .outcome')).to_have_count(0)
+        # Not yet followed, it says how its last turn came out as its file has it (`live_sessions`' `outcome`).
+        expect(typed.locator('.where .outcome')).to_have_text('Typed in a terminal.')
         home_rows = home_rail
         expect(home_rows.first).to_be_visible()
         in_zed = terminals.filter(has_text='ZED-JOURNEY')
@@ -2933,6 +2936,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(groups.filter(has_text=re.compile(r'^project$'))).to_have_attribute('title', re.compile(r'(^|\n)far: '))
         far_row = everywhere.filter(has=other.locator('.tag', has_text=re.compile(r'^far$'))).filter(has_text='over there')
         expect(far_row).to_have_count(1)
+        expect(far_row.locator('.outcome')).not_to_be_empty()
         expect(everywhere.filter(has_not=other.locator('.tag', has_text=re.compile(r'^far$'))).first).to_be_visible()
         # Those a terminal or another client holds say so, and are followed as the rail's are.
         zed_row = everywhere.filter(has_text='ZED-JOURNEY')
