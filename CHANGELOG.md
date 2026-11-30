@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.111.2 — A table's columns no narrower than their words
+
+### Fixed
+
+- A table wider than the screen narrows its columns as the full screen's `column_widths`: none narrower than its longest word (at most 30 columns) while those fit, all of them alike when they do not, where the page could break a short word (a `Lines` header) while another column had room to spare.
+
 ## 0.111.1 — A wrapped call title's rule from its first row's end
 
 ### Fixed

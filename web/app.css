@@ -619,11 +619,15 @@ dialog h2, #held h2 { color: var(--accent); font-weight: bold; margin: 0 0 .8em;
 .md a { color: var(--link); }
 .md strong { color: var(--fg); }
 .md .target { color: var(--dim); overflow-wrap: anywhere; }
-.md .table { overflow-x: auto; margin: .5em 0 1em; }
+.md .table { overflow-x: auto; margin: .5em 0 1em; container-type: inline-size; }
 .md table { border-collapse: collapse; }
 /* As the full screen's: drawn in the text's color, its header bold. */
 .md th, .md td { border: 1px solid var(--fg); padding: 0 1ch; text-align: left; vertical-align: top; }
 .md th { color: var(--fg); font-weight: bold; }
+/* As `column_widths`: a column no narrower than its longest word (`--word`, at most 30), all of
+   them narrowed alike when even their words cannot fit; Chromium counts a cell's padding and border in it, a pixel to spare. */
+.md th { min-width: calc(2ch + 2px + max(1ch, min(calc(var(--word) * 1ch),
+  calc((100cqw - var(--columns) * 2ch - (var(--columns) + 1) * 1px) * var(--word) / var(--words))))); }
 #tree-pane { display: flex; flex-direction: column; gap: .5em; min-height: 0; }
 #tree-list { flex: 0 1 auto; min-height: 4.5em; overflow-y: auto; max-height: 55dvh; border: 1px solid var(--line); }
 #tree-list li { padding: 0 1ch 0 0; cursor: pointer; white-space: pre; overflow: hidden; text-overflow: ellipsis; }

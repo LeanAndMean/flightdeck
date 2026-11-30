@@ -92,6 +92,10 @@ CASES = {
                 {'call': 'edit', 'arguments': {'path': 'notes.txt', 'edits': [{'oldText': 'nine', 'newText': '9'}]}},
                 {'call': 'write', 'arguments': {'path': 'notes.txt', 'content': 'one\n2\nthree\n'}}],
                [{'text': '| File | Lines |\n|---|---|\n| `notes.txt` | **3** |\n| new | none |'}]],
+    # A table wider than the screen: prose to wrap, a path longer than 30 columns, a short column.
+    'table': [[{'text': 'What changed:\n\n| File | What | Lines |\n|---|---|---|\n'
+                         '| `src/agent_cli/markdown_rendering_tables.rs` | The columns narrowed to fit the screen, each cell wrapped within its column | 42 |\n'
+                         '| `web/app.css` | **Borders** drawn in the text\'s color | 3 |\n\nThat is all.'}]],
     # A reply's Markdown beyond paragraphs and code.
     'markdown': [[{'text': '# The notes\n\nThey have **four lines**, *one* of them `two`.\n\n## What each says\n\n'
                             '- The first, `one`:\n  - opens the file\n  - and is short\n- The second follows it\n\n'

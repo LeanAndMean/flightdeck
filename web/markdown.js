@@ -289,6 +289,11 @@ const markdown = (() => {
     }
     if (spans) spans[tableSpan][1] = ats[i - 1] + lines[i - 1].length;
     made.append(thead, tbody);
+    const words = [...thead.firstChild.children].map((_, column) => Math.max(1, ...[thead, tbody].flatMap((part) =>
+      [...part.children].flatMap((tr) => tr.children[column].textContent.split(/\s+/).map((word) => Math.min(30, [...word].length))))));
+    made.style.setProperty('--columns', words.length);
+    made.style.setProperty('--words', words.reduce((sum, word) => sum + word, 0));
+    words.forEach((word, column) => thead.firstChild.children[column].style.setProperty('--word', word));
     const wrap = node('div', 'table');
     wrap.append(made);
     into.append(wrap);

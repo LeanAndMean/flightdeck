@@ -192,15 +192,23 @@ MARKDOWN = [
     ('> quoted\n> **more**', '<blockquote><p>quoted\n<strong>more</strong></p></blockquote>'),
     ('a\n\n---\n\nb', '<p>a</p><hr><p>b</p>'),
     ('| A | B |\n|:--|--:|\n| `x\\|y` | 2 |\n| short |',
-     '<div class="table"><table><thead><tr><th>A</th><th>B</th></tr></thead><tbody><tr><td><code>x|y</code></td>'
+     '<div class="table"><table style="--columns: 2; --words: 6;"><thead><tr><th style="--word: 5;">A</th>'
+     '<th style="--word: 1;">B</th></tr></thead><tbody><tr><td><code>x|y</code></td>'
      '<td>2</td></tr><tr><td>short</td><td></td></tr></tbody></table></div>'),
+    # Each column's longest word, at most 30, as `longest_word`.
+    ('| Path | What |\n|--|--|\n| `' + 'a' * 40 + '` | **two words** |',
+     '<div class="table"><table style="--columns: 2; --words: 35;"><thead><tr><th style="--word: 30;">Path</th>'
+     '<th style="--word: 5;">What</th></tr></thead><tbody><tr><td><code>' + 'a' * 40 + '</code></td>'
+     '<td><strong>two words</strong></td></tr></tbody></table></div>'),
     # As the full screen's: rows go on in lines that start no other block, and stop at one.
     ('| a | b |\n|---|---|\n1 | 2\n   x\n-|y|z\n#h\n- item',
-     '<div class="table"><table><thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr>'
+     '<div class="table"><table style="--columns: 2; --words: 3;"><thead><tr><th style="--word: 2;">a</th>'
+     '<th style="--word: 1;">b</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr>'
      '<tr><td>x</td><td></td></tr><tr><td>-</td><td>y</td></tr><tr><td>#h</td><td></td></tr></tbody></table></div>'
      '<ul><li><p>item</p></li></ul>'),
     ('| a |\n| b | c |\n|--|--|', '<p>| a |</p><div class="table">'
-     '<table><thead><tr><th>b</th><th>c</th></tr></thead><tbody></tbody></table></div>'),
+     '<table style="--columns: 2; --words: 2;"><thead><tr><th style="--word: 1;">b</th><th style="--word: 1;">c</th>'
+     '</tr></thead><tbody></tbody></table></div>'),
     ('a | b\n--|--\n\n| a | b |\n|--|\n', '<p>a | b\n--|--</p><p>| a | b |\n|--|</p>'),
     ('[docs](https://example.com/a_b) and https://example.com/x. and <mailto:me@example.com>',
      '<p><a href="https://example.com/a_b" rel="noopener noreferrer nofollow" target="_blank" title="https://example.com/a_b">'
