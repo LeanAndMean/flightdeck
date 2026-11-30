@@ -4,6 +4,13 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.110.3 — A long call title beside its tool's name
+
+### Fixed
+
+- A call's title too long for one row (an MCP call's arguments, a long command) starts beside the tool's name again and wraps under itself, its rule after the first row, as Scramjet's full screen draws it; since 0.110.1 it went to rows of its own under the name.
+- An approval Scramjet asks with a question of its own (`Allow writing there?`, `Run project-local agents?`, an MCP call's `Call lookup on MCP server notes`) is headed by it, as the full screen's prompt is, rather than `Allow:` and the call's title again under the call's card.
+
 ## 0.110.2 — The conversation's end kept in view under a tall prompt
 
 ### Fixed

@@ -230,6 +230,8 @@ details > summary::-webkit-details-marker { display: none; }
    later rows back under the output, its first still after the name. */
 .tool > summary .name { --back: clamp(0ch, (var(--lead) - 50cqw) * 1000, var(--lead) - 1ch);
   margin-left: calc(0ch - var(--back)); }
+/* The heading wraps for `.rest`: kept within the first row's room, a long title wraps there. */
+.tool > summary .name { max-width: calc(100cqw - var(--lead) + var(--back) - 2ch - var(--took, 0ch) - var(--tail, 0ch)); }
 .tool > summary .name::before { content: ''; display: inline-block; width: var(--back); }
 .tool[open] > summary .name { display: block; -webkit-line-clamp: none; line-clamp: none; }
 .tool > summary .name:empty { display: none; }
@@ -322,6 +324,7 @@ details > summary::-webkit-details-marker { display: none; }
 [data-look=panels] .tool > summary::before { margin-right: -1ch; }
 [data-look=panels] .tool > summary .tool-name { margin-right: 1ch; }
 [data-look=panels] .tool .state { order: 2; }
+[data-look=panels] .tool > summary .name { --tail: 2ch; }
 [data-look=panels] .tool > summary .took::after { content: none; }
 [data-look=panels] .tool > .asked, [data-look=panels] .tool > pre.output:not(:empty), [data-look=panels] .tool > .children:not([hidden]) { margin-top: 1.35em; }
 [data-look=panels] .tool::after, [data-look=panels] .compaction::after, [data-look=panels] .sent::after,

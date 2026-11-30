@@ -997,6 +997,8 @@ function tookView(node) {
   const running = node.classList.contains('in_progress') && node.took === undefined;
   const ms = running ? Date.now() - node.started : node.took;
   took.textContent = ms === undefined || ms < 1000 ? '' : running ? Math.floor(ms / 1000) + 's' : (ms / 1000).toFixed(1) + 's';
+  // Its gap and its rule's 2ch with it, which the title leaves room for.
+  node.firstChild.style.setProperty('--took', took.textContent ? took.textContent.length + 3 + 'ch' : '0ch');
 }
 
 // As the full screen's heading: a file tool's path in the accent, a read's lines after it apart.
@@ -3476,13 +3478,14 @@ function permission(params, s, body, button) {
   } else {
     for (const where of call.locations || []) body.append(el('p', 'reason', where.path));
   }
-  // The full screen's approval leaves out what its call's card shows: its question's title alone.
+  // The full screen's approval leaves out what its call's card shows, its question's title the
+  // prompt's first line: here its heading.
   const asked = card && card.asked;
   for (const part of call.content || []) {
     if (part.type !== 'content') continue;
     const text = chunkText(part.content);
     if (asked && (text === asked || text.endsWith('\n\n' + asked))) {
-      if (text !== asked) body.append(el('p', '', text.slice(0, -asked.length - 2)));
+      if (text !== asked) $('ask-title').textContent = text.slice(0, -asked.length - 2);
     } else if (title || input !== undefined) {
       body.append(el('pre', '', text));
     } else {

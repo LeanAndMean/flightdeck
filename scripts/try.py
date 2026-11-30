@@ -751,6 +751,10 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         title = page.locator('.tool summary .name').first
         lines = "(node) => Math.round(node.getBoundingClientRect().height / parseFloat(getComputedStyle(node).lineHeight))"
         assert title.evaluate(lines) > 2, title.evaluate(lines)
+        # Its first row beside the name, as the full screen's, not a row of its own under it.
+        tops = page.locator('.tool > summary').first.evaluate(
+            "(s) => ['.tool-name', '.name'].map((part) => Math.round(s.querySelector(part).getBoundingClientRect().top))")
+        assert tops[0] == tops[1], tops
         expect(page.locator('.tool summary .tool-name').first).to_have_text('bash')
         expect(page.locator('.tool summary .state').first).to_have_text('\u2713')
         expect(page.locator('.tool summary .state').first).to_have_attribute('aria-label', 'done')
@@ -2106,8 +2110,9 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         shot(other, 'approve-mcp')
         other.click('#ask-buttons button.primary')
         # What Scramjet shows before it asks goes in the call's card, as there, not after the reply
-        # and not again in the dialog.
-        expect(other.locator('#ask-body')).to_have_text('Call lookup on MCP server notes')
+        # and not again in the dialog, its title the dialog's heading as the prompt's first line there.
+        expect(other.locator('#ask-title')).to_have_text('Call lookup on MCP server notes')
+        expect(other.locator('#ask-body')).to_be_empty()
         expect(other.locator('.item.tool').last.locator('.asked')).to_contain_text("The call's arguments in full:")
         expect(other.locator('.item.tool').last.locator('.asked code')).to_contain_text('"note": "second second')
         expect(other.locator('.item.agent').last).to_have_text('Looking up more.')
