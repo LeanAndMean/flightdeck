@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.109.1 — What a call shows before it asks, in its card
+
+### Fixed
+
+- What Scramjet shows of a call before asking about it (an MCP call's arguments in full, the directories a write grant asks for, a publication's preview, project agents a subagent call would run) is drawn in the call's card, as the full screen does, and the approval under it says only what it asks. The page ran it onto the end of the reply before the call (`I need to write there.The agent asks to write in:`) and showed it again, as raw Markdown, in the approval.
+
 ## 0.109.0 — A question in its call's card
 
 ### Changed

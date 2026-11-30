@@ -23,6 +23,10 @@ trying = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(trying)
 
 CASES = {
+    'grant': [[{'text': 'I need to write there.'}, {'call': 'request_permissions', 'arguments': {
+        'write': ['/opt'], 'reason': 'The build writes its output there.'}}], [{'text': 'Ok.'}]],
+    'mcp': [[{'text': 'I will look it up.'}, {'call': 'mcp_call', 'arguments': {'server': 'notes', 'tool': 'lookup',
+        'arguments': {'query': 'the notes about ' + 'the long word list ' * 12}}}], [{'text': 'Ok.'}]],
     'approve': [[{'text': 'I will list.'}, {'call': 'bash', 'arguments': {'command': 'ls -la && echo done'}}],
                 [{'text': 'Listed.'}]],
     'select': [[{'call': 'get_scramjet_user_input', 'arguments': {
@@ -62,6 +66,9 @@ CASES = {
 # What each side types first, `%s` its key; `Go %s` where a case has none.
 PROMPT = {'command': '/scramjet:troubleshoot %s'}
 
+# What each case adds to the sandbox's settings.
+SANDBOX = {'grant': {'mode': 'workspace-write'}}
+
 # What each side sends after the case's prompt, each `--wait` seconds after the last.
 THEN = {'compact': ['/compact'], 'status': ['/status'], 'tree': ['Which is last?', '/tree'], 'command': ['!echo seen', '!!echo unseen']}
 
@@ -81,12 +88,14 @@ def main():
     print('scratch:', work)
     home = os.path.join(work, 'home')
     process, url, token, project = trying.setup(arguments.scramjet, home)
+    path = os.path.join(home, 'config', 'scramjet', 'settings.json')
+    with open(path) as file:
+        settings = json.load(file)
     if arguments.bottom:
-        path = os.path.join(home, 'config', 'scramjet', 'settings.json')
-        with open(path) as file:
-            settings = json.load(file)
-        with open(path, 'w') as file:
-            json.dump(dict(settings, bottom=arguments.bottom), file)
+        settings['bottom'] = arguments.bottom
+    settings['sandbox'] = dict(settings.get('sandbox', {}), **SANDBOX.get(arguments.case, {}))
+    with open(path, 'w') as file:
+        json.dump(settings, file)
     # tmux 3.0a has no `new-session -e`: the environment goes through `env`.
     environment = ' '.join('%s=%s' % (name, shlex.quote(value)) for name, value in trying.scramjet_env(home).items())
     command = 'env %s TERM=xterm-256color COLORTERM=truecolor %s --model scripted/scripted --ask' % (

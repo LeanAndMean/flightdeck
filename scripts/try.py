@@ -81,6 +81,9 @@ KEYED = [
         {'oldText': 'old line', 'newText': 'new line\nand another'}]}}],
         [{'call': 'write', 'arguments': {'path': '../made.py', 'content': 'print("made")\n'}}],
         [{'call': 'mcp_call', 'arguments': {'server': 'notes', 'tool': 'lookup', 'arguments': {'note': 'first'}}}],
+        # Arguments too long for its heading: Scramjet shows them whole before it asks.
+        [{'text': 'Looking up more.'}, {'call': 'mcp_call', 'arguments': {'server': 'notes', 'tool': 'lookup',
+                                                                           'arguments': {'note': 'second ' * 40}}}],
         [{'text': 'Done outside.'}]]),
     # Its command waits for the journey, which sees what it does from the rail.
     (('WORKING-JOURNEY',), [[{'call': 'bash', 'arguments': {'command': 'while [ ! -e go-working ]; do sleep 0.1; done'}, 'pace': 2}],
@@ -2084,6 +2087,14 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('#ask-body')).to_contain_text('Call lookup on MCP server notes')
         expect(other.locator('#ask-body')).to_contain_text('"note": "first"')
         shot(other, 'approve-mcp')
+        other.click('#ask-buttons button.primary')
+        # What Scramjet shows before it asks goes in the call's card, as there, not after the reply
+        # and not again in the dialog.
+        expect(other.locator('#ask-body')).to_have_text('Call lookup on MCP server notes')
+        expect(other.locator('.item.tool').last.locator('.asked')).to_contain_text("The call's arguments in full:")
+        expect(other.locator('.item.tool').last.locator('.asked code')).to_contain_text('"note": "second second')
+        expect(other.locator('.item.agent').last).to_have_text('Looking up more.')
+        shot(other, 'approve-mcp-shown')
         other.click('#ask-buttons button.primary')
         expect(other.locator('.item.agent').last).to_have_text('Done outside.')
         with open(os.path.join(work, 'home', 'outside.txt')) as file:

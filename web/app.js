@@ -587,6 +587,7 @@ function apply(s, event) {
       s.items.clear();
       s.prompts.clear();
       s.filed = null;
+      s.replaying = !!event.saved;
       if (s.id === current && !s.loading) {
         readFiled(s);
         readEarlier(s);
@@ -599,6 +600,7 @@ function apply(s, event) {
       break;
     case 'loaded':
       forgetReplies(s);
+      s.replaying = false;
       if (event.configOptions) s.configOptions = event.configOptions;
       if (Array.isArray(event.contextFiles)) {
         s.contextFiles = event.contextFiles;
@@ -1021,13 +1023,18 @@ function markState(node, [glyph, word]) {
 
 const QUESTION = 'get_scramjet_user_input';
 
-// As the full screen: a question's message, which `scramjet acp` sends as a reply just after its
-// call, under the call's heading.
+// As the full screen: what a call asks (a question's message, or what an approval or a choice
+// shows first), which `scramjet acp` sends as a reply just after its call, under the call's heading.
+// A saved session replays only a question's; live, nothing else replies while a call is unfinished.
 function askedInCard(s, text) {
   const card = s.view.lastElementChild;
   if (!card || !card.matches('.item.tool') || card.asked !== undefined) return false;
-  const message = card.firstChild.firstChild.textContent === QUESTION && (card.rawInput || {}).message;
-  if (typeof message !== 'string' || text !== message) return false;
+  if (card.firstChild.firstChild.textContent === QUESTION) {
+    if (text !== (card.rawInput || {}).message) return false;
+  } else if (s.replaying || s.watched || card.matches('.completed, .failed')) {
+    return false;
+  }
+  const message = text;
   const shown = Object.assign(el('div', 'asked md'), {raw: message});
   card.asked = message;
   card.insertBefore(shown, card.querySelector(':scope > pre.output'));
@@ -3302,18 +3309,23 @@ function permission(params, s, body, button) {
   } else {
     for (const where of call.locations || []) body.append(el('p', 'reason', where.path));
   }
+  // The full screen's approval leaves out what its call's card shows: its question's title alone.
+  const asked = card && card.asked;
   for (const part of call.content || []) {
     if (part.type !== 'content') continue;
-    if (title || input !== undefined) {
-      body.append(el('pre', '', chunkText(part.content)));
+    const text = chunkText(part.content);
+    if (asked && (text === asked || text.endsWith('\n\n' + asked))) {
+      if (text !== asked) body.append(el('p', '', text.slice(0, -asked.length - 2)));
+    } else if (title || input !== undefined) {
+      body.append(el('pre', '', text));
     } else {
-      const asked = el('div', 'md');
-      asked.append(markdown.render(chunkText(part.content)));
-      body.append(asked);
-      colorBlocks(asked);
+      const message = el('div', 'md');
+      message.append(markdown.render(text));
+      body.append(message);
+      colorBlocks(message);
     }
   }
-  if (!shown && input !== undefined && !ASKED_WHOLE.includes(toolName)) {
+  if (!shown && !asked && input !== undefined && !ASKED_WHOLE.includes(toolName)) {
     body.append(el('pre', '', JSON.stringify(input, null, 2)));
   }
   for (const option of params.options) {
