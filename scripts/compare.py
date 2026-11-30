@@ -76,6 +76,9 @@ CASES = {
         {'agent': 'reviewer', 'task': 'Look at the files (TASK-A)'},
         {'agent': 'nobody', 'task': 'Read the notes'}]}}], [{'text': 'The chain stopped.'}]],
     'status': [[{'text': 'The notes have four lines.'}]],
+    # A project agent, which Scramjet asks about before it runs (`FILES` writes it).
+    'local': [[{'call': 'subagent', 'arguments': {'agent': 'local', 'task': 'Look at the files (TASK-A)',
+                                                  'agentScope': 'both'}}], [{'text': 'The local agent is done.'}]],
     'command': [[{'text': 'Nothing looks wrong.'}, {'call': 'handoff', 'arguments': {
         'status': 'completed', 'summary': 'Looked.'}}]],
 }
@@ -85,6 +88,9 @@ PROMPT = {'command': '/scramjet:troubleshoot %s'}
 
 # What each case adds to the sandbox's settings.
 SANDBOX = {'grant': {'mode': 'workspace-write'}}
+
+# The files each case writes into the project, by path.
+FILES = {'local': {'.scramjet/agents/local.md': trying.REVIEWER.replace('name: reviewer', 'name: local')}}
 
 # What each side sends after the case's prompt, each `--wait` seconds after the last.
 THEN = {'compact': ['/compact'], 'status': ['/status'], 'tree': ['Which is last?', '/tree'], 'command': ['!echo seen', '!!echo unseen']}
@@ -120,6 +126,10 @@ def main():
     command = 'env %s TERM=xterm-256color COLORTERM=truecolor %s --model scripted/scripted --ask' % (
         environment, shlex.quote(arguments.scramjet))
     # The page's side starts from the files the terminal's found, not from what it changed.
+    for name, text in FILES.get(arguments.case, {}).items():
+        os.makedirs(os.path.dirname(os.path.join(project, name)), exist_ok=True)
+        with open(os.path.join(project, name), 'w') as file:
+            file.write(text)
     pristine = os.path.join(work, 'pristine')
     shutil.copytree(project, pristine)
     tmux = 'flightdeck-compare-%d' % os.getpid()
