@@ -235,23 +235,19 @@ details > summary::-webkit-details-marker { display: none; }
 .tool > summary .name:empty { display: none; }
 .tool .input-box { margin-top: .3em; }
 .tool .input-box > summary { color: var(--dim); }
-.tool.failed > summary .state, .child.failed > summary .state { color: var(--bad); }
-.tool.completed > summary .state, .child.completed > summary .state { color: var(--good); }
+.tool.failed > summary .state { color: var(--bad); }
+.tool.completed > summary .state { color: var(--good); }
 .tool.in_progress > summary .state { color: var(--warn); }
-/* A subagent call's children: a row each, its task on one line until opened. */
-.tool .children { margin-top: .4em; display: grid; gap: .2em; }
-.child { border-top: 1px solid var(--rule); padding-top: .2em; }
-.child > summary { display: flex; align-items: baseline; gap: 1ch; cursor: pointer; }
-.child > summary::before { content: '\25B8'; color: var(--dim); flex: none; }
-.child[open] > summary::before { content: '\25BE'; }
-.child .agent { font-weight: bold; flex: none; color: var(--accent); }
-.child .task { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
-.child .usage { color: var(--dim); padding-left: 2ch; }
-.child .body { padding-left: 2ch; }
-.child .task-text { white-space: pre-wrap; color: var(--muted); margin: .3em 0; }
-.child .call { overflow-wrap: anywhere; }
-.child .call::before { content: '\2192\00A0'; color: var(--dim); }
-.child .warning, .child .error { color: var(--warn); }
+/* A subagent call's children as the full screen's rows: one line each where it cuts them. */
+.tool .children { color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.tool .children .blank { height: 1.35em; }
+.tool .children .clip { white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+.tool .children .subagent { font-weight: bold; color: var(--fg); }
+.tool .children .state.in_progress, .tool .children .state.partly { color: var(--warn); }
+.tool .children .state.completed { color: var(--good); }
+.tool .children .state.failed, .tool .children .error { color: var(--bad); }
+.tool .children .warning { color: var(--warn); }
+.tool .children .md { color: var(--fg); white-space: normal; }
 /* As tinted draws a diff: its marks' colors alone, on the card's band. */
 .tool .diff, #ask-body .diff { color: var(--muted); }
 .tool .diff .path, #ask-body .path { color: var(--dim); }

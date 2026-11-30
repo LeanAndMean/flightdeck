@@ -58,6 +58,16 @@ CASES = {
                {'call': 'grep', 'arguments': {'pattern': 'two', 'path': '.'}},
                {'call': 'read', 'arguments': {'path': 'missing.txt'}}],
               [{'text': 'The notes have **four lines**; `missing.txt` is not there.'}]],
+    'files': [[{'call': 'write', 'arguments': {'path': 'new.py', 'content': 'def main():\n    print("hi")\n'}},
+               {'call': 'ls', 'arguments': {'path': '.'}}, {'call': 'find', 'arguments': {'pattern': '*.txt'}},
+               {'call': 'bash', 'arguments': {'command': 'seq 1 30'}}],
+              [{'text': 'Done.'}]],
+    # Two children of the journey's reviewer, one listing, one slower.
+    'subagent': [[{'call': 'subagent', 'arguments': {'tasks': [
+        {'agent': 'reviewer', 'task': 'Look at the files (TASK-A)\nand say what is there.'},
+        {'agent': 'reviewer', 'task': 'Read the notes (TASK-B)'}]}}], [{'text': 'Both reviewers are done.'}]],
+    'single': [[{'call': 'subagent', 'arguments': {'agent': 'reviewer', 'task': 'Look at the files (TASK-A)'}}],
+               [{'text': 'The reviewer is done.'}]],
     'status': [[{'text': 'The notes have four lines.'}]],
     'command': [[{'text': 'Nothing looks wrong.'}, {'call': 'handoff', 'arguments': {
         'status': 'completed', 'summary': 'Looked.'}}]],
@@ -84,6 +94,8 @@ def main():
     prompt = PROMPT.get(arguments.case, 'Go %s')
     # Each side's prompt takes its own copy of the case's replies.
     trying.KEYED[:0] = [(('COMPARE-TERMINAL',), CASES[arguments.case]), (('COMPARE-PAGE',), CASES[arguments.case])]
+    # A subagent's children take the journey's reviewer replies, a copy for each side.
+    trying.KEYED.extend([entry for entry in trying.KEYED if 'JOURNEY-REVIEWER' in entry[0]])
     work = tempfile.mkdtemp(prefix='flightdeck-compare-')
     print('scratch:', work)
     home = os.path.join(work, 'home')

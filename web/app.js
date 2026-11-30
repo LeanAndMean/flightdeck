@@ -976,9 +976,9 @@ function tool(s, u, at) {
     input.lastChild.textContent = JSON.stringify(u.rawInput, null, 2);
     input.hidden = false;
   }
-  const runs = ((((u._meta || {})[META] || {}).children) || {}).runs;
-  if (Array.isArray(runs)) {
-    subagents(children, runs);
+  const delegated = (((u._meta || {})[META] || {}).children) || {};
+  if (Array.isArray(delegated.runs)) {
+    subagents(node, children, delegated);
     children.hidden = false;
     output.hidden = true;
   } else if (Array.isArray(u.content) && children.hidden) {
@@ -1253,50 +1253,203 @@ function fileView(file, lines) {
   return rest.length ? [code, '\n' + rest.join('\n')] : [code];
 }
 
-// A subagent call's children, a row each: agent, task, state and usage; opened, what it did.
-// Rows are kept across updates, so one the user opened stays open while the child runs.
-function subagents(list, runs) {
-  while (list.children.length > runs.length) list.lastChild.remove();
-  runs.forEach((run, index) => {
-    let row = list.children[index];
-    if (!row) {
-      row = el('details', 'child');
-      const summary = el('summary');
-      summary.append(el('span', 'agent'), el('span', 'task'), el('span', 'state'));
-      row.append(summary, el('div', 'usage'), el('div', 'body'));
-      list.append(row);
-    }
-    const [agent, task, state] = row.firstChild.children;
-    const failed = run.state && typeof run.state === 'object' ? run.state.failed || {} : null;
-    const status = failed ? 'failed' : run.state === 'done' ? 'completed' : 'in_progress';
-    row.classList.remove('in_progress', 'completed', 'failed');
-    row.classList.add(status);
-    agent.textContent = run.agent;
-    task.textContent = (run.task || '').split('\n')[0];
-    markState(state, CHILD_STATES[status]);
-    const usage = run.usage || {};
-    const used = [];
-    if (usage.turns) used.push(usage.turns + (usage.turns === 1 ? ' response' : ' responses'));
-    if (usage.input_tokens) used.push(tokens(usage.input_tokens) + ' in');
-    if (usage.output_tokens) used.push(tokens(usage.output_tokens) + ' out');
-    if (typeof usage.cost === 'number') used.push('$' + usage.cost.toFixed(2));
-    if (run.model) used.push(run.model);
-    row.children[1].textContent = used.join(' \u00b7 ');
-    const body = [el('div', 'task-text', run.task || '')];
-    for (const warning of run.warnings || []) body.push(el('div', 'warning', warning));
-    for (const entry of run.items || []) {
-      if (entry.call) {
-        body.push(el('div', 'call', entry.call.name + (entry.call.summary ? ' ' + entry.call.summary : '')));
-      } else if (typeof entry.text === 'string') {
-        const text = el('div', 'md');
-        text.append(markdown.render(entry.text));
-        colorBlocks(text);
-        body.push(text);
+// A subagent call's children as the full screen's `children.rs` draws them: a parallel call's or a
+// chain's state, then each child's heading, its latest items and usage; whole after Ctrl+O.
+const CHILD_ITEMS = 10, EACH_ITEMS = 5, CHILD_TEXT_LINES = 3;
+
+function subagents(node, list, children) {
+  node.redraw = () => subagents(node, list, children);
+  const runs = children.runs;
+  const whole = !!(node.dataset.whole || wholeOutput);
+  const rows = [];
+  const row = (cls, ...parts) => {
+    const line = el('div', cls);
+    line.append(...parts);
+    rows.push(line);
+  };
+  const blank = () => row('blank');
+  const span = (cls, text) => el('span', cls, text);
+  const more = (text) => {
+    const note = el('button', 'link more', '\u2026 (' + text + ', show all)');
+    note.type = 'button';
+    note.title = 'Ctrl+O shows every output whole';
+    note.onclick = () => {
+      node.dataset.whole = '1';
+      node.redraw();
+    };
+    row('note', note);
+  };
+  const text = (cls, value) => {
+    for (const line of value.replace(/\s+$/, '').split('\n')) row(cls, line);
+  };
+  const failure = (run) => run.state && typeof run.state === 'object' && run.state.failed ? run.state.failed : null;
+  const status = (run) => failure(run) ? 'failed' : run.state === 'done' ? 'completed' : 'in_progress';
+  const glyph = (state) => {
+    const mark = span('state ' + state);
+    markState(mark, CHILD_STATES[state]);
+    return mark;
+  };
+  const header = (run, before, single) => {
+    const parts = single ? [glyph(status(run)), ' ', span('subagent', run.agent), span('muted', ' (' + run.source + ')')]
+      : [span('muted', before), span('subagent', run.agent), ' ', glyph(status(run))];
+    if (run.model) parts.push(' ', span('muted', run.model));
+    if (run.effort) parts.push(' ', span('muted', '[Effort:' + run.effort + ']'));
+    const failed = failure(run);
+    if (single && failed && failed.reason) parts.push(' ', span('state failed', '[' + failed.reason + ']'));
+    row('head', ...parts);
+  };
+  const usage = (used, model, prefix) => {
+    if (!childUsage(used, null)) return;
+    row('usage', prefix + childUsage(used, model || null));
+  };
+  const items = (run) => run.items || [];
+  const latest = (run, limit) => {
+    const skipped = Math.max(0, items(run).length - limit);
+    if (skipped) more(skipped + ' earlier items');
+    for (const item of items(run).slice(skipped)) {
+      if (item.call) row('said clip', '\u2192 ' + childCall(item.call));
+      else if (typeof item.text === 'string') {
+        const lines = item.text.replace(/\s+$/, '').split('\n');
+        for (const line of lines.slice(0, CHILD_TEXT_LINES)) row('said clip', line);
+        if (lines.length > CHILD_TEXT_LINES) more(lines.length - CHILD_TEXT_LINES + ' more lines');
       }
     }
-    if (failed) body.push(el('div', 'error', failed.message || failed.reason || 'Failed'));
-    row.children[2].replaceChildren(...body);
-  });
+  };
+  const output = (run) => {
+    const texts = items(run).filter((item) => typeof item.text === 'string');
+    return texts.length ? texts[texts.length - 1].text : null;
+  };
+  const everyItem = (run) => {
+    const last = items(run).map((item) => typeof item.text === 'string').lastIndexOf(true);
+    items(run).forEach((item, index) => {
+      if (item.call) text('said', '\u2192 ' + childCall(item.call));
+      else if (typeof item.text === 'string' && index !== last) text('said', item.text);
+    });
+  };
+  const result = (value) => {
+    const md = el('div', 'md');
+    md.append(markdown.render(value.replace(/\s+$/, '')));
+    colorBlocks(md);
+    rows.push(md);
+  };
+  const warnings = (run) => {
+    if ((run.warnings || []).length) text('warning', ['Agent invocation warnings:', ...run.warnings.map((w) => '- ' + w)].join('\n'));
+  };
+  const worktree = (run) => {
+    if (run.worktree) text('warning', run.worktree);
+  };
+  const quiet = (run) => row('muted', status(run) === 'in_progress' ? '(running...)' : '(no output)');
+  if (runs.length === 1 && children.mode === 'single') {
+    const run = runs[0];
+    const failed = failure(run);
+    header(run, '', true);
+    if (!whole) {
+      warnings(run);
+      if (failed) text('error', 'Error: ' + failed.message);
+      else if (!items(run).length) quiet(run);
+      else latest(run, CHILD_ITEMS);
+      worktree(run);
+      usage(run.usage, run.model, '');
+    } else {
+      if (failed) text('error', 'Error: ' + failed.message);
+      warnings(run);
+      blank();
+      row('muted', '\u2500\u2500\u2500 Task \u2500\u2500\u2500');
+      text('muted', run.task || '');
+      blank();
+      row('muted', '\u2500\u2500\u2500 Output \u2500\u2500\u2500');
+      const out = output(run);
+      if (out == null && !items(run).length && !failed) quiet(run);
+      else if (items(run).length) {
+        everyItem(run);
+        if (out != null) {
+          blank();
+          result(out);
+        }
+      }
+      if (run.worktree) {
+        blank();
+        worktree(run);
+      }
+      if (childUsage(run.usage, null)) blank();
+      usage(run.usage, run.model, '');
+    }
+  } else if (runs.length) {
+    const chain = children.mode === 'chain';
+    const running = runs.filter((run) => status(run) === 'in_progress').length;
+    const failed = runs.filter((run) => status(run) === 'failed').length;
+    const done = runs.length - running - failed;
+    const state = running ? 'in_progress' : !failed ? 'completed' : chain ? 'failed' : 'partly';
+    const mark = span('state ' + state, {in_progress: '\u23f3', completed: '\u2713', failed: '\u2717', partly: '\u25d0'}[state]);
+    const counted = chain ? done + '/' + runs.length + ' steps'
+      : running ? done + failed + '/' + runs.length + ' done, ' + running + ' running' : done + '/' + runs.length + ' tasks';
+    row('head', mark, ' ', span('subagent', chain ? 'chain' : 'parallel'), ' ' + counted);
+    const total = {turns: 0, input_tokens: 0, cached_input_tokens: 0, cache_write_tokens: 0, output_tokens: 0, cost: 0};
+    runs.forEach((run, index) => {
+      const used = run.usage || {};
+      for (const key of ['turns', 'input_tokens', 'cached_input_tokens', 'cache_write_tokens', 'output_tokens']) total[key] += used[key] || 0;
+      if (typeof total.cost === 'number' && typeof used.cost === 'number') total.cost += used.cost;
+      else if (used.turns) total.cost = null;
+      blank();
+      header(run, chain ? '\u2500\u2500\u2500 Step ' + (index + 1) + ': ' : '\u2500\u2500\u2500 ', false);
+      const fail = failure(run);
+      if (!whole) {
+        warnings(run);
+        if (fail) text('error', fail.message);
+        else if (!items(run).length) quiet(run);
+        else latest(run, EACH_ITEMS);
+        worktree(run);
+        usage(run.usage, null, '');
+        return;
+      }
+      text('muted', 'Task: ' + (run.task || ''));
+      warnings(run);
+      everyItem(run);
+      const out = output(run);
+      if (fail) {
+        blank();
+        text('error', fail.message);
+        if (out != null && out.trim() !== fail.message.trim()) {
+          row('muted', 'Pre-error child output:');
+          text('said', out);
+        }
+      } else if (out != null) {
+        blank();
+        result(out);
+      }
+      worktree(run);
+      usage(run.usage, run.model, '');
+    });
+    if (childUsage(total, null)) {
+      blank();
+      usage(total, null, 'Total: ');
+    }
+  }
+  list.replaceChildren(...rows);
+}
+
+// A child's call as Scramjet lists it: a command after `$`, else the tool and what it acts on.
+function childCall(call) {
+  const first = (call.summary || '').split('\n')[0];
+  return call.name === 'bash' ? '$ ' + first : call.name + ' ' + first;
+}
+
+// As Scramjet's `usage_line`: turns, input neither read from the cache nor written to it, output,
+// cache reads and writes, a known cost and the model.
+function childUsage(used, model) {
+  used = used || {};
+  const count = (n) => n < 1000 ? String(n) : n < 1e4 ? (n / 1e3).toFixed(1) + 'k'
+    : n < 1e6 ? Math.round(n / 1e3) + 'k' : (n / 1e6).toFixed(1) + 'M';
+  const parts = [];
+  if (used.turns > 0) parts.push(used.turns + ' turn' + (used.turns > 1 ? 's' : ''));
+  const uncached = Math.max(0, (used.input_tokens || 0) - (used.cached_input_tokens || 0) - (used.cache_write_tokens || 0));
+  if (uncached > 0) parts.push('\u2191' + count(uncached));
+  if (used.output_tokens > 0) parts.push('\u2193' + count(used.output_tokens));
+  if (used.cached_input_tokens > 0) parts.push('R' + count(used.cached_input_tokens));
+  if (used.cache_write_tokens > 0) parts.push('W' + count(used.cache_write_tokens));
+  if (typeof used.cost === 'number' && used.cost > 0) parts.push('$' + used.cost.toFixed(4));
+  if (model) parts.push(model);
+  return parts.join(' ');
 }
 
 // Scramjet's own diff of an edit, numbered with context, stands for ACP's diff blocks of it.

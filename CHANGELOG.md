@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.110.0 — A subagent call's children as the full screen draws them
+
+### Changed
+
+- A subagent call's children are drawn as Scramjet's full screen draws them, in place of a closed row each: a parallel call's or a chain's state (`✓ parallel 2/2 tasks`, `⏳ parallel 1/2 done, 1 running`), then each child's heading (`─── reviewer ✓ model [Effort:medium]`), its latest calls (`→ ls .`) and texts' first lines, its turns and tokens (`2 turns ↑10k ↓620`, as Scramjet counts them), and the call's `Total:`. Ctrl+O, or `show all` where items are left out, shows each child whole: its task, every call and text, and its result as Markdown.
+
 ## 0.109.2 — `Waiting for you` after a `!` command
 
 ### Fixed
