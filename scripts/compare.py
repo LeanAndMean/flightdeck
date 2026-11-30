@@ -68,6 +68,13 @@ CASES = {
         {'agent': 'reviewer', 'task': 'Read the notes (TASK-B)'}]}}], [{'text': 'Both reviewers are done.'}]],
     'single': [[{'call': 'subagent', 'arguments': {'agent': 'reviewer', 'task': 'Look at the files (TASK-A)'}}],
                [{'text': 'The reviewer is done.'}]],
+    'chain': [[{'call': 'subagent', 'arguments': {'chain': [
+        {'agent': 'reviewer', 'task': 'Look at the files (TASK-A)'},
+        {'agent': 'reviewer', 'task': 'Read the notes (TASK-B) after: {previous}'}]}}], [{'text': 'The chain is done.'}]],
+    # A step naming no agent fails, and the chain stops there.
+    'failed': [[{'call': 'subagent', 'arguments': {'chain': [
+        {'agent': 'reviewer', 'task': 'Look at the files (TASK-A)'},
+        {'agent': 'nobody', 'task': 'Read the notes'}]}}], [{'text': 'The chain stopped.'}]],
     'status': [[{'text': 'The notes have four lines.'}]],
     'command': [[{'text': 'Nothing looks wrong.'}, {'call': 'handoff', 'arguments': {
         'status': 'completed', 'summary': 'Looked.'}}]],
