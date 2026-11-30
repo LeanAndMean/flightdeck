@@ -4,6 +4,11 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.137.0 — `/mcp`'s MCP Servers
+
+### Changed
+
+- `/mcp` prints the full screen's `MCP Servers` block in the conversation, where it opened the session's panel: each server's name and state, then its `Command:` or `URL:`, `About:`, `Tools:` and `Offered:`, or its `Error:`, the disabled ones last. `/mcp reconnect`, `enable` and `disable` say what they did there in the full screen's words (`Reconnected to notes (1 tool)`, `Disabled MCP server notes`, `… is already enabled`, `Error: no MCP server named …`), and a wrong `/mcp` its usage. `mcp` withholds a server's arguments, as they may hold a key, so `Command:` names the program alone. The panel keeps its servers and buttons, opened from the footer or `Session ▸`.
 ## 0.136.0 — `/usage`'s report
 
 ### Changed

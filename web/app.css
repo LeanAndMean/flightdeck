@@ -333,6 +333,10 @@ details > summary::-webkit-details-marker { display: none; }
 .session-info .label, .usage-report .label { color: var(--muted); }
 .session-info .bar, .usage-report .bar { color: var(--accent); }
 .session-info .warning, .usage-report .warning { color: var(--warn); }
+/* `/mcp` as the full screen's MCP Servers: a server a row below the last, its rows two columns in, an error's later lines four, each wrapping under its indentation. */
+.mcp-info .server { margin-top: 1lh; }
+.mcp-info .field { padding-left: 2ch; }
+.mcp-info .field.more { padding-left: 4ch; }
 /* `/usage`'s summary as the full screen's: a row per line, an empty one a row high, a wrapped one's later rows under its two columns' indentation. */
 .usage-report > div { min-height: 1lh; padding-left: 2ch; text-indent: -2ch; }
 /* A report as the full screen's note of it: the text's color, each part under a bold heading a row below the last. */

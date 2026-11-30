@@ -4698,10 +4698,10 @@ function typedAction(text) {
   if (mcp) {
     const [, action, server] = mcp;
     if (action && !['reconnect', 'enable', 'disable'].includes(action)) {
-      return {what: '/mcp', run: () => Promise.reject(new Error('Usage: /mcp [reconnect|enable|disable [server|all]]'))};
+      return {what: '/mcp', run: (sessionId) => say(sessionId, 'Usage: /mcp [reconnect|enable|disable [SERVER|all]]')};
     }
-    const params = action ? {action, ...(server && server !== 'all' ? {server} : {})} : {};
-    return {what: '/mcp', run: (sessionId) => showPanel(sessionId, 'panel-mcp', params)};
+    if (!action) return {what: '/mcp', run: showMcp};
+    return {what: '/mcp', run: (sessionId) => mcpAction(sessionId, action, server && server !== 'all' ? server : null)};
   }
   const sandbox = sandboxChange(text);
   if (sandbox) {
@@ -6287,7 +6287,7 @@ function windowName(window) {
 // in its place below that. A section named is read again; a session newly shown, all of them.
 const panel = {open: false, for: null};
 
-function showPanel(sessionId, section, mcp = {}, sandbox = {}) {
+function showPanel(sessionId, section) {
   const fresh = !panel.open || panel.for !== sessionId;
   panel.open = true;
   panel.for = sessionId;
@@ -6301,8 +6301,8 @@ function showPanel(sessionId, section, mcp = {}, sandbox = {}) {
     $('sandbox-body').replaceChildren();
   }
   return Promise.all([
-    (fresh || section === 'panel-mcp') && openMcp(sessionId, mcp),
-    (fresh || section === 'panel-sandbox') && openSandbox(sessionId, sandbox),
+    (fresh || section === 'panel-mcp') && openMcp(sessionId),
+    (fresh || section === 'panel-sandbox') && openSandbox(sessionId, {}),
   ]);
 }
 
@@ -6413,10 +6413,115 @@ $('usage').onclick = () => current && showPanel(current, 'panel-usage');
 
 const MCP_STATES = {starting: 'starting', ready: 'ready', failed: 'not available', disabled: 'disabled'};
 
-// `/mcp`: the session's servers, each with what it offers or why it failed, and its actions;
-// an action given first (`/mcp reconnect`) runs before they are shown.
-async function openMcp(sessionId, first) {
-  $('mcp-note').textContent = first.action ? 'Working\u2026' : '';
+// The session's MCP servers as `mcp` lists them, or null once what went wrong is said.
+async function mcpListing(sessionId) {
+  let servers;
+  try {
+    servers = (await rpc(EXT + 'mcp', {sessionId})).servers || [];
+  } catch (error) {
+    say(sessionId, error.code === -32601 ? 'This needs Scramjet 2.236.0 or later on that machine.' : 'Error: ' + error.message);
+    return null;
+  }
+  const s = sessions.get(sessionId);
+  if (s) s.mcpNames = servers.map((server) => server.name);
+  return servers;
+}
+
+function mcpTools(server) {
+  return server.tools.length === 1 ? '1 tool' : server.tools.length + ' tools';
+}
+
+// `/mcp` as the full screen's MCP Servers block, its `Command:` the program alone: `mcp` withholds
+// a server's arguments, which may hold a key.
+async function showMcp(sessionId) {
+  const servers = await mcpListing(sessionId);
+  if (!servers) return;
+  if (!servers.length) {
+    return say(sessionId, 'No MCP servers. Add them to mcpServers in the settings, as Claude Code\'s .mcp.json lists them: ' +
+      '{"name": {"command": "program", "args": ["\u2026"]}}, or {"name": {"type": "http", "url": "https://\u2026"}} for a server over HTTP', true);
+  }
+  const node = el('div', 'item notice session-info mcp-info');
+  node.append(el('div', 'heading', 'MCP Servers'));
+  const row = (box, label, value) => {
+    const line = el('div', 'field');
+    line.append(el('span', 'label', label), ' ' + visible(value));
+    box.append(line);
+    return line;
+  };
+  for (const server of servers) {
+    const box = el('div', 'server');
+    const state = server.state === 'ready' ? mcpTools(server) : MCP_STATES[server.state] || server.state;
+    const head = el('div', '', visible(server.name));
+    head.append(el('span', 'label', ' \u00B7 ' + state));
+    box.append(head);
+    if (server.url != null) row(box, 'URL:', server.url);
+    else row(box, 'Command:', server.command || '');
+    if (server.state === 'ready') {
+      if (server.about) row(box, 'About:', server.about);
+      if (server.tools.length) {
+        row(box, 'Tools:', server.tools.join(', '));
+        row(box, 'Offered:', server.offered === 'direct' ? 'in the tool list, as mcp__' + server.name + '__TOOL'
+          : server.offered === 'search' ? 'through mcp_search and mcp_call' : 'decided once every server has started');
+      }
+    } else if (server.state === 'failed') {
+      const [first, ...rest] = visible(server.error || '').split('\n');
+      const line = row(box, 'Error:', '');
+      line.lastChild.textContent = ' ' + first;
+      for (const more of rest) box.append(el('div', 'field more', more));
+    }
+    node.append(box);
+  }
+  const s = sessions.get(sessionId);
+  if (!s) return;
+  s.view.append(node);
+  if (sessionId === current) scrollDown();
+}
+
+// `/mcp reconnect`, `enable` and `disable` as the full screen's: done to the server `name` or to
+// all, then what was done said in the conversation.
+async function mcpAction(sessionId, action, name) {
+  const before = await mcpListing(sessionId);
+  if (!before) return;
+  const shown = name && visible(name);
+  const named = name && before.find((server) => server.name === name);
+  const enable = action === 'enable';
+  let changed = [];
+  if (action === 'reconnect') {
+    if (named && named.state === 'disabled') {
+      return say(sessionId, 'Error: MCP server ' + shown + ' is disabled; /mcp enable ' + shown + ' starts it');
+    }
+  } else {
+    if (!before.length) return say(sessionId, 'No MCP servers: see /mcp', true);
+    if (name && !named) return say(sessionId, 'Error: no MCP server named ' + shown);
+    changed = before.filter((server) => (!name || server.name === name) && (server.state === 'disabled') === enable);
+    if (!changed.length) {
+      return say(sessionId, (name ? 'MCP server ' + shown + ' is' : 'All MCP servers are') + ' already ' + action + 'd', true);
+    }
+  }
+  let after;
+  try {
+    after = (await rpc(EXT + 'mcp', {sessionId, action, ...(name ? {server: name} : {})})).servers || [];
+  } catch (error) {
+    return say(sessionId, 'Error: ' + error.message);
+  }
+  const s = sessions.get(sessionId);
+  if (s) s.mcpNames = after.map((server) => server.name);
+  if (panel.open && panel.for === sessionId) openMcp(sessionId);
+  if (action !== 'reconnect') {
+    const servers = changed.length === 1 ? 'MCP server ' : 'MCP servers ';
+    return say(sessionId, (enable ? 'Enabled ' : 'Disabled ') + servers + changed.map((server) => visible(server.name)).join(', '), true);
+  }
+  for (const server of after.filter((server) => server.state !== 'disabled' && (!name || server.name === name))) {
+    const n = visible(server.name);
+    if (server.state === 'ready') say(sessionId, 'Reconnected to ' + n + ' (' + mcpTools(server) + ')', true);
+    else if (server.state === 'starting') say(sessionId, n + ' is still starting', true);
+    else say(sessionId, 'Error: could not reconnect to ' + n + ': ' + visible(server.error || '').replace(/\n/g, '\n  '));
+  }
+}
+
+// The panel's MCP servers, each with what it offers or why it failed, and its actions.
+async function openMcp(sessionId) {
+  $('mcp-note').textContent = '';
   // One at a time: the agent refuses an action while another runs.
   const run = async (params) => {
     const buttons = [...$('mcp-body').querySelectorAll('button'), $('mcp-reconnect-all')];
@@ -6440,7 +6545,7 @@ async function openMcp(sessionId, first) {
     $('mcp-note').textContent = 'Reconnecting\u2026';
     run({action: 'reconnect'});
   };
-  await run(first);
+  await run({});
 }
 
 function renderMcp(sessionId, servers, run) {

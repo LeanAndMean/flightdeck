@@ -2166,10 +2166,41 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('.item.failed-turn').last).to_have_text(
             "/theme runs only on Scramjet's own screen; Flightdeck takes the browser's light or dark scheme.")
         shot(other, 'typed-builtins')
-        # /mcp: the servers, one disabled and enabled again, all reconnected.
+        # /mcp: the full screen's MCP Servers block; its actions said in the conversation, as there.
         other.fill('#prompt', '/mcp')
         other.click('#send')
-        expect(other.locator('#panel-mcp')).to_be_in_viewport()
+        block = other.locator('.item.mcp-info').last
+        expect(block.locator('.heading')).to_have_text('MCP Servers')
+        notes = block.locator('.server').filter(has_text='notes')
+        broken = block.locator('.server').filter(has_text='broken')
+        expect(notes.locator('div').first).to_have_text('notes \u00B7 1 tool')
+        expect(notes.locator('.field').nth(0)).to_have_text('Command: ' + sys.executable)
+        expect(notes).to_contain_text('About: Notes for the journey')
+        expect(notes).to_contain_text('Tools: lookup')
+        expect(notes).to_contain_text('Offered: in the tool list, as mcp__notes__TOOL')
+        expect(broken.locator('div').first).to_have_text('broken \u00B7 not available')
+        expect(broken.locator('.field').nth(1)).to_have_text('Error: it ended before it answered; it wrote:')
+        expect(broken.locator('.field.more')).to_have_text('nothing to serve')
+        shot(other, 'mcp')
+        said = other.locator('.item.notice').last
+        for typed, answer in [('/mcp disable notes', 'Disabled MCP server notes'),
+                              ('/mcp disable notes', 'MCP server notes is already disabled'),
+                              ('/mcp reconnect notes', 'Error: MCP server notes is disabled; /mcp enable notes starts it'),
+                              ('/mcp enable nothing', 'Error: no MCP server named nothing'),
+                              ('/mcp enable all', 'Enabled MCP server notes'),
+                              ('/mcp enable', 'All MCP servers are already enabled'),
+                              ('/mcp reconnect notes', 'Reconnected to notes (1 tool)')]:
+            other.fill('#prompt', typed)
+            other.click('#send')
+            expect(said).to_have_text(answer)
+            if typed == '/mcp disable notes':
+                with open(os.path.join(work, 'home', 'config', 'scramjet', 'settings.json')) as file:
+                    assert json.load(file)['disabledMcpServers'] == ['notes']
+        with open(os.path.join(work, 'home', 'config', 'scramjet', 'settings.json')) as file:
+            assert 'disabledMcpServers' not in json.load(file)
+        # The panel's servers and their buttons: one disabled and enabled again, all reconnected.
+        other.click('#panel-toggle')
+        other.locator('#panel-mcp').scroll_into_view_if_needed()
         expect(other.locator('#mcp-count')).to_have_text('2')
         notes = other.locator('#mcp-body .mcp-server').filter(has_text='notes')
         broken = other.locator('#mcp-body .mcp-server').filter(has_text='broken')
@@ -2177,26 +2208,21 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('#mcp-reconnect-all')).to_be_enabled()
         expect(other.locator('#mcp-note')).to_have_text('')
         expect(notes.locator('h3')).to_have_text('notes · 1 tool')
-        expect(notes).to_contain_text('Tools: lookup')
         expect(broken.locator('h3')).to_have_text('broken · not available')
         expect(broken.locator('.mcp-error')).to_contain_text('nothing to serve')
-        shot(other, 'mcp')
         notes.get_by_role('button', name='Disable').click()
         expect(notes.locator('h3')).to_have_text('notes · disabled')
-        with open(os.path.join(work, 'home', 'config', 'scramjet', 'settings.json')) as file:
-            assert json.load(file)['disabledMcpServers'] == ['notes']
-        notes.get_by_role('button', name='Enable').click()
+        other.fill('#prompt', '/mcp enable notes')
+        other.click('#send')
+        expect(said).to_have_text('Enabled MCP server notes')
         expect(notes.get_by_role('button', name='Disable')).to_be_visible()
         notes.get_by_role('button', name='Reconnect').click()
-        expect(other.locator('#mcp-reconnect-all')).to_be_enabled()
         expect(notes.locator('h3')).to_have_text('notes · 1 tool')
-        with open(os.path.join(work, 'home', 'config', 'scramjet', 'settings.json')) as file:
-            assert 'disabledMcpServers' not in json.load(file)
         other.click('#panel-hide')
         expect(other.locator('#panel')).to_be_hidden()
         other.fill('#prompt', '/mcp restart')
         other.click('#send')
-        expect(other.locator('.item.failed-turn').last).to_contain_text('Usage: /mcp')
+        expect(said).to_have_text('Usage: /mcp [reconnect|enable|disable [SERVER|all]]')
         # The panel's sandbox: the full screen's rows. Turned on, a directory made writable and taken back, the
         # network off, the reach kept to the project, a path hidden, subagents' rows, a reset, then none.
         # `/sandbox MODE` and `/add-dir` say what they did in the conversation, as the full screen's.
