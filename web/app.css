@@ -416,7 +416,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); 
 #prompt-form.level-xhigh { --level: var(--think-xhigh); }
 #prompt-line { display: flex; flex-wrap: wrap; align-items: flex-start; border-top: 1px solid var(--level); border-bottom: 1px solid var(--level); }
 #prompt-form.command #prompt-line { border-color: var(--bash); }
-#prompt-line::before { content: '>'; padding: .3em 1ch 0 0; color: var(--accent); font-weight: bold; }
+#prompt-line::before { content: '>'; padding: .3em 1ch 0 0; }
 #prompt { flex: 1; min-width: 0; resize: vertical; border: 0; background: transparent; padding: .3em 0; outline: none; }
 @supports (field-sizing: content) {
   /* As the full screen's editor: one row, growing to `editorMaxHeightPercent`'s default 30%. */
@@ -461,7 +461,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); 
 #prompt-form[data-bottom=boxed] #prompt-line { border: 1px solid var(--level); border-radius: .6em; padding: 0 1ch; }
 #prompt-form[data-bottom=composer] #prompt-line { border: 0; border-left: .25ch solid var(--level); background: var(--user);
   padding: 1.05em 1ch 1.05em 1.75ch; }
-#prompt-form[data-bottom=composer] #prompt-line::before { content: '\203A'; }
+#prompt-form[data-bottom=composer] #prompt-line::before { content: '\203A'; color: var(--accent); }
 #prompt-form[data-bottom].command #prompt-line { border-color: var(--bash); }
 .pick { position: relative; cursor: pointer; }
 .pick select { position: absolute; inset: 0; width: 100%; min-height: 0; padding: 0; opacity: 0; cursor: pointer; }

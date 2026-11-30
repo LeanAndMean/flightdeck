@@ -176,6 +176,8 @@ CASES = {
     'menu': [[{'text': 'Ready.'}]],
     # A built-in's argument list: `/model `'s models, typed and not sent.
     'argument': [[{'text': 'Ready.'}]],
+    # The `@` list of the project's files, typed and not sent.
+    'mention': [[{'text': 'Ready.'}]],
     # A publication's preview, before it is approved (try.py's scripted `gh` answers its preflight).
     'publish': [[{'text': 'I will file it.'}, {'call': 'create_issue', 'arguments': {
         'title': 'The `/` list drops refused built-ins', 'body': 'Seen in **Flightdeck** 0.115.0:\n\n- `/settings` is missing\n- so is `/theme`\n\n```sh\nscramjet --version\n```'}}],
@@ -208,6 +210,7 @@ FILES = {'hunks': {'long.txt': ''.join('line %d\n' % n for n in range(1, 31))},
          'bigedit': {'long.txt': ''.join('line %d\n' % n for n in range(1, 31))},
          'widediff': {'wide.txt': 'a first line that is long enough to go past the edge of the screen, ' * 3 + '\n'
                       + '    and the second line that is long enough to go past the edge of the screen and wrap, ' * 2 + '\nlast\n'},
+         'mention': {'docs/a.txt': 'a\n', 'docs/notes about it.md': 'b\n', 'src/doc.rs': '\n', 'long.txt': 'c\n'},
          'tools': {'long.txt': ''.join('line %d\n' % n for n in range(1, 31))},
          'local': {'.scramjet/agents/local.md': trying.REVIEWER.replace('name: reviewer', 'name: local')}}
 
@@ -220,7 +223,7 @@ CASES['commentall'] = CASES['comment']
 THEN['commentall'] = [('C-o', 'Control+o')]
 
 # What each side types last, after `THEN`, without sending it.
-TYPED = {'menu': '/m', 'argument': '/model s'}
+TYPED = {'menu': '/m', 'argument': '/model s', 'mention': 'Read @do'}
 
 
 def term_html(text, light):

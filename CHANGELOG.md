@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.129.1 — The message box's mark as the full screen's
+
+### Fixed
+
+- The message box's `>` is in the text's color, not bold, as the full screen draws it under `bar`, `pi` and `boxed`; under `composer` its `›` stays in the accent color, no longer bold.
+
 ## 0.129.0 — `/rename` alone says the session's name
 
 ### Changed
