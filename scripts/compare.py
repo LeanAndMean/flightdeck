@@ -98,6 +98,13 @@ CASES = {
     # A project agent, which Scramjet asks about before it runs (`FILES` writes it).
     'local': [[{'call': 'subagent', 'arguments': {'agent': 'local', 'task': 'Look at the files (TASK-A)',
                                                   'agentScope': 'both'}}], [{'text': 'The local agent is done.'}]],
+    # Two edits far apart in a longer file (`FILES` writes it).
+    'hunks': [[{'call': 'edit', 'arguments': {'path': 'long.txt', 'edits': [
+        {'oldText': 'line 3\n', 'newText': 'line three\n'}, {'oldText': 'line 27\nline 28\n', 'newText': 'line 27\n'}]}}],
+              [{'text': 'Edited.'}]],
+    # Blocks inside a list item and a quote.
+    'nested': [[{'text': 'Steps:\n\n1. Build it:\n\n   ```sh\n   cargo build\n   ```\n\n2. Then check:\n   > a quote in the item\n3. Test:\n   ```sh\n   cargo test\n   ```\n\n'
+                          '> Outer quote\n>\n> > inner quote\n>\n> - a list in it\n\nDone.'}]],
     'command': [[{'text': 'Nothing looks wrong.'}, {'call': 'handoff', 'arguments': {
         'status': 'completed', 'summary': 'Looked.'}}]],
 }
@@ -112,7 +119,8 @@ ALLOW = {'errors'}
 SANDBOX = {'grant': {'mode': 'workspace-write'}}
 
 # The files each case writes into the project, by path.
-FILES = {'local': {'.scramjet/agents/local.md': trying.REVIEWER.replace('name: reviewer', 'name: local')}}
+FILES = {'hunks': {'long.txt': ''.join('line %d\n' % n for n in range(1, 31))},
+         'local': {'.scramjet/agents/local.md': trying.REVIEWER.replace('name: reviewer', 'name: local')}}
 
 # What each side sends after the case's prompt, each `--wait` seconds after the last.
 THEN = {'compact': ['/compact'], 'status': ['/status'], 'tree': ['Which is last?', '/tree'], 'command': ['!echo seen', '!!echo unseen']}

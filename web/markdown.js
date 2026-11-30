@@ -96,8 +96,9 @@ const markdown = (() => {
     return found;
   }
 
-  // `ats[k]` is where `lines[k]` starts in the source.
-  function blocks(lines, into, ats) {
+  // `ats[k]` is where `lines[k]` starts in the source; `listed` for an item's blocks, which the
+  // full screen separates only where the text does.
+  function blocks(lines, into, ats, listed = false) {
     const end = (k) => ats[k] + lines[k].length;
     let i = 0;
     let previous = null, gap = false;
@@ -168,7 +169,7 @@ const markdown = (() => {
         into.append(paragraph);
       }
       const made = into.lastElementChild;
-      if (previous && !gap && !separated(previous, made.localName)) made.classList.add('joined');
+      if (previous && !gap && (listed || !separated(previous, made.localName))) made.classList.add('joined');
       previous = made.localName;
       gap = false;
     }
@@ -189,7 +190,8 @@ const markdown = (() => {
     let number = parseInt(first[2], 10);
     if (ordered && number !== 1) made.start = number;
     const listSpan = spans && spans.push([ats[i], ats[i]]) - 1;
-    let loose = false;
+    // As the full screen's, a blank line before an item shows only after two or more.
+    let spaced = false;
     const same = (line) => {
       const match = ITEM.exec(line);
       return match && /\d/.test(match[2]) === ordered && match[2].slice(-1) === marker;
@@ -213,11 +215,9 @@ const markdown = (() => {
           let next = i;
           while (next < lines.length && blank(lines[next])) next++;
           if (next < lines.length && /^\s*/.exec(lines[next])[0].length >= indent) {
-            loose = true;
             while (i < next) add(i++, indent);
             continue;
           }
-          if (next < lines.length && same(lines[next])) loose = true;
           break;
         }
         const lead = /^\s*/.exec(line)[0].length;
@@ -231,7 +231,7 @@ const markdown = (() => {
       const itemEnd = bodyAts[last] + body[last].length;
       span(start, itemEnd);
       if (spans) spans[listSpan][1] = itemEnd;
-      const entry = node('li');
+      const entry = node('li', spaced ? 'spaced' : '');
       // As the full screen's, an item's text after its number, so a wider number moves it in.
       const digits = ordered ? String(number++).length : 1;
       if (digits > 1) entry.style.setProperty('--wider', digits - 1 + 'ch');
@@ -241,14 +241,14 @@ const markdown = (() => {
         bodyAts[0] += task[0].length;
         entry.className = task[1] === ' ' ? 'task' : 'task done';
       }
-      blocks(body, entry, bodyAts);
+      blocks(body, entry, bodyAts, true);
       made.append(entry);
       let next = i;
       while (next < lines.length && blank(lines[next])) next++;
       if (next >= lines.length || !same(lines[next])) break;
+      spaced = next - i > 1;
       i = next;
     }
-    if (!loose) made.classList.add('tight');
     into.append(made);
     return i;
   }

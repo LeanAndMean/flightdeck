@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.110.10 — A list item's blocks as the full screen spaces them
+
+### Fixed
+
+- In a reply's list, a code block or quote straight under an item's text, and the next item after a code block, no longer have a blank line between them; items are spaced apart only by two or more blank lines, a blank line within an item still showing: as the full screen draws them.
+
 ## 0.110.9 — The text after a long path goes on beside it
 
 ### Fixed

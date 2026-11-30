@@ -170,20 +170,25 @@ MARKDOWN = [
      '<span class="fence">```</span></pre>'),
     ('```\nstill streaming', '<pre class="open"><span class="fence">```</span><code><span class="line">still streaming</span></code>'
      '<span class="fence">```</span></pre>'),
-    ('- a\n- b\n  - c\n- d', '<ul class="tight"><li><p>a</p></li><li><p>b</p><ul class="tight joined"><li><p>c</p></li></ul></li>'
+    ('- a\n- b\n  - c\n- d', '<ul><li><p>a</p></li><li><p>b</p><ul class="joined"><li><p>c</p></li></ul></li>'
      '<li><p>d</p></li></ul>'),
-    ('1. one\n  - under\n2. two', '<ol class="tight"><li><p>one</p><ul class="tight joined"><li><p>under</p></li></ul></li>'
+    ('1. one\n  - under\n2. two', '<ol><li><p>one</p><ul class="joined"><li><p>under</p></li></ul></li>'
      '<li><p>two</p></li></ol>'),
     ('3. three\n\n4. four', '<ol start="3"><li><p>three</p></li><li><p>four</p></li></ol>'),
     # An item's text after its number, so from 10 a column further in.
-    ('9. nine\n10. ten\n    - under', '<ol start="9" class="tight"><li><p>nine</p></li><li style="--wider: 1ch;"><p>ten</p>'
-     '<ul class="tight joined"><li><p>under</p></li></ul></li></ol>'),
+    ('9. nine\n10. ten\n    - under', '<ol start="9"><li><p>nine</p></li><li style="--wider: 1ch;"><p>ten</p>'
+     '<ul class="joined"><li><p>under</p></li></ul></li></ol>'),
     # No blank line the text did not write after a list or between a paragraph and a list.
-    ('Some:\n- a\n# Next\nafter\n\n- b', '<p>Some:</p><ul class="tight joined"><li><p>a</p></li></ul><h1 class="joined">Next</h1>'
-     '<p>after</p><ul class="tight"><li><p>b</p></li></ul>'),
-    # A list of another kind after a blank line leaves the first tight.
-    ('- a\n- b\n\n1. c', '<ul class="tight"><li><p>a</p></li><li><p>b</p></li></ul><ol class="tight"><li><p>c</p></li></ol>'),
-    ('- [ ] todo\n- [x] done', '<ul class="tight"><li class="task"><p>todo</p></li><li class="task done"><p>done</p></li></ul>'),
+    ('Some:\n- a\n# Next\nafter\n\n- b', '<p>Some:</p><ul class="joined"><li><p>a</p></li></ul><h1 class="joined">Next</h1>'
+     '<p>after</p><ul><li><p>b</p></li></ul>'),
+    # As the full screen's: a blank line before an item shows only after two, one within an item shows.
+    ('1. c\n\n   more c\n\n2. d\n\n\n3. e', '<ol><li><p>c</p><p>more c</p></li><li><p>d</p></li><li class="spaced"><p>e</p></li></ol>'),
+    # An item's blocks the text did not separate are joined, whatever their kinds.
+    ('- run:\n  ```\n  x\n  ```\n  > q\n- b', '<ul><li><p>run:</p><pre class="joined"><span class="fence">```</span><code>'
+     '<span class="line">x</span></code><span class="fence">```</span></pre><blockquote class="joined"><p>q</p></blockquote></li>'
+     '<li><p>b</p></li></ul>'),
+    ('- a\n- b\n\n1. c', '<ul><li><p>a</p></li><li><p>b</p></li></ul><ol><li><p>c</p></li></ol>'),
+    ('- [ ] todo\n- [x] done', '<ul><li class="task"><p>todo</p></li><li class="task done"><p>done</p></li></ul>'),
     ('> quoted\n> **more**', '<blockquote><p>quoted\n<strong>more</strong></p></blockquote>'),
     ('a\n\n---\n\nb', '<p>a</p><hr><p>b</p>'),
     ('| A | B |\n|:--|--:|\n| `x\\|y` | 2 |\n| short |',
@@ -193,7 +198,7 @@ MARKDOWN = [
     ('| a | b |\n|---|---|\n1 | 2\n   x\n-|y|z\n#h\n- item',
      '<div class="table"><table><thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr>'
      '<tr><td>x</td><td></td></tr><tr><td>-</td><td>y</td></tr><tr><td>#h</td><td></td></tr></tbody></table></div>'
-     '<ul class="tight"><li><p>item</p></li></ul>'),
+     '<ul><li><p>item</p></li></ul>'),
     ('| a |\n| b | c |\n|--|--|', '<p>| a |</p><div class="table">'
      '<table><thead><tr><th>b</th><th>c</th></tr></thead><tbody></tbody></table></div>'),
     ('a | b\n--|--\n\n| a | b |\n|--|\n', '<p>a | b\n--|--</p><p>| a | b |\n|--|</p>'),

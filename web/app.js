@@ -946,7 +946,8 @@ const SYNTAX = new Set(['comment', 'string', 'number', 'keyword', 'function', 't
 // A Copy button under each of the agent's messages (its Markdown) and on each code block.
 function copyButtons(node) {
   for (const pre of node.querySelectorAll('pre')) {
-    const block = el('div', 'code-block');
+    const block = el('div', pre.classList.contains('joined') ? 'code-block joined' : 'code-block');
+    pre.classList.remove('joined');
     pre.replaceWith(block);
     block.append(pre, copyButton(pre.querySelector('code').textContent));
   }
