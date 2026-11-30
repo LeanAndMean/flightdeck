@@ -1365,6 +1365,12 @@ function showOutput(node, output, content) {
     output.replaceChildren(answer);
     return;
   }
+  const tool = node.firstChild.firstChild.textContent;
+  const payload = PUBLICATIONS[tool] && /\b(completed|failed)\b/.test(node.className) && publication(tool, node.rawInput);
+  if (payload) {
+    publicationView(node, output, content, tool, payload);
+    return;
+  }
   const file = fileText(node, content);
   const source = display && display.markdown && display.markdown.toolDisplay === 'source';
   if (file && file.read && !source && MARKDOWN_FILE.test(file.path)) {
@@ -1383,7 +1389,7 @@ function showOutput(node, output, content) {
     node.measured = true;
     outputColumns.observe(node.firstChild);
   }
-  const most = shell ? 5 : PREVIEW[node.firstChild.firstChild.textContent] || 6;
+  const most = shell ? 5 : PUBLICATIONS[tool] ? Infinity : PREVIEW[tool] || 6;
   const last = shell && lastRows(lines, most, node.columns);
   const whole = () => output.replaceChildren(...(text ? hung(show(lines), node.columns) : nodes));
   const cut = !node.dataset.whole && !wholeOutput && cutDiff(diffs);
@@ -1621,6 +1627,61 @@ function fileText(node, content) {
   const more = text.lastIndexOf('\n[Showing lines ');
   return {path: input.path, code: more < 0 ? text : text.slice(0, more), text, read: true,
     note: more < 0 ? '' : text.slice(more + 1)};
+}
+
+// What a publication would publish, as Scramjet's `Proposal::payload` gives it: each field's exact
+// text fenced under its heading; null for arguments Scramjet refuses, whose result says why.
+const PUBLICATIONS = {create_issue: 'the issue', create_pr: 'the pull request',
+  add_issue_comment: 'the comment', add_pr_comment: 'the comment'};
+
+function publication(tool, input) {
+  if (!input || typeof input !== 'object') return null;
+  const text = (key, line) => typeof input[key] === 'string' && !(line && input[key] === '');
+  const fields = [];
+  if ('repository' in input) {
+    if (!text('repository')) return null;
+    fields.push(['Repository', input.repository]);
+  }
+  if (tool === 'create_issue') {
+    if (!text('title', true) || !text('body')) return null;
+    fields.push(['Title', input.title], ['Body', input.body]);
+  } else if (tool === 'create_pr') {
+    if (!text('title', true) || !text('body') || !text('head', true) || !text('base', true)
+      || typeof input.draft !== 'boolean') return null;
+    fields.push(['Title', input.title], ['Head', input.head], ['Base', input.base], ['Draft', String(input.draft)], ['Body', input.body]);
+  } else {
+    if (!Number.isInteger(input.number) || input.number < 1 || !text('body')) return null;
+    fields.push(['Target', '#' + input.number], ['Comment', input.body]);
+  }
+  return fields.map(([label, value]) => {
+    const fence = '`'.repeat(Math.max(2, ...value.split(/[^`]+/).map((run) => run.length)) + 1);
+    return '## ' + label + '\n\n' + fence + '\n' + value + '\n' + fence;
+  }).join('\n\n');
+}
+
+// A publication's result as the full screen's: how it went, then what it published, whole once
+// expanded and above it.
+function publicationView(node, output, content, tool, payload) {
+  const said = toolContent(content, node.columns).filter((part) => typeof part === 'string').join('').replace(/\n+$/, '');
+  const shown = hung([said], node.columns);
+  if (node.dataset.whole || wholeOutput) {
+    const doc = el('div', 'md');
+    doc.append(markdown.render(payload));
+    colorBlocks(doc);
+    output.replaceChildren(doc, '\n', ...shown);
+    return;
+  }
+  const count = payload.split('\n').length;
+  const note = el('button', 'link more', '\u2026 (' + PUBLICATIONS[tool] + ', ' + count + (count === 1 ? ' line' : ' lines') + ', show all)');
+  note.type = 'button';
+  note.title = 'Ctrl+O shows every output whole';
+  note.onclick = () => {
+    node.dataset.whole = '1';
+    publicationView(node, output, content, tool, payload);
+  };
+  const noted = el('span', 'line');
+  noted.append(note);
+  output.replaceChildren(...shown, noted);
 }
 
 // As the full screen shows a Markdown file read: its first source lines rendered as a document.

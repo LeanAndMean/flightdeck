@@ -122,6 +122,9 @@ KEYED = [
     # A command failing after blank lines, as the full screen's `bash_shown` draws it, and a reply opening with a table.
     (('FAILING-JOURNEY',), [[{'call': 'bash', 'arguments': {'command': "printf '\\n\\n  out\\n'; echo err >&2; exit 3"}}],
                             [{'text': '| File | Lines |\n|---|---|\n| `notes.txt` | **3** |'}]]),
+    # A publication refused by its preflight (the scripted `gh` lists no pull request #7), before any approval.
+    (('COMMENT-JOURNEY',), [[{'call': 'add_pr_comment', 'arguments': {'number': 7, 'body': 'Checked in **Flightdeck**:\n\n- the list is whole'}}],
+                            [{'text': 'Said.'}]]),
     (('OFFER-JOURNEY',), [[{'call': 'handoff', 'arguments': {'recommended_next_step': 1, 'next_steps': [
         {'message': '/scramjet:troubleshoot STEP-JOURNEY', 'reason': 'Look into it', 'fresh_session': False},
         {'message': '/scramjet:bug the banner', 'reason': 'Report it', 'fresh_session': True}]}}]]),
@@ -2623,6 +2626,15 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         assert failing.text_content() == '  out\nerr\nCommand exited with code 3', repr(failing.text_content())
         # The rail's last line from a reply opening with a table: its first row's cells, not its pipes.
         expect(other.locator('#rail-machines li.session.current .outcome')).to_have_text('File  Lines')
+        # A publication's result as the full screen's: how it went, then what it would publish, whole once shown.
+        other.fill('#prompt', 'Comment (COMMENT-JOURNEY)')
+        other.click('#send')
+        expect(other.locator('.item.agent').last).to_have_text('Said.')
+        published = other.locator('.item.tool.failed').last.locator('pre.output')
+        expect(published.locator('button.more')).to_have_text('\u2026 (the comment, 13 lines, show all)')
+        published.locator('button.more').click()
+        expect(published.locator('.md h2')).to_have_text(['Target', 'Comment'])
+        expect(published.locator('.md pre code').last).to_have_text('Checked in **Flightdeck**:\n\n- the list is whole')
         # A suggested step as the full screen lists it, its session flipped to a fresh one before it runs.
         other.fill('#prompt', 'Suggest a step (OFFER-JOURNEY)')
         other.click('#send')

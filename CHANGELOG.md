@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.128.0 — A publication's result shows what it publishes
+
+### Changed
+
+- A publication's call (an issue, a pull request or a comment), once it has ended, shows as the full screen's: how it went, then `… (the comment, N lines, show all)`, and once shown (or Ctrl+O) each field it would publish above it, under its heading and fenced, built from the call's own input as Scramjet builds it. Its result is never cut at six lines.
+
 ## 0.127.0 — Release and install hardening
 
 ### Changed

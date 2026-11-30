@@ -180,6 +180,10 @@ CASES = {
     'publish': [[{'text': 'I will file it.'}, {'call': 'create_issue', 'arguments': {
         'title': 'The `/` list drops refused built-ins', 'body': 'Seen in **Flightdeck** 0.115.0:\n\n- `/settings` is missing\n- so is `/theme`\n\n```sh\nscramjet --version\n```'}}],
                 [{'text': 'Filed.'}]],
+    'comment': [[{'text': 'I will say so.'}, {'call': 'add_pr_comment', 'arguments': {
+        'number': 7, 'body': 'Checked in **Flightdeck** 0.127.0:\n\n- the list is whole'}}], [{'text': 'Said.'}]],
+    'search': [[{'text': 'I will find a tool.'}, {'call': 'mcp_search', 'arguments': {'query': 'look up notes'}}],
+               [{'text': 'Found it.'}]],
     'command': [[{'text': 'Nothing looks wrong.'}, {'call': 'handoff', 'arguments': {
         'status': 'completed', 'summary': 'Looked.'}}]],
 }
@@ -209,6 +213,8 @@ FILES = {'hunks': {'long.txt': ''.join('line %d\n' % n for n in range(1, 31))},
 THEN = {'compact': ['/compact'], 'status': ['/status'], 'usage': ['/usage'], 'servers': ['/mcp'], 'hotkeys': ['/hotkeys'], 'system': ['/system-prompt'], 'cancel': [('Escape',)], 'takeback': [('Escape',)], 'queue': ['Also count the words.'], 'tree': ['Which is last?', '/tree'], 'command': ['!echo seen', '!!echo unseen'],
         'bang': ["!printf '%s\\n    %s\\n\\t%s\\nshort\\n' \"$(seq -s ' ' 1 60)\" \"an indented line $(seq -s ' ' 1 40)\" 'a tabbed line that goes on and on past the edge of the screen'; exit 2"]}
 THEN['bangall'] = THEN['bang'] + [('C-o', 'Control+o')]
+CASES['commentall'] = CASES['comment']
+THEN['commentall'] = [('C-o', 'Control+o')]
 
 # What each side types last, after `THEN`, without sending it.
 TYPED = {'menu': '/m', 'argument': '/model s'}
