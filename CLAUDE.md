@@ -1,6 +1,6 @@
 # Developing Flightdeck
 
-Flightdeck is a browser dashboard for Scramjet agents on several machines, in two layers: a session's view, which should be Scramjet's full screen as faithfully as a page allows, and the shell around it, Flightdeck's own design for getting between running sessions on every machine, seeing what waits for the user, starting work, and what the terminal has no counterpart for. `README.md` is for its users; `docs/DESIGN.md` holds its decisions and threat model. Development runs through `/darkstar:develop [focus]`, with `/darkstar:steer` to review direction with the user and `/darkstar:review` for risky changes.
+Flightdeck is a browser dashboard for Scramjet agents on several machines, in two layers: a session's view, which should be Scramjet's full screen as faithfully as a page allows, and the shell around it, Flightdeck's own design for getting between running sessions on every machine, seeing what waits for the user, starting work, and what the terminal has no counterpart for. `README.md` is the front page for new users (what it is, its security up front, a truthful status, install and first steps, a short section per feature); `docs/DESIGN.md` holds its decisions and threat model. Development runs through `/darkstar:develop [focus]`, with `/darkstar:steer` to review direction with the user and `/darkstar:review` for risky changes.
 
 ## Source of truth
 
