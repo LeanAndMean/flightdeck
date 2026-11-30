@@ -256,6 +256,7 @@ details > summary::-webkit-details-marker { display: none; }
   --back: clamp(0ch, (var(--lead) - 50cqw) * 1000, var(--lead) - 1ch); padding-left: calc(var(--lead) - var(--back)); }
 .tool:not([open]) > summary .rest { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; line-clamp: 1; overflow: hidden; }
 .tool > summary .rest:empty { display: none; }
+.tool > summary .rest .line { display: block; padding-left: var(--hang, 0); text-indent: calc(-1 * var(--hang, 0)); }
 .tool .input-box { margin-top: .3em; }
 .tool .input-box > summary { color: var(--dim); }
 .tool.failed > summary .state { color: var(--bad); }

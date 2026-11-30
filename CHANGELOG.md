@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.116.1 — A call heading's later lines wrap as the full screen's
+
+### Fixed
+
+- A call heading's lines after its first (a subagent chain's numbered steps) wrap under their text, as Scramjet's `Wrap` does, where their later rows went back to the number.
+
 ## 0.116.0 — A followed terminal's session says how its last turn came out
 
 ### Changed

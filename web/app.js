@@ -1214,12 +1214,33 @@ function titleView(node, tool, title) {
   }
   // As the full screen's, the rule follows a title's first line; its later lines go on below.
   const cut = before.indexOf('\n');
-  node.parentNode.querySelector('.rest').textContent = cut < 0 ? '' : before.slice(cut + 1);
+  restView(node.parentNode.querySelector('.rest'), cut < 0 ? '' : before.slice(cut + 1));
   if (cut >= 0) before = before.slice(0, cut);
   const words = el('span', 'words');
   words.append(...(before ? [before] : []), ...(path ? [el('span', 'path', path)] : []), ...(lines ? [el('span', 'range', lines)] : []));
   node.replaceChildren(...(words.childNodes.length ? [words] : []));
 }
+
+// A title's later lines, each wrapped as the full screen's `Wrap` at the room they have.
+function restView(rest, text) {
+  if (text && !rest.watched) {
+    rest.watched = true;
+    titleColumns.observe(rest);
+  }
+  rest.text = text;
+  rest.textContent = text;
+  if (text) markdown.hang(rest, (line) => outputIndent(line, rest.columns || Infinity));
+}
+
+const titleColumns = new ResizeObserver((entries) => {
+  for (const {target, contentRect} of entries) {
+    const columns = Math.floor(contentRect.width / cellWidth(target));
+    if (columns > 0 && columns !== target.columns) {
+      target.columns = columns;
+      restView(target, target.text);
+    }
+  }
+});
 
 // The full screen's glyphs for how a call and a subagent go; the word stays the accessible name.
 const CALL_STATES = {pending: ['\u25cb', 'waiting'], in_progress: ['\u25cb', 'running'],

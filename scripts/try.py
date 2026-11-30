@@ -2213,6 +2213,12 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
             " const [a, b] = [name.getBoundingClientRect(), rest.getBoundingClientRect()];"
             " return [a.left, b.left + parseFloat(getComputedStyle(rest).paddingLeft), a.bottom, b.top]; }")
         assert abs(edges[0] - edges[1]) < 1 and edges[3] >= edges[2] - 1, edges
+        # Each later line wrapped as `Wrap`: a chain's numbered step goes on under its text.
+        hangs = card.locator('summary .rest').evaluate(
+            "(rest) => { const text = rest.text; restView(rest, '1. reviewer Look\\n  plain');"
+            " const hangs = [...rest.children].map((line) => line.style.getPropertyValue('--hang'));"
+            " restView(rest, text); return [hangs, rest.children.length]; }")
+        assert hangs == [['3ch', '2ch'], 2], hangs
         expect(rows.locator('.head').first).to_have_text('\u23f3 parallel 1/2 done, 1 running')
         heads = rows.locator('.head')
         expect(heads.nth(1)).to_have_text(re.compile('^\u2500\u2500\u2500 reviewer \u2713 scripted'))
