@@ -226,6 +226,7 @@ details > summary::-webkit-details-marker { display: none; }
   margin-left: calc(0ch - var(--back)); }
 .tool > summary .name::before { content: ''; display: inline-block; width: var(--back); }
 .tool[open] > summary .name { display: block; -webkit-line-clamp: none; line-clamp: none; }
+.tool > summary .name:empty { display: none; }
 .tool .input-box { margin-top: .3em; }
 .tool .input-box > summary { color: var(--dim); }
 .tool.failed > summary .state, .child.failed > summary .state { color: var(--bad); }

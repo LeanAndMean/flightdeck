@@ -2383,6 +2383,10 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         assert long_name.evaluate("(s) => s.querySelector('.name').getBoundingClientRect().left"
                                   " - s.getBoundingClientRect().left < s.querySelector('.tool-name').offsetWidth"), \
             long_name.evaluate('(s) => s.outerHTML')
+        # A call with no summary is titled by its tool's name: shown once, as the full screen's.
+        asked = page.locator('.tool > summary').filter(has=page.locator('.tool-name', has_text='get_scramjet_user_input')).last
+        expect(asked.locator('.name')).to_be_hidden()
+        assert asked.evaluate("(s) => s.textContent.split('get_scramjet_user_input').length") == 2, asked.evaluate('(s) => s.outerHTML')
         shot(page, 'phone-wait-elsewhere')
         # The phone's `⋯`: the session's panel in the conversation's place, `Hide` back to it.
         page.click('#more')

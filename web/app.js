@@ -940,7 +940,8 @@ function tool(s, u, at) {
     node.firstChild.style.setProperty('--name', [...u.name].length + 'ch');
   }
   if (u.kind) node.dataset.kind = u.kind;
-  if (u.title) titleView(name, toolName.textContent, u.title);
+  // `scramjet acp` titles a call with no summary by its tool's name, which the heading shows already.
+  if (u.title) titleView(name, toolName.textContent, u.title === toolName.textContent ? '' : u.title);
   if (u.status) {
     node.classList.remove('pending', 'in_progress', 'completed', 'failed');
     node.classList.add(u.status);
@@ -996,7 +997,7 @@ function titleView(node, tool, title) {
   } else if (!['edit', 'write', 'ls'].includes(tool)) {
     [before, path] = [title, ''];
   }
-  node.replaceChildren(before, ...(path ? [el('span', 'path', path)] : []), ...(lines ? [el('span', 'range', lines)] : []));
+  node.replaceChildren(...(before ? [before] : []), ...(path ? [el('span', 'path', path)] : []), ...(lines ? [el('span', 'range', lines)] : []));
 }
 
 // The full screen's glyphs for how a call and a subagent go; the word stays the accessible name.
@@ -3088,8 +3089,8 @@ function permission(params, s, body, button) {
     call = {content: call.content};
     card = null;
   }
-  const title = call.title || (card && card.querySelector('.name').textContent);
   const toolName = card ? card.firstChild.firstChild.textContent : '';
+  const title = call.title || (card && (card.querySelector('.name').textContent || toolName));
   const input = call.rawInput !== undefined ? call.rawInput : card && card.rawInput;
   const shown = input && typeof input === 'object' && callInput(toolName, input);
   $('ask-title').textContent = shown ? 'Allow: ' + toolName : title ? 'Allow: ' + title : 'Allow this tool call?';

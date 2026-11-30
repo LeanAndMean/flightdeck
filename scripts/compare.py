@@ -121,8 +121,12 @@ def main():
             page.goto(url)
             page.fill('#token', token)
             page.click('#login-form button')
-            expect(page.locator('#start-cwd')).not_to_have_value('')
-            page.click('#start-form button')
+            if arguments.phone:
+                page.locator('#rail-machines h2 .new').first.click()
+                page.click('#new-form button')
+            else:
+                expect(page.locator('#start-cwd')).not_to_have_value('')
+                page.click('#start-form button')
             expect(page.locator('#prompt')).to_be_visible()
             page.fill('#prompt', prompt % 'COMPARE-PAGE')
             page.click('#send')

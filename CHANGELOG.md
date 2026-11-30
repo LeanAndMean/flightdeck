@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.105.2 — A call with no summary named once
+
+### Fixed
+
+- A call with nothing to summarize (a question asked with `get_scramjet_user_input`, for one) shows its tool's name once in its heading, as the full screen does: the name came again after it, on a phone on a row of its own.
+
 ## 0.105.1 — The rail's times in one column
 
 ### Fixed
