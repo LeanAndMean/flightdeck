@@ -1542,16 +1542,26 @@ function nearBottom() {
 function scrollDown() {
   const view = $('transcript');
   view.scrollTop = view.scrollHeight;
+  scrolledTo = view.scrollTop;
   following = true;
 }
 
 // An item out of sight counts as `contain-intrinsic-size` until drawn (app.css), so one just added
 // grows after the scroll down: following the end goes on once the browser has drawn it.
+// The scroll event of scrollDown's own scroll can come after the view shrank again: only the
+// user's scrolls decide whether the end is followed.
 let following = true;
-$('transcript').addEventListener('scroll', () => { following = nearBottom(); });
-const viewGrown = new ResizeObserver((entries) => {
-  if (following && entries.some((entry) => entry.target.parentNode === $('transcript'))) scrollDown();
+let scrolledTo = null;
+$('transcript').addEventListener('scroll', () => {
+  const view = $('transcript');
+  following = nearBottom() || (following && view.scrollTop === scrolledTo);
 });
+// The transcript itself shrinks too, when a prompt taller than the message box takes its place.
+const viewGrown = new ResizeObserver((entries) => {
+  const view = $('transcript');
+  if (following && entries.some((entry) => entry.target === view || entry.target.parentNode === view)) scrollDown();
+});
+viewGrown.observe($('transcript'));
 
 // The session list: those open on this machine's agent, then the saved ones.
 function name(s) {
@@ -3362,16 +3372,12 @@ function show(key, request, s) {
   };
   // Escape does what the full screen's Esc does: denies, declines, dismisses.
   pane.escape = null;
-  pane.escapes = '';
   const button = (text, reply, primary, escapes) => {
     const node = el('button', primary ? 'primary' : '', text);
     node.type = 'button';
     node.onclick = () => answer(typeof reply === 'function' ? reply() : reply);
     buttons.append(node);
-    if (escapes) {
-      pane.escape = () => node.onclick();
-      pane.escapes = text.toLowerCase();
-    }
+    if (escapes) pane.escape = () => node.onclick();
     return node;
   };
   if (request.method === 'session/request_permission') permission(request.params, s, body, button);
@@ -3390,7 +3396,7 @@ function show(key, request, s) {
     const tab = flips || edits ? ' · Tab ' + [flips && 'fresh session', edits && 'edit first'].filter(Boolean).join(' or ') : '';
     const model = buttons.querySelector('select[data-route=model]') ? ' · ←→ model' : '';
     const level = buttons.querySelector('select[data-route=level]') ? ' · Shift+Tab effort' : '';
-    buttons.append(el('p', 'reason keys', '↑↓ move · Enter select' + tab + model + level + ' · Esc ' + pane.escapes));
+    buttons.append(el('p', 'reason keys', '↑↓ move · Enter select' + tab + model + level + ' · Esc cancel'));
   }
   hold(pane, !!(request.params && request.params.sessionId));
   // No button, which may allow: a stray Enter must not answer.
@@ -3624,7 +3630,7 @@ function typedRow(schema) {
   };
   const keys = (what) => () => {
     const line = $('ask-buttons').querySelector('.keys');
-    if (line) line.textContent = '↑↓ move · Enter ' + what + ' · Esc ' + $('ask-pane').escapes;
+    if (line) line.textContent = '↑↓ move · Enter ' + what + ' · Esc cancel';
   };
   field.onfocus = keys('send');
   field.onblur = keys('select');

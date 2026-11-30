@@ -4,6 +4,13 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.110.2 — The conversation's end kept in view under a tall prompt
+
+### Fixed
+
+- The conversation keeps its end in view when `/tree`, a question or another prompt taller than the message box takes the box's place: it stopped short of the last reply, which `/tree` then hid.
+- A question's and the next-step list's key line ends `Esc cancel`, as Scramjet's lists do, rather than naming the button Escape presses.
+
 ## 0.110.1 — A call's heading rule after its title's first line
 
 ### Fixed

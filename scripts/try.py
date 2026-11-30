@@ -1260,6 +1260,9 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(rows.filter(has_text='What is in these?')).to_have_count(1)
         expect(other.locator('#tree-list li.chosen')).to_contain_text('[compaction')
         expect(other.locator('#tree-list li.chosen')).to_be_in_viewport()
+        # The conversation, shrunk by the tree in the box's place, still shows its end.
+        other.wait_for_function("() => { const v = document.getElementById('transcript'); "
+                                "return v.scrollHeight - v.scrollTop - v.clientHeight < 2; }")
         expect(rows.filter(has_text='What is in these?')).to_contain_text('\u2022 user: [Image #1]')
         expect(other.locator('#tree-position')).to_have_text(re.compile(r'^\((\d+)/\1\)$'))
         shot(other, 'tree')
@@ -2136,12 +2139,12 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(choices.nth(1)).to_be_focused()
         other.keyboard.press('ArrowDown')
         expect(typed).to_be_focused()
-        expect(other.locator('#ask-buttons .keys')).to_have_text('↑↓ move · Enter send · Esc decline')
+        expect(other.locator('#ask-buttons .keys')).to_have_text('↑↓ move · Enter send · Esc cancel')
         other.keyboard.press('Enter')
         expect(other.locator('#ask-pane')).to_be_visible()
         other.keyboard.press('ArrowDown')
         expect(choices.first).to_be_focused()
-        expect(other.locator('#ask-buttons .keys')).to_have_text('↑↓ move · Enter select · Esc decline')
+        expect(other.locator('#ask-buttons .keys')).to_have_text('↑↓ move · Enter select · Esc cancel')
         other.keyboard.press('Enter')
         expect(other.locator('.item.agent').last).to_have_text('Picked.')
         expect(question.locator('pre.output')).to_have_text('\u2192 notes.txt \u2014 The notes\n  lines.rs')
@@ -2193,7 +2196,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(steps.nth(0).locator('span').first).to_have_text('0: /scramjet:troubleshoot STEP-JOURNEY (fresh session)')
         expect(other.locator('#ask-buttons label.fresh input').first).to_be_checked()
         # Left and Right change the step's model, round the list, as the full screen's.
-        expect(other.locator('#ask-buttons .keys')).to_have_text('↑↓ move · Enter select · Tab fresh session · ←→ model · Esc dismiss')
+        expect(other.locator('#ask-buttons .keys')).to_have_text('↑↓ move · Enter select · Tab fresh session · ←→ model · Esc cancel')
         # A model with no levels says it does not reason, as the full screen's `effort:` line.
         expect(other.locator('#ask-buttons .route .effort')).to_have_text('effort: off')
         chosen = other.locator('#ask-buttons select[data-route=model]')
@@ -2306,7 +2309,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.click('#rail-waiting li.session')
         approval.locator('#ask-buttons button.step', has_text='second').click()
         expect(approval.locator('#ask-title')).to_have_text('Agent suggests a next step')
-        expect(approval.locator('#ask-buttons .keys')).to_contain_text('Esc dismiss')
+        expect(approval.locator('#ask-buttons .keys')).to_contain_text('Esc cancel')
         shot(other, 'held-next-step')
         other.evaluate('to => { location.hash = to; }', other_session.split('#', 1)[1])
         expect(other.locator('#ask-pane')).to_be_hidden()
