@@ -357,7 +357,7 @@ function contextName(path, cwd) {
 }
 
 // The full screen's `header` banner: the name and version, the keys, the context files, the
-// command sets and the skills. A watched session's context files are not told.
+// command sets, Claude Code's commands and the skills. A watched session's context files are not told.
 function renderBanner(s, watched) {
   if (!s.banner) return;
   if (watched !== undefined) s.banner.dataset.watched = watched ? 'yes' : '';
@@ -375,14 +375,17 @@ function renderBanner(s, watched) {
   }
   const sets = new Set();
   const skills = [];
+  const claude = [];
   for (const command of s.commands) {
     const [first, rest] = command.name.split(/:(.*)/s);
     if (rest === undefined) continue;
     if (first === 'skill') skills.push(rest);
+    // Scramjet names Claude Code's own commands `claude:…`; its banner lists them apart.
+    else if (first === 'claude') claude.push('/' + command.name);
     else sets.add(first);
   }
   const context = (s.contextFiles || []).map((path) => contextName(path, s.cwd));
-  for (const [heading, names] of [['Context', context], ['Command sets', [...sets]], ['Skills', skills]]) {
+  for (const [heading, names] of [['Context', context], ['Command sets', [...sets]], ['Commands', claude], ['Skills', skills]]) {
     if (!names.length) continue;
     const list = el('div', 'list');
     const flow = el('div');

@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.108.1 — Claude Code's commands under `[Commands]`
+
+### Fixed
+
+- The session's opening banner lists Claude Code's own commands under `[Commands]` (as `/claude:stamp`), as the full screen does, where it named them a command set `claude`.
+
 ## 0.108.0 — A finished session's outcome in the rail
 
 ### Added

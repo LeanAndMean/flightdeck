@@ -632,14 +632,16 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(page.locator('#prompt')).to_be_visible()
         expect(page.locator('#options select').first).to_have_value('scripted/scripted')
         # The full screen's header banner opens the session: the version, the keys, the context
-        # files (outermost first, the project's relative to it), the sets and skills.
+        # files (outermost first, the project's relative to it), the sets, Claude Code's commands
+        # (not a set named `claude`, as the full screen lists them) and the skills.
         banner = page.locator('#transcript .banner')
         expect(banner.locator('.version')).to_have_text(re.compile(r'^v\d+\.\d+\.\d+'))
         expect(banner.locator('.keys')).to_have_text('/ commands \u00b7 ! bash \u00b7 @ files')
-        expect(banner.locator('.heading')).to_have_text(['[Context]', '[Command sets]', '[Skills]'])
+        expect(banner.locator('.heading')).to_have_text(['[Context]', '[Command sets]', '[Commands]', '[Skills]'])
         expect(banner.locator('.list').first).to_have_text(
             os.path.join(work, 'home', 'config', 'scramjet', 'AGENTS.md') + ', AGENTS.md')
-        expect(banner.locator('.list').nth(1)).to_contain_text('scramjet')
+        expect(banner.locator('.list').nth(1)).to_have_text('scramjet')
+        expect(banner.locator('.list').nth(2)).to_have_text('/claude:stamp')
         names = page.evaluate('''() => {
             const kept = homeDir;
             homeDir = '/home/u/';
