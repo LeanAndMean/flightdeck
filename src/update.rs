@@ -148,6 +148,13 @@ async fn replace(
     };
     let sums = asset("SHA256SUMS")
         .ok_or_else(|| format!("release {tag} has no SHA256SUMS; nothing was replaced"))?;
+    for linked in [url, sums] {
+        if !secure_enough(releases, linked) {
+            return Err(format!(
+                "release {tag} links {linked}, not over HTTPS; nothing was replaced"
+            ));
+        }
+    }
     let what = format!("SHA256SUMS of release {tag}");
     let sums = get(&what, sums, 1 << 20, Duration::from_secs(30)).await?;
     let what = format!("{name} of release {tag}");
@@ -383,9 +390,7 @@ async fn fetch(what: &str, url: &str, limit: usize) -> Result<Fetched, String> {
 /// host; never from HTTPS to plain HTTP.
 fn redirected(what: &str, from: &str, location: Option<String>) -> Result<String, String> {
     let location = location.ok_or_else(|| format!("{what} redirected nowhere"))?;
-    if location.starts_with("https://")
-        || (location.starts_with("http://") && from.starts_with("http://"))
-    {
+    if secure_enough(from, &location) {
         return Ok(location);
     }
     if location.starts_with('/') && !location.starts_with("//") {
@@ -398,6 +403,11 @@ fn redirected(what: &str, from: &str, location: Option<String>) -> Result<String
     Err(format!(
         "{what} redirected to {location}, which is not followed"
     ))
+}
+
+/// HTTPS always, plain HTTP only from a page that was itself plain HTTP.
+fn secure_enough(from: &str, to: &str) -> bool {
+    to.starts_with("https://") || (to.starts_with("http://") && from.starts_with("http://"))
 }
 
 #[cfg(all(test, unix))]
@@ -690,5 +700,8 @@ mod tests {
         assert!(to("https://a/b", "http://c/d").is_err());
         assert!(to("https://a/b", "//c/d").is_err());
         assert_eq!(to("http://a:1/b", "http://c/d").unwrap(), "http://c/d");
+        assert!(!secure_enough("https://list", "http://c/archive"));
+        assert!(secure_enough("https://list", "https://c/archive"));
+        assert!(secure_enough("http://list", "http://c/archive"));
     }
 }

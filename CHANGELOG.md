@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.103.2 — 2026-11-30
+
+### Fixed
+
+- `flightdeck update` downloads a release's archive and `SHA256SUMS` only over HTTPS when its list came over HTTPS, as it already followed redirects, where a link to plain HTTP in the list was fetched as given.
+
 ## 0.103.1 — 2026-11-30
 
 ### Added
