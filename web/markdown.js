@@ -1,6 +1,6 @@
 'use strict';
 // Markdown into nodes made with createElement and textContent, never parsed as HTML. Links
-// open only for http, https and mailto and show their target; images are never loaded.
+// open only for http, https and mailto and show their target; an image shows its description alone.
 
 const markdown = (() => {
   const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
@@ -390,6 +390,11 @@ const markdown = (() => {
         i += 2;
         continue;
       }
+      // CommonMark's hard line break: a paragraph's lines are kept apart anyway.
+      if (c === '\\' && text[i + 1] === '\n') {
+        i++;
+        continue;
+      }
       if (c === '`') {
         const run = /^`+/.exec(text.slice(i))[0];
         let end = text.indexOf(run, i + run.length);
@@ -415,7 +420,7 @@ const markdown = (() => {
           const label = text.slice(i + (image ? 2 : 1), end);
           flush();
           mark(i, target.end);
-          if (image) link('image: ' + (label || target.url), target.url, into);
+          if (image) inline(label, into, true, part(i + 2, end));
           else link(label, target.url, into, part(i + 1, end));
           i = target.end;
           continue;

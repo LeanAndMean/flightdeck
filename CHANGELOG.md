@@ -4,6 +4,13 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.110.11 — An image's description and a backslash's line break as the full screen's
+
+### Fixed
+
+- A backslash ending a line of a reply breaks the line there and is not shown, when the paragraph goes on in the next line (CommonMark's hard line break); before a blank line, a new block or a reply's end it still shows.
+- An image in a reply shows its description alone, as the full screen's, where it was a link named `image: ` with its address beside it. It is still never loaded.
+
 ## 0.110.10 — A list item's blocks as the full screen spaces them
 
 ### Fixed

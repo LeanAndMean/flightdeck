@@ -95,6 +95,11 @@ CASES = {
                             '---\n\n### Last\n\n- [x] done\n- [ ] not yet\n\nThe rest, in order:\n'
                             '9. Nine\n10. Ten, a line long enough to wrap past the edge of the screen and go on under its text\n'
                             '11. Eleven\n- after a list\n\nThat is ~~all~~ everything.'}]],
+    # Inline Markdown: links of every form, an image, escapes, a hard break and inline HTML.
+    'inline': [[{'text': 'See https://example.com/a_b and <https://example.com/auto>, or [`code` link](https://example.com/c "title").\n'
+                          'An image: ![the logo](https://example.com/logo.png). Mail <someone@example.com>.\n\n'
+                          'Escaped \\*stars\\* and \\`ticks\\`, snake_case_name, __strong__ and _em_, ***both***, **bold `code` inside**.\n\n'
+                          'A hard break here  \nand one with a backslash\\\nthen <b>html</b> &amp; entities &copy; and ``a `tick` in code``.'}]],
     # A project agent, which Scramjet asks about before it runs (`FILES` writes it).
     'local': [[{'call': 'subagent', 'arguments': {'agent': 'local', 'task': 'Look at the files (TASK-A)',
                                                   'agentScope': 'both'}}], [{'text': 'The local agent is done.'}]],
