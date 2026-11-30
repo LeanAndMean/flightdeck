@@ -82,6 +82,11 @@ CASES = {
         {'agent': 'reviewer', 'task': 'Look at the files (TASK-A)'},
         {'agent': 'nobody', 'task': 'Read the notes'}]}}], [{'text': 'The chain stopped.'}]],
     'status': [[{'text': 'The notes have four lines.'}]],
+    # A command failing with output on both streams, an edit that matches nothing, a write over a file.
+    'errors': [[{'call': 'bash', 'arguments': {'command': 'echo out; echo err >&2; exit 3'}},
+                {'call': 'edit', 'arguments': {'path': 'notes.txt', 'edits': [{'oldText': 'nine', 'newText': '9'}]}},
+                {'call': 'write', 'arguments': {'path': 'notes.txt', 'content': 'one\n2\nthree\n'}}],
+               [{'text': '| File | Lines |\n|---|---|\n| `notes.txt` | **3** |\n| new | none |'}]],
     # A reply's Markdown beyond paragraphs and code.
     'markdown': [[{'text': '# The notes\n\nThey have **four lines**, *one* of them `two`.\n\n## What each says\n\n'
                             '- The first, `one`:\n  - opens the file\n  - and is short\n- The second follows it\n\n'
@@ -99,6 +104,9 @@ CASES = {
 
 # What each side types first, `%s` its key; `Go %s` where a case has none.
 PROMPT = {'command': '/scramjet:troubleshoot %s'}
+
+# The cases whose first approval each side answers with allowing all until the session ends.
+ALLOW = {'errors'}
 
 # What each case adds to the sandbox's settings.
 SANDBOX = {'grant': {'mode': 'workspace-write'}}
@@ -204,6 +212,9 @@ def main():
         time.sleep(0.3)
         subprocess.run(['tmux', 'send-keys', '-t', tmux, 'Enter'], check=True)
         time.sleep(arguments.wait)
+        if arguments.case in ALLOW:
+            subprocess.run(['tmux', 'send-keys', '-t', tmux, 'a'], check=True)
+            time.sleep(arguments.wait)
         for text in THEN.get(arguments.case, []):
             subprocess.run(['tmux', 'send-keys', '-t', tmux, '-l', text], check=True)
             time.sleep(0.3)
@@ -232,6 +243,8 @@ def main():
             expect(page.locator('#prompt')).to_be_visible()
             page.fill('#prompt', prompt % 'COMPARE-PAGE')
             page.click('#send')
+            if arguments.case in ALLOW:
+                page.locator('#ask-buttons button', has_text='all calls').click()
             time.sleep(arguments.wait)
             for text in THEN.get(arguments.case, []):
                 page.fill('#prompt', text)

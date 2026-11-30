@@ -4,6 +4,13 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.110.7 — A failed command's output as the full screen shows it
+
+### Fixed
+
+- A command's output shows without blank lines at its start and end, and a failed one's `Command exited with code N` on the line after its output rather than after a blank one, as the full screen's.
+- The rail's last line of a finished session shows a reply's first line as text: a table's first row its cells rather than its pipes, a heading, list item or quote without its mark, and a code block's first line rather than its fence.
+
 ## 0.110.6 — A reply's lists with no blank line the text did not write
 
 ### Fixed

@@ -100,6 +100,9 @@ KEYED = [
     (('TYPED-JOURNEY',), [[{'call': 'get_scramjet_user_input', 'arguments': {
         'type': 'confirm', 'message': 'Delete the notes?'}}],
         [{'text': 'Answered in words.'}]]),
+    # A command failing after blank lines, as the full screen's `bash_shown` draws it, and a reply opening with a table.
+    (('FAILING-JOURNEY',), [[{'call': 'bash', 'arguments': {'command': "printf '\\n\\n  out\\n'; echo err >&2; exit 3"}}],
+                            [{'text': '| File | Lines |\n|---|---|\n| `notes.txt` | **3** |'}]]),
     (('OFFER-JOURNEY',), [[{'call': 'handoff', 'arguments': {'recommended_next_step': 1, 'next_steps': [
         {'message': '/scramjet:troubleshoot STEP-JOURNEY', 'reason': 'Look into it', 'fresh_session': False},
         {'message': '/scramjet:bug the banner', 'reason': 'Report it', 'fresh_session': True}]}}]]),
@@ -2202,6 +2205,14 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('.item.agent').last).to_have_text('Answered in words.')
         expect(other.locator('.item.tool').last.locator('pre.output')).to_have_text('Answer: only the old ones')
         assert '"typed":"only the old ones"' in scripted_provider.BODIES[-1].decode().replace('\\"', '"'), scripted_provider.BODIES[-1][-400:]
+        other.fill('#prompt', 'Fail a command (FAILING-JOURNEY)')
+        other.click('#send')
+        other.click('#ask-buttons button.primary')
+        expect(other.locator('.item.agent').last.locator('table')).to_be_visible()
+        failing = other.locator('.item.tool.failed').last.locator('pre.output')
+        assert failing.text_content() == '  out\nerr\nCommand exited with code 3', repr(failing.text_content())
+        # The rail's last line from a reply opening with a table: its first row's cells, not its pipes.
+        expect(other.locator('#rail-machines li.session.current .outcome')).to_have_text('File  Lines')
         # A suggested step as the full screen lists it, its session flipped to a fresh one before it runs.
         other.fill('#prompt', 'Suggest a step (OFFER-JOURNEY)')
         other.click('#send')

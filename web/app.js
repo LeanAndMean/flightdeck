@@ -1100,11 +1100,12 @@ function showOutput(node, output, content) {
     documentView(node, output, file);
     return;
   }
-  const nodes = file ? [file.text] : toolContent(content);
-  const show = (lines) => file ? fileView(file, lines) : [lines.join('\n')];
-  const text = nodes.every((part) => typeof part === 'string') && nodes.join('').replace(/\n+$/, '');
-  const lines = text ? text.split('\n') : [];
   const shell = node.dataset.kind === 'execute';
+  let nodes = file ? [file.text] : toolContent(content);
+  const show = (lines) => file ? fileView(file, lines) : [lines.join('\n')];
+  let text = nodes.every((part) => typeof part === 'string') && nodes.join('').replace(/\n+$/, '');
+  if (shell && text) nodes = [text = shellShown(text, node.classList.contains('failed'))];
+  const lines = text ? text.split('\n') : [];
   const most = shell ? 5 : PREVIEW[node.firstChild.firstChild.textContent] || 6;
   if (node.dataset.whole || wholeOutput || lines.length <= most) {
     output.replaceChildren(...(file ? show(lines) : nodes));
@@ -1121,6 +1122,16 @@ function showOutput(node, output, content) {
     output.replaceChildren(...(file ? show(lines) : nodes));
   };
   output.replaceChildren(...(shell ? [note, '\n', ...show(kept)] : [...show(kept), '\n', note]));
+}
+
+// A command's output as the full screen's `bash_shown`: no blank lines at its start or end, and a
+// failure's ending on the line after the output rather than after a blank one.
+function shellShown(text, failed) {
+  const end = text.trimEnd();
+  const lead = end.length - end.trimStart().length;
+  const trimmed = end.slice(end.slice(0, lead).lastIndexOf('\n') + 1);
+  const at = trimmed.lastIndexOf('\n\n');
+  return failed && at >= 0 ? trimmed.slice(0, at) + '\n' + trimmed.slice(at + 2) : trimmed;
 }
 
 // A `!` command's output as the full screen's block shows it before Ctrl+O: its last lines.
@@ -1897,11 +1908,14 @@ function focusStart() {
 
 const firstLine = (text) => (typeof text === 'string' ? text.trim().split('\n')[0] : '');
 
-// A Markdown message's first line as plain text, its marks gone: `**file**` reads `file`.
+// A Markdown message's first line as plain text, its marks gone: `**file**` reads `file`, `# Notes`
+// `Notes`, a table's row `| a | b |` its cells.
 function plainLine(text) {
-  const into = document.createElement('span');
-  markdown.inline(firstLine(text), into);
-  return into.textContent;
+  const line = firstLine(text);
+  const cells = /^\|(.*)\|$/.exec(line);
+  const made = markdown.render(cells ? cells[1].split('|').map((cell) => cell.trim()).join('  ') : line);
+  const leaf = made.querySelector('h1, h2, h3, h4, h5, h6, p, code');
+  return firstLine(leaf ? leaf.textContent : '');
 }
 
 // What a request waits for, in a word, and what it asks: the command or call to allow, the question.

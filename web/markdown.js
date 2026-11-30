@@ -614,5 +614,5 @@ const markdown = (() => {
     return pairs.reverse();
   }
 
-  return {render, inline, copied, hang};
+  return {render, copied, hang};
 })();

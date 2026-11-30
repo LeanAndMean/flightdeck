@@ -116,7 +116,7 @@ fn doing(method: &str, params: &Value) -> Option<(String, Option<u64>)> {
     }
 }
 
-/// A session's last reply, as far as its first line needs.
+/// A session's last reply, as far as its first line needs: a code block's fence is not one.
 #[derive(Default)]
 struct Reply {
     text: String,
@@ -131,11 +131,9 @@ const OUTCOME: usize = 300;
 
 impl Reply {
     fn outcome(&self) -> Option<String> {
-        let line = self
-            .text
-            .lines()
-            .map(str::trim)
-            .find(|line| !line.is_empty())?;
+        let line = self.text.lines().map(str::trim).find(|line| {
+            !line.is_empty() && !line.starts_with("```") && !line.starts_with("~~~")
+        })?;
         Some(line.chars().take(OUTCOME).collect())
     }
 }
@@ -933,6 +931,11 @@ mod tests {
         );
         said(text("Picked."));
         assert_eq!(outcome(), "Picked.");
+        said(
+            json!({"sessionUpdate": "tool_call_update", "toolCallId": "1", "status": "completed"}),
+        );
+        said(text("\n```sh\nls -la\n```"));
+        assert_eq!(outcome(), "ls -la");
         agent.prompted("a");
         assert_eq!(outcome(), Value::Null);
         said(text(&"x".repeat(500)));
