@@ -4,6 +4,10 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+### Added
+
+- The release workflow (`.github/workflows/release.yml`), after Scramjet's: on a pushed `vX.Y.Z` tag, or by hand as a rehearsal that publishes nothing, it checks, tests and builds Flightdeck for Linux x86_64 and aarch64 (glibc 2.31), Windows x86_64 and macOS aarch64 and x86_64, packs each as `flightdeck update` downloads it (`scripts/package.sh`), smoke-tests it against the newest Scramjet release (`scripts/smoke.py`, `scripts/fetch-scramjet.sh`), and publishes a prerelease with `SHA256SUMS` and notes from the README's Status and the changelog (`scripts/release-notes.sh`). `scripts/build-linux.sh` makes the glibc 2.31 build in Docker.
+
 ## 0.103.0 — 2026-11-30
 
 ### Added
