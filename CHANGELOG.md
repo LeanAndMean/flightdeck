@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.115.2 — `/status` and `/hotkeys` in the text's color
+
+### Fixed
+
+- `/status`'s values and headings and `/hotkeys`' descriptions are drawn in the text's color, as the full screen prints them, its labels alone muted: the whole block was dimmed as a notice.
+
 ## 0.115.1 — A blank row after a code block or table
 
 ### Fixed

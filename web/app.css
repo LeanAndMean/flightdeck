@@ -277,6 +277,8 @@ details > summary::-webkit-details-marker { display: none; }
 .tool .diff .del, #ask-body .diff .del { color: var(--bad); }
 .tool .diff .add, #ask-body .diff .add { color: var(--good); }
 .notice { color: var(--dim); }
+/* `/hotkeys` and `/status` are the full screen's `say`, in the text's color where a notice is dim. */
+.hotkeys, .session-info { color: var(--fg); }
 /* `/hotkeys` as the full screen prints it: bold headings, each section's keys in a column. */
 .hotkeys .heading { font-weight: bold; margin-top: 1.35em; }
 .hotkeys .heading:first-child { margin-top: 0; }
