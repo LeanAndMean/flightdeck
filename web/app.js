@@ -2707,22 +2707,25 @@ function age(when) {
 const CHAIN_FORMS = ['flat', 'threaded', 'folded'];
 // The first steps of the folded chains opened.
 const openChains = new Set();
-// `/resume`'s Ctrl+S: `threaded` a query's matches best first, `recent` in the list's order. Its
-// `relevance` differs from `threaded` only by threading forks, which `session/list` does not tell.
-const SORTS = ['threaded', 'recent'];
+// `/resume`'s Ctrl+S: `threaded` forks under what they came from (`forkedFrom`), a query's
+// matches best first; `recent` newest first, a query's matches too; `relevance` newest first, a
+// query's matches best first.
+const SORTS = ['threaded', 'recent', 'relevance'];
 let savedSort = 'threaded';
 
 // The saved rows (newest first) as `/resume` lists them in `form`, as Scramjet's `listed`: each
 // `{row, label, tree, head}`, `label` `chain N/M` for a step, `chain of M` for a chain's row
-// (`head`, its newest step's `row`), `tree` the lines before it (`thread`). Chains are counted
-// among the rows read, so one cut by a page's end counts short until More; a chain with one
-// step read is none. Forks are not threaded: `session/list` does not say what each came from.
-function listed(rows, form, open) {
+// (`head`, its newest step's `row`), `tree` the lines before it (`thread`); with `sort`
+// `threaded`, forks under the sessions they came from. Chains and forks are linked among the
+// rows read, so one cut by a page's end counts short until More; a chain with one step read is none.
+function listed(rows, form, open, sort) {
   const at = new Map(rows.map((row, index) => [row.sessionId, index]));
-  const before = rows.map((row, index) => {
-    const found = at.get((((row._meta || {})[META] || {}).parentSession));
+  const find = (key) => rows.map((row, index) => {
+    const found = at.get((((row._meta || {})[META] || {})[key]));
     return found === index ? undefined : found;
   });
+  const before = find('parentSession');
+  const forks = find('forkedFrom');
   const first = [], place = [], length = [], size = [];
   rows.forEach((_, index) => {
     let step = index;
@@ -2757,10 +2760,14 @@ function listed(rows, form, open) {
   });
   const rowFor = (index) => rowOf[index] !== undefined ? rowOf[index] : chainRow[first[index]];
   const parents = nodes.map((node) => {
-    if (node.chain !== undefined) return null;
-    if (form === 'folded' && chained(node.session)) return chainRow[first[node.session]];
-    if (form === 'threaded' && before[node.session] !== undefined) return rowFor(before[node.session]);
-    return null;
+    if (node.session !== undefined && form === 'folded' && chained(node.session)) return chainRow[first[node.session]];
+    if (node.session !== undefined && form === 'threaded' && before[node.session] !== undefined) return rowFor(before[node.session]);
+    const index = node.session !== undefined ? node.session : node.chain;
+    const fork = forks[index];
+    if (sort !== 'threaded' || fork === undefined) return null;
+    if (chained(index) && chained(fork) && first[fork] === first[index]) return null;
+    const row = rowFor(fork);
+    return row === undefined ? null : row;
   });
   // A threaded chain sits where its newest step is.
   const ranks = nodes.map((node, index) => node.session !== undefined && form === 'threaded' && chained(node.session)
@@ -2814,7 +2821,7 @@ function chainForm() {
 function renderSaved() {
   const list = $('saved');
   const form = chainForm();
-  const rows = listed(saved.rows, form, openChains);
+  const rows = listed(saved.rows, form, openChains, savedSort);
   const chained = rows.some((item) => item.label);
   const forms = $('saved-chains');
   forms.hidden = !chained;
@@ -2830,7 +2837,8 @@ function renderSaved() {
   }
   const tokens = searchTokens($('saved-filter').value);
   const sorts = $('saved-sort');
-  sorts.hidden = !tokens.length;
+  const forked = saved.rows.some((row) => ((row._meta || {})[META] || {}).forkedFrom);
+  sorts.hidden = !tokens.length && !forked;
   sorts.replaceChildren(el('span', '', 'Sort'));
   for (const each of SORTS) {
     const button = el('button', 'small' + (each === savedSort ? ' chosen' : ''), each);
@@ -2856,7 +2864,14 @@ function renderSaved() {
   list.replaceChildren();
   for (const item of shown) {
     const row = item.row;
-    const entry = sessionRow(row.title || row.sessionId, row.cwd, row.updatedAt, item.label);
+    const meta = (row._meta || {})[META] || {};
+    // As `/resume`'s line: its name, else a chain's step by its latest `completed` summary, else
+    // its first prompt; then its chain and its items.
+    const summary = meta.named !== true && item.label && typeof meta.summary === 'string' ? plainLine(meta.summary) : '';
+    const items = Number.isInteger(meta.itemCount) ? meta.itemCount + (meta.itemCount === 1 ? ' item' : ' items') : '';
+    const entry = sessionRow(summary || row.title || row.sessionId, row.cwd, row.updatedAt,
+      [item.label, items].filter(Boolean).join(' \u00B7 '));
+    if (meta.named === true) entry.classList.add('named');
     if (!tokens.length && item.tree.length) {
       const tree = el('span', 'tree');
       for (const part of item.tree) tree.append(el('span', part));

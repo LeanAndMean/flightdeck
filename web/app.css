@@ -110,6 +110,7 @@ li.session { display: grid; grid-template-columns: 2ch minmax(0, 1fr) auto; colu
 li.session:hover { background: var(--selected); border-left-color: var(--accent); }
 li.session.current { border-left-color: var(--accent); }
 li.session.current .name { color: var(--accent); font-weight: bold; }
+li.session.named:not(.current) .name { color: var(--warn); }
 li.session + li.session { margin-top: .2em; }
 li.session .mark { text-align: center; color: var(--accent); }
 li.session .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

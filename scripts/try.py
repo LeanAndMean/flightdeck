@@ -2135,6 +2135,22 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
                     header, rest = f.readline(), f.read()
                 header = json.loads(header)
                 header.update(parentSession=copy.replace('%03d-1' % n, '%03d-1' % (n - 1)), nextStep=True)
+                if n == 48:
+                    # Its latest `completed` report, which `/resume` labels a chain's step by.
+                    arguments = json.dumps({'status': 'completed', 'summary': 'Step two done\nand more'})
+                    rest += json.dumps({'type': 'function_call', 'name': 'handoff', 'call_id': 'h48',
+                                        'arguments': arguments}) + '\n'
+                    rest += json.dumps({'type': 'function_call_output', 'call_id': 'h48', 'output': 'Reported.'}) + '\n'
+                with open(copy, 'w') as f:
+                    f.write(json.dumps(header) + '\n' + rest)
+            elif n == 44:
+                with open(copy, 'a') as f:
+                    f.write(json.dumps({'type': 'session_info', 'name': 'the fork source'}) + '\n')
+            elif n == 45:
+                # Forked from 044: a `parentSession` without `nextStep`.
+                with open(copy) as f:
+                    header, rest = json.loads(f.readline()), f.read()
+                header.update(parentSession=copy.replace('045-1', '044-1'))
                 with open(copy, 'w') as f:
                     f.write(json.dumps(header) + '\n' + rest)
             os.utime(copy, (1600000000 + n, 1600000000 + n))
@@ -2147,7 +2163,16 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         shot(other, 'saved-chain')
         for n, label in (('049', 'chain 3/3'), ('048', 'chain 2/3'), ('047', 'chain 1/3')):
             other.fill('#saved-filter', '"1000000000%s"' % n)
-            expect(saved.locator('.where')).to_have_text(re.compile(r' · %s · \d+y$' % label))
+            expect(saved.locator('.where')).to_have_text(re.compile(r' · %s · \d+ items · \d+y$' % label))
+        # A chain's step by its summary's first line, as `/resume`'s; a name given in the warning color.
+        other.fill('#saved-filter', '"1000000000048"')
+        expect(saved.locator('.name')).to_have_text('Step two done')
+        other.fill('#saved-filter', '"1000000000044"')
+        expect(saved.locator('.name')).to_have_text('the fork source')
+        expect(saved).to_have_class(re.compile(r'\bnamed\b'))
+        warn = other.evaluate('''() => { const s = document.createElement('span'); s.style.color = 'var(--warn)';
+            document.body.append(s); const color = getComputedStyle(s).color; s.remove(); return color; }''')
+        expect(saved.locator('.name')).to_have_css('color', warn)
         other.fill('#saved-filter', '"1000000000046"')
         expect(saved.locator('.where')).to_have_text(re.compile(r' · \d+y$'))
         expect(saved.locator('.where')).not_to_contain_text('chain')
@@ -2173,16 +2198,31 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         shot(other, 'saved-recent')
         sort.get_by_role('button', name='threaded').click()
         other.fill('#saved-filter', '')
-        expect(sort).to_be_hidden()
+        # Shown without a query while a fork is listed: `threaded` puts 045 under 044, as `/resume`.
+        expect(sort).to_be_visible()
+        forks_js = '''() => [...document.querySelectorAll('#saved li.session')].map((li) => [
+            li.querySelector('.where').title.split('\\n').pop(),
+            [...li.querySelectorAll('.tree > span')].map((s) => s.className).join(' ')])'''
+        def fork_rows():
+            rows = other.evaluate(forks_js)
+            whens = [other.evaluate(when_js, n) for n in (44, 45)]
+            return [next(row for row in rows if row[0] == when) for when in whens], [row[0] for row in rows].index(whens[0]) - [row[0] for row in rows].index(whens[1])
+        (source, fork), apart = fork_rows()
+        assert source[1] == '' and fork[1] == 'blank elbow' and apart == -1, (source, fork, apart)
+        shot(other, 'saved-fork')
+        sort.get_by_role('button', name='relevance').click()
+        (source, fork), apart = fork_rows()
+        assert source[1] == '' and fork[1] == '' and apart == 1, (source, fork, apart)
+        sort.get_by_role('button', name='threaded').click()
         # The chain threaded where its newest step is, each step under the one before, then folded.
         rows_js = '''() => [...document.querySelectorAll('#saved li.session')].map((li) => [
             li.querySelector('.mark').textContent, li.querySelector('.where').textContent.split(' · ')[1] || '',
             [...li.querySelectorAll('.tree > span')].map((s) => s.className).join(' '),
-            li.querySelectorAll('button.action').length])'''
+            li.querySelectorAll('button.action').length, li.querySelector('.where').textContent.split(' · ').pop()])'''
         def chain_rows():
             rows = other.evaluate(rows_js)
             at = next(i for i, row in enumerate(rows) if row[1].startswith('chain'))
-            return len(rows), rows[at:at + 4], rows[at - 1]
+            return len(rows), [row[:4] for row in rows[at:at + 4]], rows[at - 1]
         chains = other.locator('#saved-chains')
         expect(chains.locator('button.chosen')).to_have_text('flat')
         chains.get_by_role('button', name='threaded').click()
@@ -2190,7 +2230,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         count, rows, before = chain_rows()
         assert rows[:3] == [['', 'chain 1/3', '', 1], ['', 'chain 2/3', 'blank elbow', 1],
                             ['', 'chain 3/3', 'blank blank elbow', 1]], rows
-        assert not re.match(r'\d+y$', before[1]), before
+        assert not re.match(r'\d+y$', before[4]), before
         shot(other, 'saved-threaded')
         chains.get_by_role('button', name='folded').click()
         expect(saved).to_have_count(48)

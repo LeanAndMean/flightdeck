@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.122.0 — Saved sessions as `/resume` lists them
+
+### Changed
+
+- A machine's saved sessions list each one's items (`· 25 items`), a chain's step by its latest completed report's summary unless it is named, a named session in the warning color, and, sorted `threaded`, each fork under the session it came from; `relevance` joins the sorts, which show while a fork is listed or a query typed. As the full screen's `/resume`; with a Scramjet older than 2.450.0 the list is as before.
+
 ## 0.121.0 — Sign-ins made are marked
 
 ### Changed
