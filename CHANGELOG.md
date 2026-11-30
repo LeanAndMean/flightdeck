@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.108.0 — A finished session's outcome in the rail
+
+### Added
+
+- The rail shows under a session that is not working or waiting how its last turn came out: its last reply's first line, dimmed. Each machine's server keeps it from the replies it relays, live or replayed when a session is reopened, and sends it in `/api/state` as `outcome`; a new prompt clears it until its reply comes.
+
 ## 0.107.0 — Every machine's saved sessions at `#/`
 
 ### Added

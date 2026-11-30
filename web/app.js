@@ -1636,6 +1636,11 @@ function railRow(row, asks) {
     // Words that ask for something: an exited agent's session to reopen, or one reopening.
     if (row.state.word === 'agent exited' || row.state.word === 'reopening') where.append(el('span', 'state', row.state.word));
     item.append(where);
+  } else if (asks === null && s.outcome && row.state.key !== 'running' && row.state.key !== 'waiting') {
+    // How its last turn came out: its last reply's first line.
+    const outcome = plainLine(s.outcome);
+    item.append(el('div', 'outcome', outcome));
+    item.lastChild.title = outcome;
   } else if (asks !== null) {
     item.append(el('div', 'asks', asks));
     item.lastChild.title = asks;

@@ -498,6 +498,10 @@ async fn rpc(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
                 );
             }
             agent.started(&session);
+            // A prompt queued behind a running turn leaves that turn's reply as it is.
+            if method != COMPACT && known.running == 0 {
+                agent.prompted(&session);
+            }
             // The agent names a prompt it queues by its request's id.
             let id = agent.next_id();
             let started = match method.as_str() {

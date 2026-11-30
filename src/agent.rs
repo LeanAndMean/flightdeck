@@ -116,6 +116,30 @@ fn doing(method: &str, params: &Value) -> Option<(String, Option<u64>)> {
     }
 }
 
+/// A session's last reply, as far as its first line needs.
+#[derive(Default)]
+struct Reply {
+    text: String,
+    /// Whether the last of its updates that ends a reply or goes on with one was its text.
+    open: bool,
+}
+
+/// At most this many bytes of a reply are kept, which its first line hardly passes.
+const REPLY_KEPT: usize = 4096;
+/// An outcome's length, in characters.
+const OUTCOME: usize = 300;
+
+impl Reply {
+    fn outcome(&self) -> Option<String> {
+        let line = self
+            .text
+            .lines()
+            .map(str::trim)
+            .find(|line| !line.is_empty())?;
+        Some(line.chars().take(OUTCOME).collect())
+    }
+}
+
 pub fn now() -> u64 {
     let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
     since.map_or(0, |since| since.as_millis() as u64)
@@ -137,6 +161,9 @@ struct Inner {
     renamed: HashMap<String, String>,
     /// Each session's calls announced finished, live or replayed, by their id.
     finished: HashMap<String, HashSet<String>>,
+    /// Each session's last reply, live or replayed, kept apart from `sessions` as a load replays
+    /// before its session is known.
+    replies: HashMap<String, Reply>,
     /// The sign-ins `initialize` offered.
     auth_methods: Value,
     /// The `authenticate` requests running: their id to their `methodId`.
@@ -230,6 +257,7 @@ impl Agent {
                 "watched": session.watched, "watchEnded": session.watch_ended,
                 "exited": session.exited, "exitCode": session.exit_code,
                 "reopening": session.reopening, "saved": session.saved,
+                "outcome": inner.replies.get(id).and_then(Reply::outcome),
                 "activity": session.activity.as_ref().map(|now| {
                     json!({"what": now.what, "since": now.since, "until": now.until})
                 })})
@@ -446,6 +474,7 @@ impl Agent {
         let session = message["params"]["sessionId"].as_str().map(str::to_owned);
         if let Some(session) = &session {
             self.finishing(session, &method, &mut message["params"]);
+            self.replying(session, &message["params"]["update"]);
         }
         let params = &message["params"];
         if let Some(id) = message.get("id") {
@@ -507,6 +536,9 @@ impl Agent {
                 if let Some(calls) = inner.finished.remove(&old) {
                     inner.finished.insert(new.to_owned(), calls);
                 }
+                if let Some(reply) = inner.replies.remove(&old) {
+                    inner.replies.insert(new.to_owned(), reply);
+                }
                 inner.renamed.insert(old, new.to_owned());
             }
         }
@@ -541,6 +573,34 @@ impl Agent {
             _ if update["sessionUpdate"] == "tool_call" => calls.remove(id),
             _ => false,
         };
+    }
+
+    /// Notes `session`'s reply going on, or ended by the user's prompt, a thought or a call.
+    fn replying(&self, session: &str, update: &Value) {
+        let mut inner = self.lock();
+        let reply = inner.replies.entry(session.to_owned()).or_default();
+        match update["sessionUpdate"].as_str() {
+            Some("agent_message_chunk") => {
+                let Some(text) = update["content"]["text"].as_str() else {
+                    return;
+                };
+                if !reply.open {
+                    reply.text.clear();
+                    reply.open = true;
+                }
+                if reply.text.len() < REPLY_KEPT {
+                    reply.text.push_str(text);
+                }
+            }
+            Some("user_message_chunk" | "agent_thought_chunk" | "tool_call") => reply.open = false,
+            _ => {}
+        }
+    }
+
+    /// Forgets `id`'s last reply, as the prompt just sent has none yet.
+    pub fn prompted(&self, id: &str) {
+        let id = self.current_id(id);
+        self.lock().replies.remove(&id);
     }
 
     fn exited(&self, status: Option<i32>) {
@@ -621,6 +681,7 @@ impl Agent {
         }
         inner.sessions.remove(&id);
         inner.finished.remove(&id);
+        inner.replies.remove(&id);
     }
 
     /// Counts a turn in; whether any is left running.
@@ -832,6 +893,45 @@ mod tests {
         assert_eq!(said(STATUS, plain), "Compacting 2s");
         agent.ended("a", "end_turn");
         assert_eq!(agent.state()["sessions"][0]["activity"], Value::Null);
+    }
+
+    #[test]
+    fn a_session_tells_its_last_reply_first_line() {
+        let agent = agent();
+        let said = |update: Value| {
+            let params = json!({"sessionId": "a", "update": update});
+            let line = json!({"jsonrpc": "2.0", "method": "session/update", "params": params});
+            agent.received(&line.to_string());
+        };
+        let text = |text: &str| json!({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": text}});
+        let outcome = || agent.state()["sessions"][0]["outcome"].clone();
+        // A load replays before its session is known.
+        said(
+            json!({"sessionUpdate": "user_message_chunk", "content": {"type": "text", "text": "Hi"}}),
+        );
+        said(text("Earlier."));
+        said(
+            json!({"sessionUpdate": "user_message_chunk", "content": {"type": "text", "text": "Go"}}),
+        );
+        said(text("\n  Looking "));
+        said(text("now.\nMore"));
+        agent.loaded("a", "/p", None);
+        assert_eq!(outcome(), "Looking now.");
+        said(json!({"sessionUpdate": "tool_call", "toolCallId": "1", "title": "ls"}));
+        assert_eq!(outcome(), "Looking now.");
+        said(json!({"sessionUpdate": "usage_update", "used": 1}));
+        said(text("All "));
+        said(json!({"sessionUpdate": "usage_update", "used": 2}));
+        said(text("done."));
+        assert_eq!(outcome(), "All done.");
+        agent.prompted("a");
+        assert_eq!(outcome(), Value::Null);
+        said(text(&"x".repeat(500)));
+        assert_eq!(outcome().as_str().unwrap().len(), OUTCOME);
+        agent.received(r#"{"jsonrpc":"2.0","method":"_io.github.leanandmean.scramjet/session_changed","params":{"sessionId":"a","newSessionId":"b"}}"#);
+        assert_eq!(outcome().as_str().unwrap().len(), OUTCOME);
+        agent.closed("b");
+        assert!(agent.lock().replies.is_empty());
     }
 
     #[test]

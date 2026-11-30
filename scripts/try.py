@@ -845,6 +845,8 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         # among them, beside a place to start one.
         expect(other.locator('#rail-machines li.session:not(.saved)')).to_have_count(1)
         expect(other.locator('#rail-machines li.session:not(.saved).done .mark')).to_have_text('\u2713')
+        # Under it, how the turn came out: its last reply's first line, the server's own record.
+        expect(other.locator('#rail-machines li.session:not(.saved).done .outcome')).to_have_text('Goodbye.')
         expect(other.locator('#rail-waiting')).to_be_empty()
         expect(other.locator('#sessions')).to_be_hidden()
         expect(other.locator('#home .lead')).to_have_text('Choose a session or start one.')
