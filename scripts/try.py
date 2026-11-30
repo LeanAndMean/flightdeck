@@ -7,7 +7,7 @@ and Flightdeck in front of it on a free local port.
 `browser` drives headless Chromium through a journey (sign in, a session, a turn with a
 permission, a reload in the middle of a turn, notifications, an edit's and a new file's diffs, images attached and sent, `!` commands, `/compact`, a saved
 session reopened, its tree: going back to edit a prompt, a label, a fork; a question answered,
-`/branch`, `/usage`, `/rename`, `/export`, `/reload`, `/status`, `/model`, `/effort`, a small window's turn compacting between calls, `/hotkeys`, `/autopilot`, `/new`,
+`/branch`, `/usage`, `/rename`, `/export`, `/reload`, `/status`, `/model`, `/effort`, a small window's turn compacting between calls, `/hotkeys`, `/system-prompt`, `/autopilot`, `/new`,
 `/resume`, `/mcp`, `/sandbox`, a subagent call's children, a long output previewed, the saved list paged, filtered and a session deleted, a session of 2000 calls reopened) and saves screenshots
 in the scratch directory, whose path is printed; it is removed only by hand. `FLIGHTDECK_CHROMIUM`
 names a Chromium other than Playwright's own. `markdown` renders the `MARKDOWN` cases in Chromium
@@ -1858,6 +1858,43 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         row = keys.locator('.keys').first.evaluate('g => getComputedStyle(g).display')
         assert row == 'grid', row
         shot(other, 'hotkeys')
+        # /system-prompt as the full screen's: the instructions part by part, then the tools, in the
+        # conversation's place until Escape, its title and keys in the message box's.
+        other.fill('#prompt', '')
+        other.type('#prompt', '/system')
+        expect(other.locator('#commands li').first).to_contain_text('/system-prompt')
+        other.keyboard.press('Enter')
+        report = other.locator('#report .report-text')
+        # This branch has sent no request yet: what its next one sends.
+        expect(report).to_contain_text('No request has been sent yet: what the next request sends, its instructions, then its tools.')
+        expect(other.locator('#transcript')).to_be_hidden()
+        expect(other.locator('#report-title')).to_have_text('System prompt')
+        expect(other.locator('#report-pane')).to_be_visible()
+        expect(other.locator('#prompt')).to_be_hidden()
+        expect(report.locator('.heading').first).to_have_text(re.compile(r'^── Opening · \d+(\.\d)?k? tokens ──$'))
+        expect(report.locator('.heading', has_text=re.compile(r'AGENTS\.md · '))).not_to_have_count(0)
+        expect(report.locator('.heading', has_text=re.compile(r'^── Tool read · \d+ tokens ──$'))).to_have_count(1)
+        expect(report).to_contain_text('"name": "read"')
+        # Its text in the text's color, a list item's later rows under its text.
+        colors = other.evaluate("[getComputedStyle(document.querySelector('#report .report-text')).color,"
+                                " getComputedStyle(document.body).color]")
+        assert colors[0] == colors[1], colors
+        assert other.locator('#report .line[style*="--hang: 2ch"]').count() > 0, 'hung'
+        expect(other.locator('#report')).to_be_focused()
+        other.keyboard.press('PageDown')
+        until(other, "document.querySelector('#report').scrollTop > 0")
+        shot(other, 'system-prompt')
+        other.keyboard.press('Escape')
+        expect(other.locator('#report')).to_be_hidden()
+        expect(other.locator('#transcript')).to_be_visible()
+        expect(other.locator('#prompt')).to_be_focused()
+        expect(other.locator('.item.notice.hotkeys').last).to_be_in_viewport()
+        other.fill('#prompt', '/system-prompt')
+        other.click('#send')
+        expect(report).to_be_visible()
+        other.click('#report-close')
+        expect(other.locator('#report')).to_be_hidden()
+        expect(other.locator('#prompt')).to_be_visible()
         # Shift+Tab and Ctrl+L as the full screen's: the next thinking level, the model list.
         other.locator('#prompt').focus()
         other.keyboard.press('Shift+Tab')

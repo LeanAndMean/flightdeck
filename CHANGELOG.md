@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.126.0 — `/system-prompt`
+
+### Added
+
+- `/system-prompt` shows what the session's last request sent (or, before one, what the next sends) as the full screen does, from Scramjet 2.453.0's `system_prompt`: each part of the instructions under a heading naming it with its tokens, then each tool's definition, in the conversation's place until Escape or Close, its title and keys in the message box's place. Older Scramjets are named as too old for it.
+
 ## 0.125.0 — Copying as shown when the settings say so
 
 ### Changed

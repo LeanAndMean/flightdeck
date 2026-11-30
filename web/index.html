@@ -99,6 +99,7 @@
 <main id="view" hidden>
   <div id="crumbs"><span id="crumbs-text"></span><button id="panel-toggle" type="button" class="link" title="This session's tokens, compaction, name, export, MCP servers and sandbox">Session &#9656;</button></div>
   <div id="transcript"></div>
+  <div id="report" tabindex="-1" hidden></div>
   <button id="elsewhere" type="button" hidden></button>
   <div id="status"></div>
   <div id="queued" hidden></div>
@@ -196,6 +197,13 @@
     <p id="signin-note" class="reason"></p>
     <div id="signin-list"></div>
     <div class="row"><button id="signin-close" type="button">Close</button></div>
+  </div>
+</dialog>
+
+<dialog id="report-dock">
+  <div id="report-pane" class="pane" tabindex="-1">
+    <div class="row"><span id="report-head"><b id="report-title"></b>  <span class="keys">↑↓ PgUp/PgDn scroll · Esc close</span></span>
+      <span class="grow"></span><button id="report-close" type="button">Close</button></div>
   </div>
 </dialog>
 

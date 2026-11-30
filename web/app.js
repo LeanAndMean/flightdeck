@@ -4083,6 +4083,7 @@ function holding() {
 }
 
 for (const name of ['ask', 'tree', 'signin']) $(name + '-pane').home = $(name);
+$('report-pane').home = $('report-dock');
 
 // Calls whose request's text holds all they would do: a publication's preview, the directories asked for.
 const ASKED_WHOLE = ['create_issue', 'create_pr', 'add_issue_comment', 'add_pr_comment', 'request_permissions', 'subagent'];
@@ -4491,6 +4492,7 @@ const BUILTINS = [['model', 'Select model (opens selector UI)'],
   ['rename', 'Set session display name'],
   ['status', 'Show session info and stats'],
   ['usage', 'Show quota left and what was spent'],
+  ['system-prompt', 'Show the instructions and tools the last request sent'],
   ['hotkeys', 'Show all keyboard shortcuts'],
   ['fork', 'Create a new fork from a previous user message'],
   ['branch', 'Duplicate the current session at the current position'],
@@ -4591,6 +4593,7 @@ function typedAction(text) {
   if (/^\s*\/fork\s*$/.test(text)) return {what: '/fork', run: openTree};
   if (/^\s*\/(?:status|session)\s*$/.test(text)) return {what: '/status', run: showStatus};
   if (/^\s*\/(?:hotkeys|help|keymap)\s*$/.test(text)) return {what: '/hotkeys', run: showHotkeys};
+  if (/^\s*\/system-prompt\s*$/.test(text)) return {what: '/system-prompt', run: showSystemPrompt};
   return null;
 }
 
@@ -4999,6 +5002,96 @@ function showHotkeys(sessionId) {
     "For Ctrl+T, check Hide the model's thinking under This browser."));
   s.view.append(node);
   if (sessionId === current) scrollDown();
+}
+
+// A report in the conversation's place until closed, its title and keys in the message box's, as
+// the full screen's `ReportView`; the conversation's scroll kept for its return.
+let reportOf = null;
+let reportScroll = 0;
+
+function openReport(sessionId, title, note) {
+  if (reportOf === null) reportScroll = $('transcript').scrollTop;
+  reportOf = sessionId;
+  $('report-title').textContent = title;
+  $('report').replaceChildren(el('div', 'item notice', note));
+  $('report').scrollTop = 0;
+  $('transcript').hidden = true;
+  $('report').hidden = false;
+  hold($('report-pane'), true);
+  $('report').focus();
+}
+
+function closeReport() {
+  if (reportOf === null) return;
+  reportOf = null;
+  const focused = $('report').contains(document.activeElement) || $('report-pane').contains(document.activeElement);
+  $('report').hidden = true;
+  $('report').replaceChildren();
+  $('transcript').hidden = false;
+  if (following) scrollDown();
+  else $('transcript').scrollTop = reportScroll;
+  release($('report-pane'));
+  if (focused && !heldPane() && matchMedia('(pointer: fine)').matches) $('prompt').focus();
+}
+
+$('report-pane').escape = closeReport;
+$('report-close').onclick = closeReport;
+$('report').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && !event.isComposing) closeReport();
+});
+
+// `/system-prompt` as the full screen's (`system_prompt.rs`): each part of the instructions under
+// a heading naming it, then each tool's definition, from Scramjet 2.453.0's `system_prompt`.
+async function showSystemPrompt(sessionId) {
+  openReport(sessionId, 'System prompt', sessions.get(sessionId).running ? 'Waiting for the turn to pause\u2026' : 'Reading\u2026');
+  let prompt;
+  try {
+    prompt = await rpc(EXT + 'system_prompt', {sessionId});
+  } catch (error) {
+    if (reportOf === sessionId) closeReport();
+    if (error.code === -32601) throw new Error('/system-prompt needs Scramjet 2.453.0 or later on this machine.');
+    throw error;
+  }
+  if (reportOf !== sessionId) return;
+  $('report').replaceChildren(systemPromptShown(prompt, Math.floor($('report').clientWidth / cellWidth($('report'))) - 4));
+}
+
+function systemPromptShown(prompt, columns) {
+  const node = el('div', 'item notice report-text');
+  node.append(el('div', '', prompt.sent ? "What the session's last request sent: its instructions, then its tools."
+    : 'No request has been sent yet: what the next request sends, its instructions, then its tools.'));
+  const estimate = (text) => Math.ceil([...text].length / 4);
+  const section = (name, text, tokens) => {
+    node.append(el('div', 'heading', '\u2500\u2500 ' + name + ' \u00b7 ' + tokenCount(tokens) + ' tokens \u2500\u2500'));
+    const body = el('div', 'lines', visible(text));
+    markdown.hang(body, (line) => outputIndent(line, columns > 0 ? columns : Infinity));
+    node.append(body);
+  };
+  for (const part of prompt.parts || []) {
+    const text = part.text || '';
+    section(part.name || part.section, text.replace(/^\n+|\n+$/g, ''), part.tokens ?? estimate(text));
+  }
+  const tools = Array.isArray(prompt.tools) ? prompt.tools : [];
+  for (const tool of tools) {
+    const definition = JSON.stringify(tool, null, 2);
+    section('Tool ' + (typeof tool.name === 'string' ? tool.name : '?'), definition, estimate(definition));
+  }
+  if (!tools.length) node.append(el('div', 'heading', 'No tools.'));
+  return node;
+}
+
+// As Scramjet's `tokens`: `950`, `5.5k`, `42k`, `1.2M`.
+function tokenCount(n) {
+  return n < 1000 ? String(n) : n < 1e4 ? (n / 1e3).toFixed(1) + 'k' : n < 1e6 ? Math.round(n / 1e3) + 'k'
+    : n < 1e7 ? (n / 1e6).toFixed(1) + 'M' : Math.round(n / 1e6) + 'M';
+}
+
+// As the full screen's `visible`: control characters and those that show as nothing spelled out,
+// line breaks and tabs kept.
+const UNSEEN = /[\p{Cc}\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\u3164\ufeff\uffa0\ufff0-\ufffb\u{1bca0}-\u{1bca3}\u{1d173}-\u{1d17a}\u{e0000}-\u{e0fff}]/gu;
+
+function visible(text) {
+  return text.replace(UNSEEN, (c) => c === '\n' || c === '\t' ? c : c === '\r' ? '\\r' : '\\u{' + c.codePointAt(0).toString(16) + '}');
 }
 
 async function newSession(cwd, title) {
@@ -6660,6 +6753,7 @@ function putBack(id, text, images = []) {
 function leave() {
   // The tree and a sign-in opened in a session go with it; what the agent asks stays to come back to.
   if (tree) closeTree();
+  closeReport();
   if ($('signin-pane').parentNode === $('held')) closeSignIn();
   const s = sessions.get(current);
   if (!s) return;
@@ -7068,4 +7162,5 @@ document.addEventListener('visibilitychange', gatherSoon);
 window.addEventListener('focus', seen);
 
 keepingWords($('held'));
+keepingWords($('report'));
 boot();

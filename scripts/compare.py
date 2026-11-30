@@ -95,6 +95,7 @@ CASES = {
     'usage': [[{'text': 'The notes have four lines.'}]],
     'servers': [[{'text': 'The notes have four lines.'}]],
     'hotkeys': [[{'text': 'Ready.'}]],
+    'system': [[{'text': 'Ready.'}]],
     # An edit of long lines: a changed line wrapping under its text, its changed words marked, context cut.
     'widediff': [[{'call': 'edit', 'arguments': {'path': 'wide.txt', 'edits': [
         {'oldText': 'and the second line', 'newText': 'and the 2nd line', 'replaceAll': True}]}}], [{'text': 'Edited.'}]],
@@ -205,7 +206,7 @@ FILES = {'hunks': {'long.txt': ''.join('line %d\n' % n for n in range(1, 31))},
 
 # What each side sends after the case's prompt, each `--wait` seconds after the last: a key as `(KEY,)`,
 # or `(TMUX, PLAYWRIGHT)` where their names differ.
-THEN = {'compact': ['/compact'], 'status': ['/status'], 'usage': ['/usage'], 'servers': ['/mcp'], 'hotkeys': ['/hotkeys'], 'cancel': [('Escape',)], 'takeback': [('Escape',)], 'queue': ['Also count the words.'], 'tree': ['Which is last?', '/tree'], 'command': ['!echo seen', '!!echo unseen'],
+THEN = {'compact': ['/compact'], 'status': ['/status'], 'usage': ['/usage'], 'servers': ['/mcp'], 'hotkeys': ['/hotkeys'], 'system': ['/system-prompt'], 'cancel': [('Escape',)], 'takeback': [('Escape',)], 'queue': ['Also count the words.'], 'tree': ['Which is last?', '/tree'], 'command': ['!echo seen', '!!echo unseen'],
         'bang': ["!printf '%s\\n    %s\\n\\t%s\\nshort\\n' \"$(seq -s ' ' 1 60)\" \"an indented line $(seq -s ' ' 1 40)\" 'a tabbed line that goes on and on past the edge of the screen'; exit 2"]}
 THEN['bangall'] = THEN['bang'] + [('C-o', 'Control+o')]
 
