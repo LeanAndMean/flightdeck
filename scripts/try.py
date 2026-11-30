@@ -108,6 +108,8 @@ KEYED = [
     (('TERMINAL-JOURNEY',), [[{'text': 'Typed in a terminal.'}]]),
     (('LEVEL-JOURNEY',), [[{'text': 'Answered at the level it had, word by word, slowly, so that the journey presses twice meanwhile.', 'pace': 0.3}]]),
     (('USAGE-JOURNEY',), [[{'text': 'Counted once more.'}]]),
+    # Its first word slow: cancelled before any reply, the prompt is taken back.
+    (('TAKEBACK-JOURNEY',), [[{'text': 'Too late.', 'pace': 60}]]),
     (('STAMP-JOURNEY',), [[{'text': 'Stamped.'}]]),
     (('ZED-JOURNEY',), [[{'text': 'Typed in Zed.'}]]),
     (('PICK-JOURNEY',), [[{'call': 'get_scramjet_user_input', 'arguments': {
@@ -1483,6 +1485,23 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         bang_lines_colored()
         expect(shells.nth(2).locator('.ended.cancelled')).to_have_text('(cancelled)')
         expect(other.locator('.item.agent').last).to_contain_text('Counted once more.')
+        # Cancelled before any reply, a prompt leaves the conversation and goes back before the
+        # box's text, as the full screen's (Scramjet 2.452.0); a reload leaves it out too.
+        other.fill('#prompt', 'TAKEBACK-JOURNEY say it')
+        other.click('#send')
+        expect(other.locator('.item.user').last).to_have_text('TAKEBACK-JOURNEY say it')
+        expect(other.locator('#cancel')).to_be_visible()
+        other.fill('#prompt', 'kept draft')
+        other.keyboard.press('Escape')
+        expect(other.locator('#cancel')).to_be_hidden()
+        expect(other.locator('#prompt')).to_have_value('TAKEBACK-JOURNEY say it\n\nkept draft')
+        expect(other.locator('#transcript')).not_to_contain_text('TAKEBACK-JOURNEY')
+        expect(other.locator('#transcript')).not_to_contain_text('Stopped')
+        expect(other.locator('.item.agent').last).to_contain_text('Counted once more.')
+        other.reload()
+        expect(other.locator('.item.agent').last).to_contain_text('Counted once more.')
+        expect(other.locator('#transcript')).not_to_contain_text('TAKEBACK-JOURNEY')
+        other.fill('#prompt', '')
         # Every command offered, the longest descriptions cut at the page's width rather than widening it.
         other.type('#prompt', '/')
         expect(other.locator('#commands')).to_be_visible()
@@ -1515,6 +1534,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         asked = scripted_provider.BODIES[-1].decode()
         assert 'from the page' in asked and 'kept from the model' not in asked, asked[-2000:]
         assert 'keep the images' in asked, asked[-2000:]
+        assert 'TAKEBACK-JOURNEY' not in asked, asked[-2000:]
         shot(other, 'compacted')
         # Opened again from the saved list, it starts at the compaction, as the terminal shows it.
         home_rail.locator('.action').click()
@@ -1539,7 +1559,9 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.wait_for_function("() => { const v = document.getElementById('transcript'); "
                                 "return v.scrollHeight - v.scrollTop - v.clientHeight < 2; }")
         expect(rows.filter(has_text='What is in these?')).to_contain_text('\u2022 user: [Image #1]')
-        expect(other.locator('#tree-position')).to_have_text(re.compile(r'^\((\d+)/\1\)$'))
+        # The prompt taken back stays as a branch left, after the compaction.
+        expect(rows.filter(has_text='TAKEBACK-JOURNEY')).to_have_count(1)
+        expect(other.locator('#tree-position')).to_have_text(re.compile(r'^\((\d+)/(\d+)\)$'))
         shot(other, 'tree')
         # The search keeps the matching rows, Escape clears it first, then Ctrl+O's filters.
         other.locator('#tree-search').press_sequentially('these')
@@ -1555,7 +1577,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('#tree-position')).to_contain_text('[user]')
         expect(rows.filter(has_not_text='user: ')).to_have_count(0)
         other.select_option('#tree-filter', 'default')
-        # Up from the compaction, the last row, to the images' prompt; Enter goes back there.
+        # Up from the compaction to the images' prompt; Enter goes back there.
         while 'What is in these?' not in other.locator('#tree-list li.chosen').inner_text():
             other.keyboard.press('ArrowUp')
         other.keyboard.press('Enter')
@@ -1591,8 +1613,9 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.click('#tree-open')
         expect(rows.filter(has_text='user: What changed?').locator('.t-path')).to_have_text('\u2022 ')
         expect(rows.filter(has_text='user: What is in these?').locator('.t-path')).to_have_count(0)
-        expect(rows.filter(has_text='\u251c')).to_have_count(1)
-        expect(rows.filter(has_text='\u2514')).to_have_count(1)
+        # Two branchings: here, and the prompt taken back.
+        expect(rows.filter(has_text='\u251c')).to_have_count(2)
+        expect(rows.filter(has_text='\u2514')).to_have_count(2)
         rows.filter(has_text='Again').click()
         # Shift+L edits the label, as the full screen's: Escape leaves it and the tree, Enter saves it.
         other.locator('#tree-search').press('Shift+L')

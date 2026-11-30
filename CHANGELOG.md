@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.120.0 — A prompt stopped before any reply goes back in the box
+
+### Changed
+
+- A prompt stopped with Escape before the model replies leaves the conversation and goes back in the message box, before anything typed there meanwhile, as the full screen does; the turn stays in `/tree` as a branch left. It needs Scramjet 2.452.0 or later; with an older one the prompt stays in the conversation as before.
+
 ## 0.119.0 — A grant's choices with their notes
 
 ### Added

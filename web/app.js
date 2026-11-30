@@ -788,7 +788,10 @@ function apply(s, event) {
       if (event.promptId !== undefined) s.prompts.set(event.promptId, {node, prompt: event.prompt});
       break;
     }
-    case 'turn':
+    case 'turn': {
+      const takenBack = (((event.result || {})._meta || {})[META] || {}).takenBack;
+      // Taken back, the context is again what it was before the prompt.
+      if (typeof takenBack === 'string' && s.usage) delete s.usage.unreported;
       settled(s);
       unqueued(s, event);
       forgetReplies(s);
@@ -803,10 +806,12 @@ function apply(s, event) {
         if (event.error.code === -32800) s.view.append(el('div', 'item notice', 'Branch summarization cancelled'));
         else s.view.append(failure({...event.error, message: 'Error: ' + event.error.message}));
       } else if (event.error) s.view.append(failure(turnFailure(event.error)));
+      else if (typeof takenBack === 'string') takeBack(s, event.promptId, takenBack);
       else if (event.result && event.result.stopReason && event.result.stopReason !== 'end_turn') {
         s.view.append(el('div', 'item notice', 'Stopped: ' + event.result.stopReason));
       }
       break;
+    }
     case 'acp':
       message(s, event.message, event.at);
       break;
@@ -860,6 +865,27 @@ function unqueued(s, event) {
   s.view.append(el('div', 'item notice', 'Not sent: the turn stopped before the agent took it.'));
   // Live only: a page replaying the history leaves the box as it is.
   if (!s.loading) putBack(s.id, blocks((sent.prompt || []).filter((block) => block.type === 'text')));
+}
+
+// Cancelled before any reply, the prompt leaves the conversation and goes before the box's text,
+// as the full screen's (Scramjet 2.452.0).
+function takeBack(s, promptId, text) {
+  const sent = s.prompts.get(promptId);
+  if (sent && sent.node.parentNode === s.view) {
+    while (sent.node.nextSibling) sent.node.nextSibling.remove();
+    sent.node.remove();
+    for (const [key, node] of s.items) if (!s.view.contains(node)) s.items.delete(key);
+  }
+  s.prompts.delete(promptId);
+  if (s.loading) return;
+  const before = (draft) => [text, draft].filter((part) => part.trim()).join('\n\n');
+  if (s.id === current) {
+    if ($('prompt').value.trim()) putPrompt(text + '\n\n', 0, 0);
+    else putPrompt(text);
+    return;
+  }
+  const draft = drafts.get(draftKey(s.id)) || {text: '', images: []};
+  drafts.set(draftKey(s.id), {...draft, text: before(draft.text)});
 }
 
 function message(s, m, at) {

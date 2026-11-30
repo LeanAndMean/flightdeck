@@ -89,6 +89,8 @@ CASES = {
     'status': [[{'text': 'The notes have four lines.'}]],
     # A slow reply, stopped with Escape (`cancel`) or given a message meanwhile (`queue`), with `--wait 2`.
     'cancel': [[{'text': 'The notes have **four lines**, and here is a long account of each, slowly. ' * 6, 'pace': 0.25}]],
+    # Stopped before its first word (`takeback`, with `--wait 2`): the prompt goes back in the box.
+    'takeback': [[{'text': 'Too late.', 'pace': 60}]],
     'queue': [[{'text': 'The notes have **four lines**, and here is a long account of each, slowly. ' * 6, 'pace': 0.25}], [{'text': 'Seen.'}]],
     'usage': [[{'text': 'The notes have four lines.'}]],
     'servers': [[{'text': 'The notes have four lines.'}]],
@@ -203,7 +205,7 @@ FILES = {'hunks': {'long.txt': ''.join('line %d\n' % n for n in range(1, 31))},
 
 # What each side sends after the case's prompt, each `--wait` seconds after the last: a key as `(KEY,)`,
 # or `(TMUX, PLAYWRIGHT)` where their names differ.
-THEN = {'compact': ['/compact'], 'status': ['/status'], 'usage': ['/usage'], 'servers': ['/mcp'], 'hotkeys': ['/hotkeys'], 'cancel': [('Escape',)], 'queue': ['Also count the words.'], 'tree': ['Which is last?', '/tree'], 'command': ['!echo seen', '!!echo unseen'],
+THEN = {'compact': ['/compact'], 'status': ['/status'], 'usage': ['/usage'], 'servers': ['/mcp'], 'hotkeys': ['/hotkeys'], 'cancel': [('Escape',)], 'takeback': [('Escape',)], 'queue': ['Also count the words.'], 'tree': ['Which is last?', '/tree'], 'command': ['!echo seen', '!!echo unseen'],
         'bang': ["!printf '%s\\n    %s\\n\\t%s\\nshort\\n' \"$(seq -s ' ' 1 60)\" \"an indented line $(seq -s ' ' 1 40)\" 'a tabbed line that goes on and on past the edge of the screen'; exit 2"]}
 THEN['bangall'] = THEN['bang'] + [('C-o', 'Control+o')]
 
