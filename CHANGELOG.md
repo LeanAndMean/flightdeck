@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.107.0 — Every machine's saved sessions at `#/`
+
+### Added
+
+- A desktop's `#/` lists every machine's saved sessions under the start form, grouped by project (one kept on several machines under one name), each tagged with its machine, newest first; those open say so, a terminal's or another client's by its name. Its search is the machine place's (`/resume`'s fuzzy words, quoted phrases, `re:`) over the name, id, project and machine, and reads every page of each machine's list when first used, where the list alone shows each machine's newest 50. A row pressed reopens the session on its machine, or follows one a terminal holds.
+
 ## 0.106.1 — A banner path too wide cut with `…`
 
 ### Fixed

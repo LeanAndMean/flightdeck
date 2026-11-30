@@ -2533,6 +2533,42 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other).to_have_url(FAR_SESSION)
         expect(other.locator('.item.user').first).to_contain_text('over there')
         assert other.url == far_url, other.url
+        # `#/`'s saved sessions: both machines' under one `project`, each row tagged with its machine.
+        other.click('#brand')
+        everywhere = other.locator('#everywhere li.session')
+        groups = other.locator('#everywhere li.project')
+        expect(groups.filter(has_text=re.compile(r'^project$'))).to_have_count(1)
+        expect(groups.filter(has_text=re.compile(r'^project$'))).to_have_attribute('title', re.compile(r'(^|\n)far: '))
+        far_row = everywhere.filter(has=other.locator('.tag', has_text=re.compile(r'^far$'))).filter(has_text='over there')
+        expect(far_row).to_have_count(1)
+        expect(everywhere.filter(has_not=other.locator('.tag', has_text=re.compile(r'^far$'))).first).to_be_visible()
+        # Those a terminal or another client holds say so, and are followed as the rail's are.
+        zed_row = everywhere.filter(has_text='ZED-JOURNEY')
+        expect(zed_row.locator('.tag').last).to_have_text('open in Zed')
+        expect(zed_row.locator('.path')).to_have_text(os.path.join(work, 'home', 'project'))
+        expect(everywhere.filter(has_text='TERMINAL-JOURNEY').locator('.tag').last).to_have_text('open in a terminal')
+        expect(other.locator('#everywhere-note')).to_contain_text('a search looks through all of them')
+        shot(other, 'desktop-everywhere')
+        # A search reads every page: the oldest copy is past home's first; pressed, it reopens on home.
+        other.fill('#everywhere-filter', '"1000000000000"')
+        expect(everywhere).to_have_count(1)
+        expect(other.locator('#everywhere-count')).to_have_text('1')
+        expect(everywhere.locator('.tag')).not_to_have_text('far')
+        expect(everywhere.locator('.age')).to_have_text(re.compile(r'^\d+y$'))
+        other.fill('#everywhere-filter', 'zzzzqqqq')
+        expect(other.locator('#everywhere li.empty')).to_have_text('None matches.')
+        other.fill('#everywhere-filter', '"1000000000000"')
+        everywhere.click()
+        expect(other).to_have_url(re.compile(r'#/m/(?!far/)[^/]+/s/1000000000000-1$'))
+        expect(other.locator('.item.user').first).to_be_visible()
+        other.evaluate("id => rpc('session/close', {sessionId: id})", '1000000000000-1')
+        # One open on the far machine, pressed from home, is shown there.
+        other.click('#brand')
+        other.fill('#everywhere-filter', '')
+        expect(far_row.locator('.tag', has_text='open')).to_have_count(1)
+        far_row.click()
+        expect(other).to_have_url(FAR_SESSION)
+        assert other.url == far_url, other.url
         # From `#/`, a session starts on another machine than the one shown, in its project.
         other.click('#brand')
         expect(other.locator('#start-machine')).to_have_value('far')

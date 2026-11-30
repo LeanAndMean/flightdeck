@@ -149,6 +149,9 @@ li.session.chain .mark { color: var(--dim); }
 #home { flex: 1; padding: .2em 2ch 1em; overflow: auto; display: none; }
 #home > * { max-width: 100ch; }
 #home .lead { color: var(--dim); margin: .8em 0; }
+#everywhere-filter { width: 100%; margin-bottom: .5em; }
+#everywhere-note:empty { display: none; }
+#everywhere li.session .where .path { min-width: 0; overflow: hidden; text-overflow: ellipsis; direction: rtl; }
 /* A machine's place at `#/m/<machine>`: the list beside a session, with what belongs to the
    machine besides (its line, usage, providers, settings) where no session is chosen. */
 body:not(.machine) #machine-line, body:not(.machine) #machine-more { display: none; }
@@ -460,17 +463,17 @@ dialog h2, #held h2 { color: var(--accent); font-weight: bold; margin: 0 0 .8em;
 #machine-line .update { display: block; color: var(--accent); margin-top: .3em; }
 #rail h2 > * { order: 0; }
 #rail h2 > button.new { order: 2; padding: 0 .7ch; }
-#rail li.session { grid-template-columns: 2ch minmax(0, 1fr) auto auto; }
-#rail li.session .age { grid-column: 4; color: var(--dim); font-size: .9em; }
-#rail li.session .where, #rail li.session .asks, #rail li.session .doing { grid-column: 2 / 5; }
-#rail li.session .where { display: flex; direction: ltr; gap: 1ch; }
-#rail li.session .where .tag { flex: none; font-size: inherit; }
+#rail li.session, #everywhere li.session { grid-template-columns: 2ch minmax(0, 1fr) auto auto; }
+#rail li.session .age, #everywhere li.session .age { grid-column: 4; color: var(--dim); font-size: .9em; }
+#rail li.session .where, #rail li.session .asks, #rail li.session .doing, #everywhere li.session .where { grid-column: 2 / 5; }
+#rail li.session .where, #everywhere li.session .where { display: flex; direction: ltr; gap: 1ch; }
+#rail li.session .where .tag, #everywhere li.session .where .tag { flex: none; font-size: inherit; }
 #rail li.session .where .state { flex: none; }
 #rail li.session.stopped .where .state { color: var(--bad); }
 /* A machine's sessions under their projects: the directory's name, its branch and pull request. */
-#rail li.project { display: flex; align-items: baseline; gap: 1ch; margin: .45em 0 .1em; padding-left: .5ch; white-space: nowrap; }
-#rail li.project:first-child { margin-top: 0; }
-#rail li.project .pname { color: var(--heading); min-width: 0; overflow: hidden; text-overflow: ellipsis; flex: none; max-width: 60%; }
+#rail li.project, #everywhere li.project { display: flex; align-items: baseline; gap: 1ch; margin: .45em 0 .1em; padding-left: .5ch; white-space: nowrap; }
+#rail li.project:first-child, #everywhere li.project:first-child { margin-top: 0; }
+#rail li.project .pname, #everywhere li.project .pname { color: var(--heading); min-width: 0; overflow: hidden; text-overflow: ellipsis; flex: none; max-width: 60%; }
 #rail li.project .branch { color: var(--dim); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #rail li.project .pull { color: var(--dim); flex: none; }
 #rail li.project button.new { margin-left: auto; padding: 0 .7ch; }

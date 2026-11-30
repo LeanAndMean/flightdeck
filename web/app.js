@@ -1429,6 +1429,7 @@ function readRecent(on, state) {
   }).finally(() => {
     entry.reading = false;
     renderRail();
+    renderEverywhere();
   });
 }
 
@@ -1752,6 +1753,125 @@ function renderStart() {
   const known = [last, state.project, ...state.sessions.map((s) => s.cwd), ...(state.terminals || []).map((t) => t.cwd),
     ...(on === machine ? saved.rows.map((row) => row.cwd) : [])];
   chips($('start-projects'), known, $('start-cwd'), renderStart);
+  renderEverywhere();
+}
+
+// Every page of each machine's `session/list`, read when a search on `#/` first needs it and again
+// after a minute, where the rail's first pages hold the newest 50 of each.
+const everyPage = new Map();
+
+async function readEveryPage(on) {
+  const known = everyPage.get(on);
+  if (known && (known.reading || Date.now() - known.at < 60000)) return;
+  const entry = {rows: known ? known.rows : null, at: Date.now(), reading: true, error: null};
+  everyPage.set(on, entry);
+  try {
+    let rows = [], cursor = null;
+    do {
+      const reply = await api(baseOf(on) + '/rpc', {method: 'session/list', params: cursor ? {cursor} : {}});
+      if (reply.error) throw new Error(reply.error.message);
+      rows = rows.concat(reply.result.sessions);
+      cursor = reply.result.nextCursor || null;
+    } while (cursor);
+    entry.rows = rows;
+  } catch (error) {
+    entry.error = error.message;
+  } finally {
+    entry.reading = false;
+    entry.at = Date.now();
+    renderEverywhere();
+  }
+}
+
+// `#/`'s saved sessions from 900px: every machine's together under their projects (by folder
+// name, so one kept on several machines is one), each tagged with its machine where there are
+// several; searched as the machine place's Saved, over the name, id, project and machine too.
+const EVERYWHERE_SHOWN = 100;
+let everywhereDrawn = '';
+
+function renderEverywhere() {
+  if (!atRail || !gathered.machines) return;
+  const query = $('everywhere-filter').value;
+  const tokens = searchTokens(query);
+  const reached = gathered.machines.filter((m) => !m.state.error);
+  const several = gathered.machines.length > 1;
+  if (tokens.length) for (const m of reached) if ((recent.get(m.name) || {}).more) readEveryPage(m.name);
+  const all = [], reading = [], partial = [];
+  for (const m of reached) {
+    const label = m.name || m.state.machine || homeName;
+    const first = recent.get(m.name);
+    const every = everyPage.get(m.name);
+    let rows = (first && first.rows) || [];
+    if (tokens.length && first && first.more) {
+      if (every && every.rows) {
+        const newer = new Set(rows.map((r) => r.sessionId));
+        rows = rows.concat(every.rows.filter((r) => !newer.has(r.sessionId)));
+      }
+      if (every && every.reading) reading.push(label);
+      else if (!every || every.error) partial.push(label);
+    }
+    const open = new Set(m.state.sessions.map((s) => s.sessionId));
+    const held = new Map((m.state.terminals || []).map((t) => [t.sessionId, t]));
+    for (const item of listed(rows, 'flat', new Set())) {
+      const id = item.row.sessionId;
+      all.push({on: m.name, label, row: item.row, chain: item.label, open: open.has(id) || held.has(id), terminal: held.get(id) || null});
+    }
+  }
+  const newest = all.map((_, index) => index)
+    .sort((a, b) => (Date.parse(all[b].row.updatedAt) || 0) - (Date.parse(all[a].row.updatedAt) || 0));
+  const rank = [];
+  newest.forEach((index, order) => { rank[index] = order; });
+  const order = tokens.length
+    ? searchRows(tokens, all.map((item, index) => haystack([item.row.sessionId, item.row.title || '',
+      projectName(item.row.cwd || ''), item.label].join(' '), rank[index])))
+    : newest;
+  const shown = order.slice(0, EVERYWHERE_SHOWN).map((index) => all[index]);
+  const note = [];
+  if (order.length > shown.length) note.push('The first ' + shown.length + ' of ' + order.length + (tokens.length ? ' matches' : '') + ' shown.');
+  if (reading.length) note.push('Reading every saved session on ' + reading.join(', ') + '\u2026');
+  if (partial.length) note.push('Only the newest 50 searched on ' + partial.join(', ') + ': the rest could not be read.');
+  if (!tokens.length && reached.some((m) => (recent.get(m.name) || {}).more)) note.push('The newest 50 of each machine; a search looks through all of them.');
+  const drawn = JSON.stringify([query, several, note, shown.map((item) => [item.on, item.row.sessionId, item.row.updatedAt, item.row.title, item.chain, item.open, !!item.terminal]),
+    Math.floor(Date.now() / 60000)]);
+  if (drawn === everywhereDrawn) return;
+  everywhereDrawn = drawn;
+  $('everywhere-count').textContent = tokens.length ? String(order.length) : '';
+  $('everywhere-note').textContent = note.join(' ');
+  const groups = new Map();
+  for (const item of shown) {
+    const key = projectName(item.row.cwd || '');
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(item);
+  }
+  const list = $('everywhere');
+  list.replaceChildren();
+  for (const [key, items] of groups) {
+    const line = el('li', 'project');
+    line.append(el('bdi', 'pname', key));
+    line.title = [...new Set(items.map((item) => (several ? item.label + ': ' : '') + item.row.cwd))].join('\n');
+    list.append(line);
+    for (const item of items) {
+      const r = item.row;
+      const title = name({id: r.sessionId, title: r.title, cwd: r.cwd});
+      const row = el('li', 'session');
+      const at = Date.parse(r.updatedAt);
+      row.append(el('span', 'mark', ''), el('div', 'name', title),
+        el('span', 'age', r.updatedAt ? age(Number.isNaN(at) ? r.updatedAt : localTime(item.on, at)) : ''));
+      row.children[1].title = title;
+      const where = el('div', 'where');
+      if (several) where.append(el('span', 'tag', item.label));
+      if (item.open) where.append(el('span', 'tag', item.terminal ? 'open in ' + heldBy(item.terminal, 'a terminal') : 'open'));
+      const path = el('span', 'path');
+      path.append(el('bdi', '', [r.cwd, item.chain].filter(Boolean).join(' \u00B7 ')));
+      where.append(path);
+      where.title = r.cwd;
+      row.append(where);
+      row.onclick = item.terminal ? () => watchTerminal(item.on, item.terminal).catch(report)
+        : () => onMachine(item.on, () => reopen(r));
+      list.append(row);
+    }
+  }
+  if (!shown.length) list.append(el('li', 'empty', all.length ? 'None matches.' : 'None.'));
 }
 
 // The saved sessions, a page of the agent's list at a time; the filter looks through those read.
@@ -3442,6 +3562,7 @@ $('start-form').onsubmit = async (event) => {
 $('refresh').onclick = refreshSaved;
 $('saved-more').onclick = () => refreshSaved(true);
 $('saved-filter').oninput = renderSaved;
+$('everywhere-filter').oninput = renderEverywhere;
 $('brand').onclick = () => go('#/');
 $('back').onclick = () => go('#/');
 $('waits').onclick = () => go('#/');
