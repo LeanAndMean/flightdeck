@@ -7,7 +7,7 @@ and Flightdeck in front of it on a free local port.
 `browser` drives headless Chromium through a journey (sign in, a session, a turn with a
 permission, a reload in the middle of a turn, notifications, an edit's and a new file's diffs, images attached and sent, `!` commands, `/compact`, a saved
 session reopened, its tree: going back to edit a prompt, a label, a fork; a question answered,
-`/branch`, `/usage`, `/rename`, `/export`, `/reload`, `/status`, `/model`, `/effort`, a small window's turn compacting between calls, `/hotkeys`, `/system-prompt`, `/autopilot`, `/new`,
+`/fork`, `/branch`, `/usage`, `/rename`, `/export`, `/reload`, `/status`, `/model`, `/effort`, a small window's turn compacting between calls, `/hotkeys`, `/system-prompt`, `/autopilot`, `/new`,
 `/resume`, `/mcp`, `/sandbox`, a subagent call's children, a long output previewed, the saved list paged, filtered and a session deleted, a session of 2000 calls reopened) and saves screenshots
 in the scratch directory, whose path is printed; it is removed only by hand. `FLIGHTDECK_CHROMIUM`
 names a Chromium other than Playwright's own. `markdown` renders the `MARKDOWN` cases in Chromium
@@ -1759,6 +1759,27 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.click('#send')
         expect(other.locator('.item.notice').last).to_have_text('Usage: /rename <name>')
         expect(other.locator('.item.notice').last).to_have_class(re.compile(r'\bsaid\b'))
+        # /fork as the full screen's: a picker of the session's prompts on every branch (the last on the
+        # branch just left), in the file's order, the last selected; Escape leaves it, and /fork N names one the list has, or says so.
+        other.fill('#prompt', '/fork')
+        other.click('#send')
+        expect(other.locator('#pick-pane')).to_be_visible()
+        expect(other.locator('#pick-head')).to_contain_text('Fork from message')
+        expect(other.locator('#pick-head')).to_contain_text('\u2191\u2193 move \u00b7 Enter select \u00b7 Esc cancel')
+        expect(other.locator('#pick-query')).to_be_hidden()
+        expect(other.locator('#pick-list li').last).to_have_text('\u203a Again, in the fork')
+        expect(other.locator('#pick-list li.chosen')).to_have_text('\u203a Again, in the fork')
+        other.keyboard.press('ArrowDown')
+        expect(other.locator('#pick-list li').first).to_have_class('chosen')
+        shot(other, 'fork')
+        other.keyboard.press('Escape')
+        expect(other.locator('#pick-pane')).to_be_hidden()
+        other.fill('#prompt', '/fork 99')
+        other.click('#send')
+        expect(other.locator('.item.notice').last).to_have_text('Error: no message numbered 99 (/fork lists them)')
+        other.fill('#prompt', '/fork none')
+        other.click('#send')
+        expect(other.locator('.item.notice').last).to_have_text('Error: /fork requires a positive message number')
         # /branch (typed as its alias /clone): the whole conversation goes on in a new session,
         # named; then /usage (typed as /cost).
         other.type('#prompt', '/bra')

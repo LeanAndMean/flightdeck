@@ -65,6 +65,7 @@ CASES = {
     'compact': [[{'text': 'The notes have four lines.'}],
                 [{'text': '## Goal\nRead the notes.\n\n## Progress\n- Read `notes.txt`: **four lines**.'}]],
     'tree': [[{'text': 'The notes have four lines.'}], [{'text': 'The last one is `four`.'}]],
+    'fork': [[{'text': 'The notes have four lines.'}], [{'text': 'The last one is `four`.'}]],
     'cards': [[{'text': 'I will look.'}, {'call': 'read', 'arguments': {'path': 'notes.txt'}},
                {'call': 'grep', 'arguments': {'pattern': 'two', 'path': '.'}},
                {'call': 'read', 'arguments': {'path': 'missing.txt'}}],
@@ -221,9 +222,11 @@ FILES = {'hunks': {'long.txt': ''.join('line %d\n' % n for n in range(1, 31))},
 
 # What each side sends after the case's prompt, each `--wait` seconds after the last: a key as `(KEY,)`,
 # or `(TMUX, PLAYWRIGHT)` where their names differ.
-THEN = {'notices': ['/name Notes', '/model scripted/scripted', '/reload', '/export', '/copy', '/nothing'], 'compact': ['/compact'], 'status': ['/status'], 'usage': ['/usage'], 'servers': ['/mcp'], 'hotkeys': ['/hotkeys'], 'sandbox': ['/sandbox'], 'login': ['/login'], 'system': ['/system-prompt'], 'models': ['/model'], 'levels': ['/model scripted/thinker', '/effort'], 'cancel': [('Escape',)], 'takeback': [('Escape',)], 'queue': ['Also count the words.'], 'tree': ['Which is last?', '/tree'], 'command': ['!echo seen', '!!echo unseen'],
+THEN = {'notices': ['/name Notes', '/model scripted/scripted', '/reload', '/export', '/copy', '/nothing'], 'compact': ['/compact'], 'status': ['/status'], 'usage': ['/usage'], 'servers': ['/mcp'], 'hotkeys': ['/hotkeys'], 'sandbox': ['/sandbox'], 'login': ['/login'], 'system': ['/system-prompt'], 'models': ['/model'], 'levels': ['/model scripted/thinker', '/effort'], 'cancel': [('Escape',)], 'takeback': [('Escape',)], 'queue': ['Also count the words.'], 'tree': ['Which is last?', '/tree'], 'fork': ['Which is last?', '/fork'], 'forked': ['Which is last?', '/fork', ('Up', 'ArrowUp'), ('Enter',)], 'forkless': ['/fork 0', '/fork 9', '/fork x'], 'command': ['!echo seen', '!!echo unseen'],
         'bang': ["!printf '%s\\n    %s\\n\\t%s\\nshort\\n' \"$(seq -s ' ' 1 60)\" \"an indented line $(seq -s ' ' 1 40)\" 'a tabbed line that goes on and on past the edge of the screen'; exit 2"]}
 THEN['bangall'] = THEN['bang'] + [('C-o', 'Control+o')]
+CASES['forked'] = CASES['fork']
+CASES['forkless'] = [[{'text': 'Ready.'}]]
 CASES['commentall'] = CASES['comment']
 THEN['commentall'] = [('C-o', 'Control+o')]
 
@@ -381,7 +384,9 @@ def main():
             time.sleep(arguments.wait)
             for text in THEN.get(arguments.case, []):
                 if isinstance(text, tuple):
-                    page.focus('#prompt')
+                    # A key for a list in the box's place goes to it, which has the focus.
+                    if page.locator('#prompt').is_visible():
+                        page.focus('#prompt')
                     page.keyboard.press(text[-1])
                 else:
                     page.fill('#prompt', text)

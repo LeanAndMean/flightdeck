@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.133.0 — `/fork`'s picker
+
+### Changed
+
+- `/fork` opens the full screen's `Fork from message` picker in the message box's place, where it opened `/tree`: every prompt of the session, on every branch, in the order sent, the last selected; Enter forks before the one selected, its text in the box to edit. `/fork N` forks before the Nth at once, where the page refused it, and says so in the full screen's words when there is none.
+
 ## 0.132.0 — `/hotkeys`' picker
 
 ### Changed

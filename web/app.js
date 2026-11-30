@@ -4732,7 +4732,8 @@ function typedAction(text) {
       await refreshSaved();
     }};
   }
-  if (/^\s*\/fork\s*$/.test(text)) return {what: '/fork', run: openTree};
+  const fork = /^\s*\/fork(?:\s+([\s\S]*))?$/.exec(text);
+  if (fork) return {what: '/fork', run: (sessionId) => forkPicker(sessionId, (fork[1] || '').trim())};
   if (/^\s*\/(?:status|session)\s*$/.test(text)) return {what: '/status', run: showStatus};
   if (/^\s*\/(?:hotkeys|help|keymap)\s*$/.test(text)) return {what: '/hotkeys', run: showHotkeys};
   if (/^\s*\/system-prompt\s*$/.test(text)) return {what: '/system-prompt', run: showSystemPrompt};
@@ -4818,7 +4819,7 @@ function viewRows() {
 // A picker's rows shown at once, as `select.rs`'s `VISIBLE`.
 const PICKED = 10;
 
-// The full screen's lists for `/model`, `/effort`, `/login`, `/logout` and `/hotkeys` (`select.rs`'s `Picker`),
+// The full screen's lists for `/model`, `/effort`, `/fork`, `/login`, `/logout` and `/hotkeys` (`select.rs`'s `Picker`),
 // and its text dialogs (an `entry`: the field alone), in the message box's place: the title and keys, a query's line where it searches, the rows around the
 // selected one (`›`, the current one `✓`) with headings the selection passes over, the
 // position when some are hidden, and the selected row's note.
@@ -4864,7 +4865,7 @@ function pickFilter() {
   const tokens = $('pick-query').hidden ? [] : searchTokens($('pick-search').value);
   if (!tokens.length) {
     picker.shown = rows.map((_, index) => index);
-    picker.selected = Math.max(rows.findIndex((row) => row.current), 0);
+    picker.selected = picker.initial ?? Math.max(rows.findIndex((row) => row.current), 0);
   } else {
     const best = searchRows(tokens, rows.map((row) => row.text || haystack('', 0))).filter((index) => !rows[index].heading);
     const shown = [];
@@ -5952,14 +5953,35 @@ function closeInstructions() {
   $('tree-search').focus();
 }
 
-$('tree-fork').onclick = () => treeAction(async () => {
-  const {sessionId, chosenId} = tree;
-  const result = await rpc(EXT + 'fork', {sessionId, entryId: chosenId});
-  closeTree();
+$('tree-fork').onclick = () => treeAction(() => forkAt(tree.sessionId, tree.chosenId, closeTree));
+
+// The session goes on in a new one before the prompt at `entryId`, that prompt in the box to edit.
+async function forkAt(sessionId, entryId, forked = () => {}) {
+  const result = await rpc(EXT + 'fork', {sessionId, entryId});
+  forked();
   renamed(sessionId, result.sessionId);
   await select(result.sessionId);
   edit(result.prompt);
-});
+}
+
+// `/fork` as the full screen's (`sessions.rs`'s `fork`): every prompt of the session, on every
+// branch, in the file's order, the last selected; `/fork N` forks before the Nth at once.
+async function forkPicker(sessionId, wanted) {
+  const {entries} = await rpc(EXT + 'tree', {sessionId});
+  const prompts = entries.filter((entry) => entry.kind === 'prompt').sort((a, b) => a.entryId - b.entryId);
+  if (!wanted) {
+    if (!prompts.length) return say(sessionId, 'No messages to fork from');
+    // As `one_line`: control characters, line breaks among them, as spaces.
+    const rows = prompts.map((entry) => ({label: entry.text.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').trim(),
+      value: entry.entryId}));
+    return openPicker(sessionId, {title: 'Fork from message', keys: '\u2191\u2193 move \u00b7 Enter select \u00b7 Esc cancel',
+      rows, initial: rows.length - 1, visible: PICKED, choose: (entryId) => forkAt(sessionId, entryId)});
+  }
+  const number = /^\+?\d+$/.test(wanted) ? Number(wanted) : 0;
+  if (!number) return say(sessionId, 'Error: /fork requires a positive message number');
+  if (number > prompts.length) return say(sessionId, 'Error: no message numbered ' + number + ' (/fork lists them)');
+  await forkAt(sessionId, prompts[number - 1].entryId);
+}
 
 $('tree-set-label').onclick = () => treeAction(async () => {
   const {sessionId, chosenId} = tree;
