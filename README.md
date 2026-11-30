@@ -15,11 +15,25 @@ Scramjet's screen lives in one terminal on one machine. When agents run on your 
 
 ## Status
 
-Alpha: each release is a prerelease until called stable. Tried with Scramjet 2.447.0, the newest when this was written (an older one may lack some of what the page shows), in headless Chromium against a scripted model, once with a real model on a small task, and by its author: two Flightdecks on one Linux machine, and a Linux one relaying to another on the same PC's Windows (WSL). The ARM Linux and Apple silicon macOS builds are checked only by the release's smoke test (it starts, serves the page and relays one turn), the Intel macOS build not at all. Not yet tried: a phone, or another machine, reaching Flightdeck through Tailscale Serve (below).
+Alpha: each release is a prerelease until called stable. Tried with Scramjet 2.447.0, the newest when this was written (an older one may lack some of what the page shows), in headless Chromium against a scripted model, once with a real model on a small task, and by its author: two Flightdecks on one Linux machine, and a Linux one relaying to another on the same PC's Windows (WSL). The ARM Linux and Apple silicon macOS builds are checked only by the release's smoke test (it starts, serves the page and relays one turn), the Intel macOS build not at all. The install scripts were tried against v0.103.3 on x86_64 Linux and on Windows (there with the Path left alone), not yet on macOS or ARM. Not yet tried: a phone, or another machine, reaching Flightdeck through Tailscale Serve (below).
 
 ## Install
 
-Install [Scramjet](https://github.com/LeanAndMean/scramjet) first, and sign in to a model with its `/login` (or later from the page). Then download your platform's archive from the [releases](https://github.com/LeanAndMean/flightdeck/releases) (`flightdeck-VERSION-PLATFORM.tar.gz`, for `x86_64-linux` and `aarch64-linux` with glibc 2.31 or later, `aarch64-macos`, `x86_64-macos` and `x86_64-windows`) with that release's `SHA256SUMS`, check it and unpack the program into a directory on your `PATH`:
+Install [Scramjet](https://github.com/LeanAndMean/scramjet) first, and sign in to a model with its `/login` (or later from the page). Then, on Linux or macOS:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/LeanAndMean/flightdeck/master/install.sh | sh
+```
+
+On Windows, in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/LeanAndMean/flightdeck/master/install.ps1 | iex
+```
+
+Each takes the newest release, prereleases included, checks its archive against the release's `SHA256SUMS`, and puts the program in `~/.local/bin` (on Windows `%LOCALAPPDATA%\Programs\flightdeck`, put first on your user Path). `FLIGHTDECK_INSTALL_DIR` names another directory and `FLIGHTDECK_VERSION` another release (`0.103.3`); on Windows `FLIGHTDECK_NO_MODIFY_PATH` leaves the Path alone. Nothing else is changed: when the directory is not on your `PATH`, `install.sh` shows the line to add.
+
+By hand instead: download your platform's archive from the [releases](https://github.com/LeanAndMean/flightdeck/releases) (`flightdeck-VERSION-PLATFORM.tar.gz`, for `x86_64-linux` and `aarch64-linux` with glibc 2.31 or later, `aarch64-macos`, `x86_64-macos` and `x86_64-windows`) with that release's `SHA256SUMS`, check it and unpack the program into a directory on your `PATH`:
 
 ```sh
 sha256sum --ignore-missing -c SHA256SUMS    # macOS: shasum -a 256 --ignore-missing -c SHA256SUMS
@@ -86,7 +100,7 @@ The rail also lists the sessions running in Scramjet's terminals and in other AC
 
 **Updating:** run `flightdeck update` on each machine, then restart Flightdeck there. A running Flightdeck keeps its version until restarted, and restarting ends its `scramjet acp`: its sessions stay saved, listed with Reopen.
 
-**Uninstalling:** delete the program, `~/.config/flightdeck` (its token and `peers.json`) and `~/.local/state/flightdeck` (the update check's note). Sessions are Scramjet's and stay in Scramjet's own directories.
+**Uninstalling:** delete the program (and on Windows its directory's entry in your user Path, if the installer put it there), `~/.config/flightdeck` (its token and `peers.json`) and `~/.local/state/flightdeck` (the update check's note). Sessions are Scramjet's and stay in Scramjet's own directories.
 
 **Troubleshooting:**
 

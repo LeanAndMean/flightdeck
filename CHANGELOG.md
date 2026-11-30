@@ -4,6 +4,10 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+### Added
+
+- `install.sh` (Linux, macOS) and `install.ps1` (Windows) at the repository's root, after Scramjet's: each installs the newest release, prereleases included, checked against its `SHA256SUMS` and run before it replaces anything, into `~/.local/bin` or `%LOCALAPPDATA%\Programs\flightdeck` (put first on the user Path); `FLIGHTDECK_INSTALL_DIR`, `FLIGHTDECK_VERSION` and `FLIGHTDECK_NO_MODIFY_PATH` change that. The README's Install leads with their one-liners.
+
 ## 0.103.3 — The first release
 
 ### Added
