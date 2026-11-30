@@ -351,6 +351,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); 
 #bar { display: flex; flex-wrap: wrap; gap: 0 2ch; justify-content: space-between; color: var(--dim); }
 #bar-where, #place, #modes, #figures, #usage { display: flex; flex-wrap: wrap; min-width: 0; max-width: 100%; }
 #figures, #usage { justify-content: flex-end; margin-left: auto; }
+/* `bar` packs where the session is and its modes onto rows together, as `bottom.rs`'s `pack`. */
+#prompt-form[data-bottom=bar] :is(#place, #modes):not([hidden]) { display: contents; }
 #place > *, #modes > *, #usage > *, #options { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 #bar [hidden] { display: none; }
 #bar .between { white-space: pre; color: var(--dim); }

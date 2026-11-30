@@ -2608,19 +2608,30 @@ function separate(box) {
   trimBetweens();
 }
 
-// As the full screen's, ` \u00b7 ` only between segments on one row: unseen where a row breaks.
+// As the full screen's, ` \u00b7 ` only between segments on one row: unseen where a row breaks,
+// and taking no room at the start of a row.
 function trimBetweens() {
   for (const node of $('bar').querySelectorAll('.between')) {
     node.style.visibility = '';
+    node.style.display = '';
     const at = node.getBoundingClientRect();
-    let shown = node.previousElementSibling;
-    while (shown.hidden) shown = shown.previousElementSibling;
-    const before = shown.getBoundingClientRect();
-    const after = node.nextElementSibling.getBoundingClientRect();
-    if (Math.abs(before.bottom - at.bottom) > 1 || Math.abs(after.top - at.top) > 1) node.style.visibility = 'hidden';
+    const shown = [drawnSegment(node, 'previousElementSibling', 'lastElementChild'), drawnSegment(node, 'nextElementSibling', 'firstElementChild')];
+    if (!shown[0] || !shown[1]) continue;
+    const [before, after] = shown.map((segment) => segment.getBoundingClientRect());
+    if (Math.abs(before.bottom - at.bottom) > 1) node.style.display = 'none';
+    else if (Math.abs(after.top - at.top) > 1) node.style.visibility = 'hidden';
   }
 }
 new ResizeObserver(trimBetweens).observe($('bar'));
+
+// The shown segment beside `node` that has a box of its own, inside a box laid out as its contents.
+function drawnSegment(node, step, inner) {
+  let shown = node[step];
+  while (shown && (shown.hidden || getComputedStyle(shown).display === 'contents')) {
+    shown = shown.hidden ? shown[step] : shown[inner];
+  }
+  return shown;
+}
 
 // A thinking level's color, as the full screen's prompt rules and the bar's mark take it.
 function levelClass(level) {

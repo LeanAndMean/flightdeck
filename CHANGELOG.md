@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.105.4 — The bar's left packed onto rows as the full screen's
+
+### Fixed
+
+- The bar's left at a phone's width: the session's name and autopilot each took a row of their own, a gap where a ` · ` had been before each. They are now packed onto rows together as the full screen's `bar` packs them (`Run a command · autopilot` under the place), and a ` · ` that would start a row takes no room.
+
 ## 0.105.3 — The rail names a Claude Code command's `!` line
 
 ### Fixed

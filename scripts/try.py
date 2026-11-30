@@ -745,6 +745,18 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(page.locator('.tool summary .state').first).to_have_attribute('aria-label', 'done')
         expect(page.locator('.tool .output').first).to_have_text('hello from the agent')
         expect(page.locator('.tool pre.input').first).to_be_hidden()
+        # A core notice as the full screen's: `!` in the warning color, both its lines.
+        warning = page.locator('.item.notice.warning').filter(has_text='MCP server broken is not available')
+        expect(warning).to_have_count(1)
+        expect(warning).to_contain_text('or now with /mcp reconnect.')
+        assert warning.evaluate("(node) => getComputedStyle(node, '::before').content") == '"!"'
+        # The bar's left packed as the full screen's at a phone's width: the place cut on its row, the
+        # name and autopilot on the next together, no ` \u00b7 ` taking room at a row's start.
+        top = "(node) => Math.round(node.getBoundingClientRect().top)"
+        place, name, modes = (page.locator(id).evaluate(top) for id in ('#place-text', '#place-name', '#place-autopilot'))
+        assert place < name == modes, (place, name, modes)
+        left = page.locator('#place-name').evaluate("(node) => node.getBoundingClientRect().left - node.parentNode.parentNode.getBoundingClientRect().left")
+        assert abs(left) < 1, left
         shot(page, 'turn-done')
         # Closed, a long title takes two lines, its state beside it.
         page.click('.tool summary')
