@@ -1,59 +1,111 @@
 # Flightdeck
 
-A browser dashboard for [Scramjet](https://github.com/LeanAndMean/scramjet) agents on one machine or several, from a phone or a desktop. Flightdeck runs on each machine beside Scramjet, which it starts as `scramjet acp`, and one page lists every machine's sessions and what waits for you on any of them, and shows each session's conversation as Scramjet's own screen draws it, to follow, answer and prompt from wherever you are.
+A browser dashboard for [Scramjet](https://github.com/LeanAndMean/scramjet) agents, on one machine or several, from a desktop or a phone. Flightdeck runs on each machine beside Scramjet, which it starts as `scramjet acp`. One page lists every machine's sessions and what waits for you on any of them, and shows each session's conversation as Scramjet's own screen draws it, so you can follow, answer and prompt from wherever you are.
 
-On each machine it lets you start sessions in any of its projects (those it knows offered as buttons), reopen, find and delete them, send prompts, images and commands, complete `@` file references, run `!` commands in the project, compact a conversation, go back to an earlier message, fork from it or branch the whole conversation, see a session's tokens, cost and context in its panel (`Session ▸`, `/usage`), compact, rename or export it there, switch the model or autopilot by typing (`/model`, `/autopilot`, `/new`, `/resume`), see its file, tokens and provider's quota (`/status`), set the thinking level (`/effort`) or cycle it with Shift+Tab and open the model list with Ctrl+L, list the page's keys (`/hotkeys`), download it as a web page (`/export`), reload the agent's settings, see and reconnect its MCP servers (`/mcp`), change its sandbox (`/sandbox`, `/add-dir`), sign in to its providers or save their API keys (`/login`), follow the stream and each subagent a call starts, copy a reply or a code block (`/copy`), a selection in a reply as its markdown, queue messages while the agent works (Alt+Enter for when it would stop), recall earlier ones with Up, be notified when an agent finishes or waits for you, sign a browser out, and answer the agent's approvals, questions and next steps.
+Scramjet's screen lives in one terminal on one machine. When agents run on your desktop, a laptop and a server at once, or while you are away from the keyboard, Flightdeck is the one place that shows which of them is waiting for an approval, a question or its next step, and lets you answer it there.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screens/desktop-dark.png">
+    <img src="docs/screens/desktop.png" alt="The rail lists a session waiting on the laptop, one working and one done on the desktop; the done one is shown, its edit's diff and the tests passing" width="760">
+  </picture>
+</p>
+
+> **Before you start:** whoever holds a machine's token controls its agent, which runs commands as you. Flightdeck listens on `127.0.0.1` only, so only that machine reaches it, and every request but the sign-in needs the token. The agent's tool calls run without asking unless you choose otherwise: `flightdeck -- --ask` asks before each one (you answer in the page), and `flightdeck -- --sandbox workspace-write` lets its commands change only the project (on Linux and macOS). The [threat model](docs/DESIGN.md#threat-model) says what protects the token and what is not covered.
 
 ## Status
 
-Alpha: each release is a prerelease until called stable. Tried with Scramjet 2.447.0, the newest when this was written (an older one may lack some of what the page shows), in headless Chromium against a scripted model and once with a real model on a small task: two Flightdecks on one Linux machine, and a Linux one relaying to another on the same PC's Windows (WSL). The ARM Linux and Apple silicon macOS builds are checked only by the release's smoke test (it starts, serves the page and relays one turn), the Intel macOS build not at all.
+Alpha: each release is a prerelease until called stable. Tried with Scramjet 2.447.0, the newest when this was written (an older one may lack some of what the page shows), in headless Chromium against a scripted model, once with a real model on a small task, and by its author: two Flightdecks on one Linux machine, and a Linux one relaying to another on the same PC's Windows (WSL). The ARM Linux and Apple silicon macOS builds are checked only by the release's smoke test (it starts, serves the page and relays one turn), the Intel macOS build not at all. Not yet tried: a phone, or another machine, reaching Flightdeck through Tailscale Serve (below).
 
 ## Install
 
-Flightdeck runs beside [Scramjet](https://github.com/LeanAndMean/scramjet), which it starts as `scramjet acp`: install Scramjet first. Then download your platform's archive from the [releases](https://github.com/LeanAndMean/flightdeck/releases) (`flightdeck-VERSION-PLATFORM.tar.gz`, for `x86_64-linux` and `aarch64-linux` with glibc 2.31 or later, `aarch64-macos`, `x86_64-macos` and `x86_64-windows`) with that release's `SHA256SUMS`, check it and unpack the program into a directory on your `PATH`:
+Install [Scramjet](https://github.com/LeanAndMean/scramjet) first, and sign in to a model with its `/login` (or later from the page). Then download your platform's archive from the [releases](https://github.com/LeanAndMean/flightdeck/releases) (`flightdeck-VERSION-PLATFORM.tar.gz`, for `x86_64-linux` and `aarch64-linux` with glibc 2.31 or later, `aarch64-macos`, `x86_64-macos` and `x86_64-windows`) with that release's `SHA256SUMS`, check it and unpack the program into a directory on your `PATH`:
 
 ```sh
 sha256sum --ignore-missing -c SHA256SUMS    # macOS: shasum -a 256 --ignore-missing -c SHA256SUMS
 tar -xzf flightdeck-*-x86_64-linux.tar.gz -C ~/.local/bin flightdeck
+flightdeck --version
 ```
 
 On Windows, `tar` in a terminal unpacks it too, naming `flightdeck.exe`. Beside the program each archive holds `flightdeck-licenses/`, with Flightdeck's license and its dependencies' notices. From source instead: `cargo build --release`, the program in `target/release/flightdeck`.
 
-`flightdeck update` replaces the program with the newest release, prereleases included, after checking it against the release's `SHA256SUMS` and its version; it replaces nothing when a check fails. A running Flightdeck keeps its version until restarted, and restarting ends its `scramjet acp`: its sessions stay saved, listed with Reopen. Once a day each Flightdeck looks for a newer release and the page shows it beside the machine.
+## First steps
 
-## Use
+In a project's directory:
 
 ```sh
-flightdeck --project ~/repos/myproject -- --ask
-flightdeck token     # paste it into the page once
+flightdeck -- --ask
 ```
 
-Open `http://127.0.0.1:7717/`. Options after `--` go to `scramjet acp` (`--ask` asks before each tool call, `--sandbox workspace-write` confines commands). `flightdeck --help` lists the rest.
+It says where it listens (`http://127.0.0.1:7717/`). Open that address, and paste what `flightdeck token` prints on the same machine into the page: the browser keeps it in a cookie, so you sign in once. Then the machine's `+` in the rail starts a session in that project, or in another directory you type; type a prompt and press Enter. Options after `--` go to `scramjet acp`; `flightdeck --help` lists Flightdeck's own (`--listen`, `--project`, `--scramjet`, `--allow-host`).
 
-ChatGPT's sign-in from the page is its device code, which OpenAI's page takes only once device code sign-in is on in ChatGPT's Security settings; `/login` in Scramjet's terminal on the same machine signs its Flightdeck in too.
+## What it does
 
-From a phone, over [Tailscale](https://tailscale.com): `tailscale serve --bg 7717` on that machine, then start Flightdeck with `--allow-host <machine>.<tailnet>.ts.net` and open `https://<machine>.<tailnet>.ts.net/`. Why this, and what keeps the token safe: [docs/DESIGN.md](docs/DESIGN.md).
+### The rail and what waits for you
 
-Several machines from one page: run Flightdeck on each, and on the one your browser opens ("home") list the others in `~/.config/flightdeck/peers.json` (`chmod 600`: it holds their tokens):
+The rail lists first what waits for you on any machine, with what each asks (`Allow: cargo test login`, a question, a next step), then each machine's sessions under their projects: each project's branch and open pull request, a `+` to start there, its newest saved sessions dimmed to reopen, and a working session's second line saying what it does now. On a desktop it stands beside every page; on a phone it is the page's home, reached by the bar's back or its `? N` when anything waits, and a session shows above its status line the first other session waiting for you. The browser can notify you when an agent finishes or waits, without the agent's words. Its foot holds this browser's settings and sign-out.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screens/phone-dark.png">
+    <img src="docs/screens/phone.png" alt="On a phone, a session on the laptop asks to run cargo test login, with Allow, Allow all calls this session and Deny" width="300">
+  </picture>
+</p>
+
+### A session
+
+A session's view is Scramjet's own screen as a page draws it: the stream with tool cards, diffs, Markdown and thinking, the status line and footer. Approvals, questions and next steps take the message box's place, as they do in the terminal, while the rail and other sessions stay usable. You can send prompts, images, `@` file references, `!` commands and Scramjet's commands (`/model`, `/effort`, `/compact`, `/tree` to go back or fork, `/resume`, `/status`, `/mcp`, `/sandbox`, `/login`, `/export`, `/copy`, `/hotkeys` and others), queue messages while the agent works (Alt+Enter for when it would stop), recall earlier ones with Up, and interrupt with Escape. Its panel (`Session ▸`, or `⋯` on a phone) has its tokens, cost and context, Compact, Rename and Export, its MCP servers and its sandbox. Each machine and session has its own address (`#/`, `#/m/<machine>`, `#/m/<machine>/s/<session>`), so back, reload and bookmarks go to it.
+
+### A machine's place
+
+A machine's name in the rail opens its place: a form to start a session there, its saved sessions (searched, threaded or by date, and deleted), its usage, its providers' sign-ins and API keys, its Scramjet and Flightdeck versions, and Reload settings. ChatGPT's sign-in from the page is its device code, which OpenAI's page takes only once device code sign-in is on in ChatGPT's Security settings; `/login` in Scramjet's terminal on the same machine signs its Flightdeck in too.
+
+### Several machines
+
+Run Flightdeck on each machine, and on the one your browser opens ("home") list the others in `~/.config/flightdeck/peers.json` (`chmod 600`: it holds their tokens):
 
 ```json
-{"peers": [{"name": "laptop", "url": "https://laptop.tailnet.ts.net", "token": "…"}]}
+{"peers": [{"name": "laptop", "url": "http://127.0.0.1:7718", "token": "…"}]}
 ```
 
-Each token is what `flightdeck token` prints on that machine, and each URL one home reaches (a peer behind Tailscale Serve is started with `--allow-host` its name). The rail lists what waits for you on any machine, with what each asks, then each machine's sessions under their projects (each project's branch and pull request, a `+` to start there, and its newest saved sessions, dimmed, to reopen), its open sessions including those running in terminals or other ACP clients such as Zed, a working one saying what it does now; pressing one opens it. On a desktop it stands beside every page, and `flightdeck` atop it leads to a form starting a session on any machine; on a phone it is the page's home, reached by the bar's back or its `? N` when anything waits, and a session shows, above its status line, the first other session waiting for you. Its foot holds this browser's settings and sign-out. Each machine's place (its name pressed in the rail) starts a session there and has its saved sessions, its usage, its providers' sign-ins and API keys, its versions, and reloads its settings. Pressing a terminal's session shows its conversation as it goes on, read-only: you answer and type in the terminal. Each machine and session has its own address (`#/`, `#/m/<machine>`, `#/m/<machine>/s/<session>`), so back, reload and bookmarks go to it.
+Each token is what `flightdeck token` prints on that machine, and each URL one home reaches. Home relays to each peer with its token; the browser talks to home only and never holds the peers' tokens. A machine that cannot be reached is listed with why.
 
-On Windows, `scripts/build-windows.sh --release` builds `flightdeck.exe` on Linux (MinGW in Docker); it reads `%USERPROFILE%\.config\flightdeck`. Under WSL with mirrored networking (`networkingMode=mirrored` in `.wslconfig`) WSL and Windows share `127.0.0.1`, so each lists the other as `http://127.0.0.1:PORT` on its own port; under WSL's default NAT, Windows reaches WSL on `localhost`, but WSL reaches Windows only at an address Windows listens on beyond loopback.
+Under WSL with mirrored networking (`networkingMode=mirrored` in `.wslconfig`), WSL and Windows share `127.0.0.1`, so each lists the other as `http://127.0.0.1:PORT` on its own port; under WSL's default NAT, Windows reaches WSL on `localhost`, but WSL reaches Windows only at an address Windows listens on beyond loopback. On Windows Flightdeck reads `%USERPROFILE%\.config\flightdeck`.
+
+For a phone or another machine over [Tailscale](https://tailscale.com) (not yet tried): `tailscale serve --bg 7717` on that machine, then start Flightdeck with `--allow-host <machine>.<tailnet>.ts.net` and open, or list as a peer, `https://<machine>.<tailnet>.ts.net/`. Flightdeck itself still listens on `127.0.0.1` only; Tailscale brings the tailnet's devices to it over HTTPS.
+
+### Sessions in terminals and other clients
+
+The rail also lists the sessions running in Scramjet's terminals and in other ACP clients such as Zed on each machine. Pressing one shows its conversation as it goes on, read-only: you answer and type in the terminal.
+
+### Updates
+
+`flightdeck update` replaces the program with the newest release, prereleases included, after checking it against the release's `SHA256SUMS` and its version; it replaces nothing when a check fails. Once a day each Flightdeck looks for a newer release and the page shows it beside the machine.
+
+## Updating, uninstalling and troubleshooting
+
+**Updating:** run `flightdeck update` on each machine, then restart Flightdeck there. A running Flightdeck keeps its version until restarted, and restarting ends its `scramjet acp`: its sessions stay saved, listed with Reopen.
+
+**Uninstalling:** delete the program, `~/.config/flightdeck` (its token and `peers.json`) and `~/.local/state/flightdeck` (the update check's note). Sessions are Scramjet's and stay in Scramjet's own directories.
+
+**Troubleshooting:**
+
+- `Address already in use`: another program, or another Flightdeck, holds port 7717; start it with `--listen 127.0.0.1:PORT`.
+- `That is not this machine's token`: each machine has its own; run `flightdeck token` on the machine whose address you opened. To make a new token, delete `~/.config/flightdeck/token` and restart; every browser signs in again.
+- `Could not start scramjet` when starting a session: Scramjet is not on Flightdeck's `PATH`; install it or give `--scramjet PATH`.
+- `This server does not answer to that host` at a name other than `127.0.0.1` or `localhost`: Flightdeck answers only to its own addresses, against DNS rebinding; add the name with `--allow-host`. Home's rail says a peer `does not answer to the host in its URL` for the same reason, and `refuses the token this machine has for it` when `peers.json` holds an old token.
+- Something Scramjet's screen shows is missing from the page: update Scramjet; the page follows what `scramjet acp` sends, and older versions send less.
 
 ## Try it without a model
 
-`scripts/try.py` runs Flightdeck in a scratch home with a scripted model. `serve` prints the address and token and waits; `browser` drives headless Chromium through a journey and saves screenshots:
+`scripts/try.py` runs two Flightdecks in a scratch home with a scripted model. `serve` prints the address and token and waits; `browser` drives headless Chromium through a journey and saves screenshots:
 
 ```sh
 cargo build
-uv run --no-project --with playwright python scripts/try.py --scramjet "$(which scramjet)" browser
+uv run --no-project --with playwright python scripts/try.py --scramjet "$(which scramjet)" serve
 ```
 
-Under WSL, `--windows-peer PATH/scramjet.exe` runs the journey's other machine on Windows, with `scripts/build-windows.sh --release`'s `flightdeck.exe`.
+Under WSL, `--windows-peer PATH/scramjet.exe` runs the journey's other machine on Windows, with `scripts/build-windows.sh --release`'s `flightdeck.exe`. `scripts/screens.py` takes this page's screenshots the same way.
 
 ## License
 
