@@ -444,8 +444,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); 
    with a row of it above and below and a `\258e` edge in the level's color, after a `\203a`. */
 #prompt-form[data-bottom=boxed] #prompt-line { border: 1px solid var(--level); border-radius: .6em; padding: 0 1ch; }
 #prompt-form[data-bottom=composer] #prompt-line { border: 0; border-left: .25ch solid var(--level); background: var(--user);
-  padding: 1.05em 1ch 1.05em 0; }
-#prompt-form[data-bottom=composer] #prompt-line::before { content: '\203A'; padding-left: 1ch; }
+  padding: 1.05em 1ch 1.05em 1.75ch; }
+#prompt-form[data-bottom=composer] #prompt-line::before { content: '\203A'; }
 #prompt-form[data-bottom].command #prompt-line { border-color: var(--bash); }
 .pick { position: relative; cursor: pointer; }
 .pick select { position: absolute; inset: 0; width: 100%; min-height: 0; padding: 0; opacity: 0; cursor: pointer; }

@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.116.6 — The `/` list two columns in under `composer`
+
+### Fixed
+
+- Under the `composer` bottom, the message box's `›` and the `/` list under it start two columns in, as the full screen's. Before, the `›` was a column in and the list at the band's edge.
+
 ## 0.116.5 — A provider's retry notice as the full screen's
 
 ### Fixed
