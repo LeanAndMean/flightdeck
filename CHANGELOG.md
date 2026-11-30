@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.109.2 — `Waiting for you` after a `!` command
+
+### Fixed
+
+- A `!` command typed while no turn runs is followed by `Waiting for you Ns` once it ends (or is stopped), as the full screen's status line does after any run; the line stayed empty until the next turn. Another page showing the session clears its wait when the command starts.
+
 ## 0.109.1 — What a call shows before it asks, in its card
 
 ### Fixed

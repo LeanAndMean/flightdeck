@@ -1180,6 +1180,8 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.click('#send')
         expect(other.locator('.item.shell').last.locator('.command')).to_have_text('$ echo from the page')
         expect(other.locator('.item.shell').last.locator('.output')).to_have_text('from the page')
+        # As the full screen's, a `!` command's end waits for the user, as a turn's does.
+        expect(other.locator('#status')).to_have_text(re.compile(r'^Waiting for you( \d+s)?$'))
         other.fill('#prompt', '!!echo kept from the model')
         other.click('#send')
         expect(other.locator('.item.shell.excluded .output')).to_have_text('kept from the model')

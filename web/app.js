@@ -509,7 +509,11 @@ function live(event) {
     }
   }
   if (event.kind === 'acp' && event.message.method === EXT + 'user_command') {
-    s.bash = event.message.params.result === undefined;
+    const p = event.message.params;
+    s.bash = p.result === undefined;
+    if (s.bash) s.handed = null;
+    // As the full screen's: a `!` command typed while no turn ran waits for the user once it ends.
+    if (p.result !== undefined && p.entryId === undefined && !s.running) s.handed = event.at || Date.now();
   }
   if (event.kind === 'acp' && event.message.params && event.message.params.update) {
     const update = event.message.params.update;
