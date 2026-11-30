@@ -206,7 +206,7 @@ details > summary::-webkit-details-marker { display: none; }
 .tool::after, .compaction::after, .sent::after, .tool > summary::before, .tool > summary::after,
   .compaction .top::before, .compaction .top::after, .sent .top::before, .sent .top::after { content: ''; height: 1.35em; background: linear-gradient(var(--edge), var(--edge)) 0 var(--rule-y) / 100% 1px no-repeat; }
 .tool::after, .compaction::after, .sent::after { display: block; }
-.tool pre { margin-block: 0; max-height: 24em; overflow: auto; color: var(--muted); }
+.tool pre { margin-block: 0; color: var(--muted); }
 .tool pre.output:empty { display: none; }
 .tool pre.output code { color: inherit; }
 .tool pre.output code:has(> span:not(.word)) { color: var(--fg); }

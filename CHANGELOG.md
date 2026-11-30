@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.111.3 — A call's preview shown whole, its note too
+
+### Fixed
+
+- A call's output is as tall as its lines, as the full screen's card: a preview whose long lines wrapped (a search's matches) passed the height the page let a card's output take (24em, about 18 rows), so its last rows and its `… (N more lines, show all)` scrolled out of sight inside the card; a whole output scrolled there too.
+
 ## 0.111.2 — A table's columns no narrower than their words
 
 ### Fixed

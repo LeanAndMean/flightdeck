@@ -126,6 +126,11 @@ CASES = {
                {'call': 'get_command', 'arguments': {'command': 'scramjet:troubleshoot', 'args': 'the cookie'}},
                {'call': 'switch_scramjet_model', 'arguments': {'provider': 'scripted', 'model': 'scripted'}}],
               [{'text': 'Done.'}]],
+    # Searches that find something, and a listing (`FILES` writes what they find).
+    'found': [[{'call': 'grep', 'arguments': {'pattern': 'line', 'path': '.'}},
+               {'call': 'find', 'arguments': {'pattern': '**/*.txt'}},
+               {'call': 'ls', 'arguments': {'path': '.'}}],
+              [{'text': 'Found.'}]],
     # A command caught while it runs, with `--wait 3`.
     'running': [[{'text': 'I will count.'}, {'call': 'bash', 'arguments': {'command': 'for i in 1 2 3 4 5 6 7 8; do echo "step $i"; sleep 1; done'}}],
                 [{'text': 'Counted.'}]],
@@ -147,6 +152,7 @@ SANDBOX = {'grant': {'mode': 'workspace-write'}}
 
 # The files each case writes into the project, by path.
 FILES = {'hunks': {'long.txt': ''.join('line %d\n' % n for n in range(1, 31))},
+         'found': {'long.txt': ''.join('line %d\n' % n for n in range(1, 31)), 'docs/a.txt': 'line 1 of a, ' + 'long enough to go past the edge of the screen ' * 3 + '\n'},
          'tools': {'long.txt': ''.join('line %d\n' % n for n in range(1, 31))},
          'local': {'.scramjet/agents/local.md': trying.REVIEWER.replace('name: reviewer', 'name: local')}}
 
