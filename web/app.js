@@ -577,13 +577,17 @@ function apply(s, event) {
   switch (event.kind) {
     case 'opened':
       s.banner = el('div', 'item banner');
-      s.view.replaceChildren(s.banner);
+      s.earlier = event.saved ? el('div', 'earlier-sessions') : null;
+      s.view.replaceChildren(...[s.banner, s.earlier].filter(Boolean));
       renderBanner(s, event.watched);
       s.queue.replaceChildren();
       s.items.clear();
       s.prompts.clear();
       s.filed = null;
-      if (s.id === current && !s.loading) readFiled(s);
+      if (s.id === current && !s.loading) {
+        readFiled(s);
+        readEarlier(s);
+      }
       if (event.configOptions) s.configOptions = event.configOptions;
       if (Array.isArray(event.contextFiles)) {
         s.contextFiles = event.contextFiles;
@@ -2361,6 +2365,7 @@ async function select(id, keepList) {
   renderControls();
   scrollDown();
   readFiled(s);
+  readEarlier(s);
 }
 
 // The session's view from the relay's history of it, once per page.
@@ -2384,7 +2389,10 @@ async function build(s) {
 }
 
 function elapsed(since) {
-  const seconds = Math.max(0, Math.floor((Date.now() - since) / 1000));
+  return lasted(Math.max(0, Math.floor((Date.now() - since) / 1000)));
+}
+
+function lasted(seconds) {
   return seconds === 0 ? '' : seconds < 60 ? ' ' + seconds + 's'
     : ' ' + Math.floor(seconds / 60) + 'm ' + String(seconds % 60).padStart(2, '0') + 's';
 }
@@ -3725,6 +3733,74 @@ async function showStatus(sessionId) {
 function firstPrompt(s) {
   const first = s.view.querySelector('.item.user, .item.sent .label');
   return first ? first.textContent.split('\n')[0].trim() : null;
+}
+
+// A next steps' chain's earlier sessions, the first first, as the full screen shows them above
+// the conversation: each a `[session]` block headed by its first prompt, when it began and how
+// long it ran. `session/list` sends no summary, so the block has none; pressed, it opens there.
+async function readEarlier(s) {
+  const box = s.earlier;
+  if (!box || box.dataset.read) return;
+  box.dataset.read = '1';
+  if (!s.chain) {
+    const rows = new Map();
+    let wanted = s.id, cursor = null;
+    const seen = new Set();
+    try {
+      do {
+        const page = await rpc('session/list', {cwd: s.cwd, ...(cursor ? {cursor} : {})});
+        for (const row of page.sessions) rows.set(row.sessionId, row);
+        while (wanted && rows.has(wanted) && !seen.has(wanted)) {
+          seen.add(wanted);
+          wanted = ((rows.get(wanted)._meta || {})[META] || {}).parentSession;
+        }
+        cursor = page.nextCursor;
+      } while (wanted && !seen.has(wanted) && cursor);
+    } catch {
+      delete box.dataset.read;
+      return;
+    }
+    const chain = [];
+    for (let at = rows.get(s.id); at; ) {
+      const parent = ((at._meta || {})[META] || {}).parentSession;
+      at = parent && rows.get(parent);
+      if (at && !chain.includes(at)) chain.unshift(at);
+      else break;
+    }
+    if (rows.has(s.id)) s.file = s.file || ((rows.get(s.id)._meta || {})[META] || {}).path || null;
+    s.chain = chain;
+  }
+  const follow = s.id === current && nearBottom();
+  box.replaceChildren(...s.chain.map((row) => earlierView(row)));
+  if (follow) scrollDown();
+}
+
+function earlierView(row) {
+  const node = el('div', 'item compaction earlier');
+  const top = el('div', 'top');
+  top.append(el('span', 'label', 'session'));
+  let heading = (row.title || 'A session without a prompt').split('\n')[0];
+  if ([...heading].length > 60) heading = [...heading].slice(0, 59).join('') + '\u2026';
+  const created = Number(/^(\d+)-/.exec(row.sessionId || '')?.[1]);
+  const ended = Date.parse(row.updatedAt);
+  if (created) {
+    heading += ' \u00B7 ' + chainClock(created, Date.now());
+    if (ended) heading += ',' + lasted(Math.max(1, Math.floor((ended - created) / 1000)));
+  }
+  const open = el('button', 'link more', 'Open this session');
+  open.type = 'button';
+  open.onclick = () => reopen({sessionId: row.sessionId, cwd: row.cwd, title: row.title || null});
+  node.append(top, el('div', 'heading', heading), open);
+  return node;
+}
+
+// The time as the full screen's `/tree` and chains give it: `14:02` today, `11/6 14:02` this year.
+function chainClock(at, now) {
+  const a = new Date(at), b = new Date(now);
+  const time = two(a.getHours()) + ':' + two(a.getMinutes());
+  if (a.toDateString() === b.toDateString()) return time;
+  const date = (a.getMonth() + 1) + '/' + a.getDate() + ' ' + time;
+  return a.getFullYear() === b.getFullYear() ? date : two(a.getFullYear() % 100) + '/' + date;
 }
 
 async function sessionFile(s) {

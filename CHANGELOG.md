@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.106.0 — A chain's earlier sessions above its conversation
+
+### Added
+
+- A session that a fresh-session next step started, reopened or followed from its file, shows each session before it in the chain above its conversation, the first first, as the full screen does: a `session` block with its first prompt, when it began and how long it ran (`Run a command · 11/6 14:02, 33m 05s`), and `Open this session` to open it. The full screen's block also holds what that session's command reported when it completed, which `scramjet acp` does not send.
+
 ## 0.105.4 — The bar's left packed onto rows as the full screen's
 
 ### Fixed

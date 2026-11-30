@@ -1875,6 +1875,25 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         saved.locator('button').click()
         expect(other.locator('#saved')).to_contain_text('None matches.')
         assert not os.path.exists(copy.replace('049', '007'))
+        # A chain's last step reopened: its earlier steps above its conversation, as the full
+        # screen's `[session]` blocks, the first first; one pressed opens that step.
+        other.fill('#saved-filter', '"1000000000049"')
+        saved.first.click()
+        earlier = other.locator('#transcript .item.earlier')
+        expect(earlier).to_have_count(2)
+        expect(earlier.locator('.label')).to_have_text(['session', 'session'])
+        expect(earlier.locator('.heading')).to_have_text([re.compile(r'^\S.* · 01/9/\d+ \d\d:\d\d, \d+m \d\ds$')] * 2)
+        assert other.locator('#transcript .item.banner + .earlier-sessions').count() == 1
+        earlier.first.evaluate('n => n.scrollIntoView()')
+        shot(other, 'chain-earlier')
+        earlier.first.locator('button').click()
+        expect(other).to_have_url(re.compile(r'/s/1000000000047-1$'))
+        expect(other.locator('#transcript .item.user').first).to_be_visible()
+        expect(earlier).to_have_count(0)
+        for n in ('047', '049'):
+            other.evaluate("id => rpc('session/close', {sessionId: id})", '1000000000%s-1' % n)
+        expect(home_rail).to_have_count(1)
+        expect(other.locator('#sessions')).to_be_visible()
         other.fill('#saved-filter', '')
         expect(saved).to_have_count(52)
         home_rail.click()
