@@ -3786,7 +3786,7 @@ function failure(error) {
   if (error.code === AUTH_REQUIRED) {
     const button = el('button', 'small', 'Sign in');
     button.type = 'button';
-    button.onclick = () => openSignIn(false);
+    button.onclick = () => openSignIn();
     node.append(' ', button);
   }
   return node;
@@ -3803,10 +3803,10 @@ function report(error) {
 }
 
 // What a sign-in or sign-out came to: beside the sessions, and in the session shown.
-function note(text) {
+function note(text, muted = true) {
   $('nav-note').replaceChildren(el('div', 'item notice', text));
   $('providers-said').textContent = text;
-  if (current) say(current, text, true);
+  if (current) say(current, text, muted);
 }
 
 function methodName(id) {
@@ -3814,13 +3814,14 @@ function methodName(id) {
   return method ? method.name : id;
 }
 
-// `/login` and `/logout`: the sign-ins the agent offers.
-async function openSignIn(out) {
-  $('signin-title').textContent = out ? 'Sign out' : 'Sign in';
+// A sign-in offered where no session is shown (a machine's place): the sign-ins and the API
+// keys over the page.
+async function openSignIn() {
+  if (current && !$('view').hidden) return loginPicker(current);
   $('signin-note').textContent = '';
   const list = $('signin-list');
   list.replaceChildren();
-  hold($('signin-pane'), !!current && !$('view').hidden);
+  hold($('signin-pane'), false);
   $('signin-pane').focus();
   try {
     authMethods = (await rpc('authMethods', {})).authMethods || [];
@@ -3828,47 +3829,107 @@ async function openSignIn(out) {
     $('signin-note').textContent = error.message;
     return;
   }
-  // `/logout` as the full screen's: only the sign-ins made, where the agent says which.
-  const offered = out ? authMethods.filter((method) => signedInTo(method) !== false) : authMethods;
   if (!authMethods.length) $('signin-note').textContent = 'This agent offers no sign-in.';
-  else if (!offered.length) $('signin-note').textContent = 'No saved sign-ins to remove.';
-  const choice = (text, description, run, mark) => {
-    const button = el('button', '', text);
+  for (const method of authMethods) {
+    const signed = signedInTo(method);
+    const button = el('button', '', method.name);
     button.type = 'button';
-    if (mark) button.append(el('span', 'dim', ' ' + mark));
-    if (description) button.append(el('span', 'reason', description));
-    button.onclick = async () => {
+    if (signed) button.append(el('span', 'dim', ' \u2713 signed in'));
+    button.append(el('span', 'reason', signed ? 'Signed in; signing in again replaces the saved sign-in' : method.description));
+    button.onclick = () => {
       closeSignIn();
-      try {
-        await run();
-      } catch (error) {
-        report(error);
-      }
+      signInTo(method).catch(report);
     };
     list.append(button);
-  };
-  for (const method of offered) {
-    if (out) {
-      choice('Sign out of ' + method.name, '', async () => {
-        await rpc('logout', {_meta: {[META]: {methodId: method.id}}});
-        note('Signed out of ' + method.name + '.');
-      });
-    } else {
-      const signed = signedInTo(method);
-      const description = signed ? 'Signed in; signing in again replaces the saved sign-in' : method.description;
-      choice(method.name, description, async () => {
-        await rpc('authenticate', {methodId: method.id});
-        note('Signing in to ' + method.name + '…');
-      }, signed ? '\u2713 signed in' : '');
-    }
   }
-  if (out && offered.length > 1) {
-    choice('Sign out of all', '', async () => {
-      await rpc('logout', {});
-      note('Signed out.');
-    });
+  await apiKeys(list, $('signin-note'), closeSignIn);
+}
+
+async function signInTo(method, enterprise) {
+  await rpc('authenticate', {methodId: method.id, ...(enterprise ? {_meta: {[META]: {enterprise}}} : {})});
+  note('Signing in to ' + method.name + '\u2026');
+}
+
+// The names Scramjet shows for its built-in providers of API keys (`providers.rs`' `BUILTIN`).
+const KEYED_NAMES = {anthropic: 'Anthropic', google: 'Google Gemini', openai: 'OpenAI', openrouter: 'OpenRouter'};
+
+function shownKey(provider) {
+  return KEYED_NAMES[provider] || provider;
+}
+
+// What `/login`'s full screen notes under a provider of API keys, by where its key comes from.
+function keyNote(entry) {
+  if (entry.key === 'saved') return 'Saved in auth.json, as logins are; entering another replaces it';
+  if (entry.key === 'variable' || entry.key === 'models.json') return 'A key saved here goes to auth.json, as logins do, and replaces models.json\'s';
+  if (entry.key === 'given') return 'Its requests carry --api-key\'s for this run; one saved here is kept for later';
+  if (KEYED_NAMES[entry.provider]) return 'Its models are offered once its API key is saved here, in auth.json, as logins are';
+  return 'Its requests carry no key. One saved here is kept in auth.json, as logins are';
+}
+
+// `/login` as the full screen's (`login.rs`): its sign-ins, the providers that take an API key
+// and local models, each under its heading, marked where made, the selected one's note under them.
+async function loginPicker(sessionId) {
+  let providers;
+  try {
+    authMethods = (await rpc('authMethods', {})).authMethods || [];
+    providers = (await rpc(EXT + 'api_keys', {}).catch(() => ({}))).providers || [];
+  } catch (error) {
+    return say(sessionId, 'Error: ' + error.message);
   }
-  if (!out) await apiKeys(list, $('signin-note'), closeSignIn);
+  const rows = [{heading: true, label: '  Subscriptions'}];
+  for (const method of authMethods) {
+    const signed = signedInTo(method) === true;
+    rows.push({label: '  ' + method.name, mark: signed ? 'logged in' : '', value: {method},
+      note: signed ? 'Logged in; logging in again replaces the saved login' : ''});
+  }
+  if (providers.length) rows.push({heading: true, label: '  API keys'});
+  for (const entry of providers) {
+    const from = entry.key === 'variable' ? 'key from ' + entry.variable : KEY_FROM[entry.key];
+    rows.push({label: '  ' + shownKey(entry.provider), mark: from || '', value: {entry}, note: keyNote(entry)});
+  }
+  rows.push({heading: true, label: '  Local models'},
+    {label: '  Ollama, llama.cpp, vLLM\u2026', value: {local: true}, note: 'Models a runtime serves here or at an address you give'});
+  openPicker(sessionId, {title: 'Log in to', keys: '\u2191\u2193 move \u00b7 Enter log in \u00b7 Esc cancel', rows,
+    visible: Math.max(Math.floor(viewRows() / 2), PICKED), choose: (value) => loggingIn(sessionId, value)});
+}
+
+function loggingIn(sessionId, {method, entry, local}) {
+  const keys = 'Enter submit \u00b7 Esc cancel';
+  if (local) return say(sessionId, 'Local models are set up only on Scramjet\'s own screen, not from Flightdeck.');
+  if (method && method.id === 'copilot') {
+    return openPicker(sessionId, {title: 'GitHub Enterprise URL or domain (empty for github.com)', keys,
+      entry: {optional: true}, choose: (typed) => signInTo(method, typed.trim())});
+  }
+  if (method) return signInTo(method);
+  const shown = shownKey(entry.provider);
+  openPicker(sessionId, {title: 'API key for ' + shown + ' (or a variable\'s name, or !command)', keys,
+    entry: {secret: true}, choose: async (typed) => {
+      const key = typed.trim();
+      try {
+        await rpc(EXT + 'set_api_key', {provider: entry.provider, key});
+      } catch (error) {
+        return say(sessionId, 'Error: ' + error.message);
+      }
+      say(sessionId, key.startsWith('!') ? '\u2713 Saved ' + shown + '\'s API key, as a command that prints it' : '\u2713 Saved the API key for ' + shown);
+    }});
+}
+
+// `/logout` as the full screen's: the sign-ins made, one of which is signed out of.
+async function logoutPicker(sessionId) {
+  try {
+    authMethods = (await rpc('authMethods', {})).authMethods || [];
+  } catch (error) {
+    return say(sessionId, 'Error: ' + error.message);
+  }
+  const made = authMethods.filter((method) => signedInTo(method) !== false);
+  if (!made.length) {
+    return say(sessionId, 'No saved logins to remove. /logout removes only what /login saved; environment variables and models.json files are unchanged.');
+  }
+  openPicker(sessionId, {title: 'Log out of', keys: '\u2191\u2193 move \u00b7 Enter log out \u00b7 Esc cancel',
+    rows: made.map((method) => ({label: method.name, value: method})), visible: PICKED, choose: async (method) => {
+      await rpc('logout', {_meta: {[META]: {methodId: method.id}}});
+      note('\u2713 Logged out of ' + method.name, false);
+    }});
 }
 
 function closeSignIn() {
@@ -3909,7 +3970,7 @@ async function apiKeys(list, told, saved) {
         await rpc(EXT + 'set_api_key', {provider: entry.provider, key});
         field.value = '';
         saved();
-        note('The API key for ' + entry.provider + ' is saved.');
+        note('\u2713 Saved the API key for ' + shownKey(entry.provider), false);
       } catch (error) {
         told.textContent = error.message;
       } finally {
@@ -3931,10 +3992,10 @@ function signedIn(event) {
   const name = methodName(event.methodId);
   if (event.result) {
     const warning = ((event.result._meta || {})[META] || {}).warning;
-    note('Signed in to ' + name + '.' + (warning ? ' ' + warning : ''));
+    note('\u2713 Logged in to ' + name + (warning ? '\nWarning: ' + warning : ''), false);
   } else if (event.error.code === -32800) {
     // The one `New code` stopped says nothing over the one it started.
-    if (!renewing.delete(event.methodId)) note('Signing in to ' + name + ' was stopped.');
+    if (!renewing.delete(event.methodId)) note('Login cancelled');
   } else {
     report(event.error);
   }
@@ -4646,8 +4707,8 @@ function typedAction(text) {
     if (sandbox.usage) return {what: sandbox.what, run: () => Promise.reject(new Error(sandbox.usage))};
     return {what: sandbox.what, run: (sessionId) => showPanel(sessionId, 'panel-sandbox', {}, sandbox.change)};
   }
-  if (/^\s*\/login\s*$/.test(text)) return {what: '/login', run: () => openSignIn(false)};
-  if (/^\s*\/logout\s*$/.test(text)) return {what: '/logout', run: () => openSignIn(true)};
+  if (/^\s*\/login\s*$/.test(text)) return {what: '/login', run: loginPicker};
+  if (/^\s*\/logout\s*$/.test(text)) return {what: '/logout', run: logoutPicker};
   if (/^\s*\/reload\s*$/.test(text)) {
     return {what: '/reload', run: async (sessionId) => {
       await rpc(EXT + 'reload', {});
@@ -4757,8 +4818,8 @@ function viewRows() {
 // A picker's rows shown at once, as `select.rs`'s `VISIBLE`.
 const PICKED = 10;
 
-// The full screen's lists for `/model` and `/effort` (`select.rs`'s `Picker`) in the message
-// box's place: the title and keys, a query's line where it searches, the rows around the
+// The full screen's lists for `/model`, `/effort`, `/login` and `/logout` (`select.rs`'s `Picker`),
+// and its text dialogs (an `entry`: the field alone), in the message box's place: the title and keys, a query's line where it searches, the rows around the
 // selected one (`›`, the current one `✓`) with headings the selection passes over, the
 // position when some are hidden, and the selected row's note.
 let picker = null;
@@ -4766,22 +4827,32 @@ let picker = null;
 function openPicker(sessionId, spec) {
   closePicker();
   picker = {...spec, sessionId, shown: [], selected: 0};
-  const searching = typeof spec.query === 'string';
+  const searching = typeof spec.query === 'string' || !!spec.entry;
   $('pick-query').hidden = !searching;
-  $('pick-search').value = searching ? spec.query : '';
+  $('pick-search').value = searching && !spec.entry ? spec.query : '';
+  $('pick-search').type = spec.entry && spec.entry.secret ? 'password' : 'text';
+  $('pick-search').setAttribute('aria-label', spec.entry ? spec.title : 'Search');
   $('pick-none').textContent = spec.none || '';
   $('pick-list').setAttribute('aria-label', spec.title);
   $('pick-list').style.maxHeight = spec.visible + 'lh';
   hold($('pick-pane'), true);
   headerLines($('pick-head'), spec.title, spec.keys);
-  pickFilter();
-  (searching && matchMedia('(pointer: fine)').matches ? $('pick-search') : $('pick-pane')).focus();
+  if (spec.entry) {
+    $('pick-list').replaceChildren();
+    for (const name of ['pick-none', 'pick-position', 'pick-note']) $(name).hidden = true;
+  } else {
+    pickFilter();
+  }
+  // A field to type in has the focus on touch too, where the keyboard it brings up is wanted.
+  (spec.entry || (searching && matchMedia('(pointer: fine)').matches) ? $('pick-search') : $('pick-pane')).focus();
 }
 
 function closePicker() {
   if (!picker) return;
   picker = null;
   $('pick-list').replaceChildren();
+  // A key typed is never kept in the page.
+  $('pick-search').value = '';
   release($('pick-pane'));
 }
 
@@ -4828,6 +4899,7 @@ function drawPicker() {
     item.setAttribute('aria-selected', String(chosen));
     item.append(el('span', 'mark', chosen ? '\u203a ' : '  '), el('span', 'label', row.label));
     if (row.current) item.append(el('span', 'current', ' \u2713'));
+    if (row.mark) item.append(el('span', 'from', ' \u2713 ' + row.mark));
     item.onmousedown = (event) => event.preventDefault();
     item.onclick = () => pickChoose(at);
     return item;
@@ -4855,14 +4927,28 @@ function pickChoose(at) {
   if (sessions.get(sessionId)) Promise.resolve(choose(row.value)).catch(report);
 }
 
+// An entry's text submitted, as the full screen's text dialog: an empty one only where it may be.
+function pickEnter() {
+  const {sessionId, choose, entry} = picker;
+  const typed = $('pick-search').value;
+  if (!typed.trim() && !entry.optional) return;
+  closePicker();
+  if (sessions.get(sessionId)) Promise.resolve(choose(typed)).catch(report);
+}
+
 new ResizeObserver(() => picker && headerLines($('pick-head'), picker.title, picker.keys)).observe($('pick-head'));
 $('pick-pane').home = $('pick-dock');
 $('pick-pane').escape = closePicker;
 $('pick-close').onclick = closePicker;
-$('pick-search').oninput = () => picker && pickFilter();
+$('pick-search').oninput = () => picker && !picker.entry && pickFilter();
 $('pick-pane').onkeydown = (event) => {
   if (!picker || event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return;
   const count = picker.shown.length;
+  if (picker.entry) {
+    if (event.key !== 'Enter' || event.target !== $('pick-search')) return;
+    event.preventDefault();
+    return pickEnter();
+  }
   if (event.key === 'Enter') {
     if (event.target.tagName === 'BUTTON') return;
     if (count) pickChoose(picker.selected);

@@ -173,9 +173,9 @@ main[hidden] { display: none; }
 #report-head { white-space: pre; overflow: hidden; text-overflow: clip; min-width: 0; }
 #report-head .keys { color: var(--dim); }
 #report-pane > .row { margin-top: 0; flex-wrap: nowrap; }
-/* `/model`'s and `/effort`'s pickers, as the full screen's selectors: a bold title, its keys muted,
+/* `/model`'s, `/effort`'s, `/login`'s and `/logout`'s pickers, and their text entries, as the full screen's selectors: a bold title, its keys muted,
    `> ` and the query, the rows (the selected bold after an accent `›`, the current one's `✓` in the
-   success color, headings bold in the headings' color a blank row below the rows above them,
+   success color, a made sign-in's mark muted, headings bold in the headings' color a blank row below the rows above them,
    kept atop while their rows scroll), then muted the position and the selected row's note. */
 #pick-head { flex: 1; min-width: 0; }
 #pick-head .line { white-space: pre; overflow: hidden; }
@@ -194,6 +194,7 @@ main[hidden] { display: none; }
 #pick-list li.chosen .label { font-weight: bold; }
 #pick-list .mark { color: var(--accent); }
 #pick-list .current { color: var(--good); }
+#pick-list .from { color: var(--dim); }
 #pick-list li.heading { color: var(--heading); font-weight: bold; cursor: default; position: sticky; top: 0; background: inherit; }
 #pick-list li.heading:not(:first-child) { margin-top: 1lh; }
 #pick-none, #pick-position { margin: 0; padding-left: 2ch; }

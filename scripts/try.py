@@ -2961,7 +2961,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
             expect(other.locator('#ask-body a')).to_have_attribute('href', 'https://sign-in.example/device')
             other.locator('#ask-buttons button', has_text='Stop signing in').click()
             expect(other.locator('#ask-pane')).to_be_hidden()
-            expect(other.locator('#nav-note')).to_contain_text('Signing in to Acme was stopped.')
+            expect(other.locator('#nav-note')).to_have_text('Login cancelled')
             other.click('#new-form button')
             other.click('#nav-note button')
             acme.click()
@@ -2978,29 +2978,58 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
             shot(other, 'sign-in-page')
             open(os.path.join(far['acme'], 'go'), 'w').close()
             expect(other.locator('#ask-pane')).to_be_hidden()
-            expect(other.locator('#nav-note')).to_contain_text('Signed in to Acme.')
+            expect(other.locator('#nav-note')).to_have_text('\u2713 Logged in to Acme')
             other.click('#new-form button')
-            # An API key, typed in a field of its own, saved there and never shown again.
+            # `/login` as the full screen's picker in the box's place: the sign-in made marked, its
+            # note under the list, and an API key typed in a field of its own, never shown again.
             other.fill('#prompt', '/login')
             other.click('#send')
-            row = other.locator('#signin-list .key-row').filter(has_text='scripted')
-            expect(row).to_contain_text('key in models.json')
-            # The sign-in made is marked, as the full screen's `/login` marks it.
-            expect(acme).to_contain_text('Acme \u2713 signed in')
-            expect(acme.locator('.reason')).to_have_text('Signed in; signing in again replaces the saved sign-in')
-            shot(other, 'api-keys')
-            row.locator('input').fill('sk-flightdeck-journey')
-            row.locator('input').press('Enter')
-            expect(other.locator('#signin-pane')).to_be_hidden()
-            expect(other.locator('.item.notice').last).to_have_text('The API key for scripted is saved.')
+            expect(other.locator('#pick-pane')).to_be_visible()
+            expect(other.locator('#pick-head')).to_have_text(re.compile(r'^Log in to\s+\u2191\u2193 move \u00b7 Enter log in \u00b7 Esc cancel$'))
+            rows = other.locator('#pick-list li')
+            expect(rows).to_have_text(['  Subscriptions', '\u203a   ChatGPT Plus/Pro (Codex Subscription)', '    GitHub Copilot',
+                                       '    Acme \u2713 logged in', '  API keys', '    scripted \u2713 key in models.json',
+                                       '    Anthropic', '    Google Gemini', '    OpenAI', '    OpenRouter',
+                                       '  Local models', '    Ollama, llama.cpp, vLLM\u2026'])
+            expect(other.locator('#pick-note')).to_be_hidden()
+            for _ in range(2):
+                other.keyboard.press('ArrowDown')
+            expect(other.locator('#pick-list li.chosen')).to_have_text('\u203a   Acme \u2713 logged in')
+            expect(other.locator('#pick-note')).to_have_text('Logged in; logging in again replaces the saved login')
+            # Copilot asks for its Enterprise server first, as the full screen does; Escape leaves it.
+            other.keyboard.press('ArrowUp')
+            other.keyboard.press('Enter')
+            expect(other.locator('#pick-head')).to_have_text(re.compile(r'^GitHub Enterprise URL or domain \(empty for github\.com\)\s+Enter submit'))
+            expect(other.locator('#pick-search')).to_be_focused()
+            other.keyboard.press('Escape')
+            expect(other.locator('#pick-pane')).to_be_hidden()
+            expect(other.locator('#prompt')).to_be_focused()
+            other.fill('#prompt', '/login')
+            other.click('#send')
+            other.locator('#pick-list li', has_text='scripted').click()
+            expect(other.locator('#pick-head')).to_have_text(re.compile(r"^API key for scripted \(or a variable's name, or !command\)\s+Enter submit \u00b7 Esc cancel$"))
+            expect(other.locator('#pick-search')).to_have_attribute('type', 'password')
+            expect(other.locator('#pick-list li')).to_have_count(0)
+            shot(other, 'api-key')
+            other.keyboard.press('Enter')
+            expect(other.locator('#pick-pane')).to_be_visible()
+            other.keyboard.type('sk-flightdeck-journey')
+            other.keyboard.press('Enter')
+            expect(other.locator('#pick-pane')).to_be_hidden()
+            expect(other.locator('.item.notice').last).to_have_text('\u2713 Saved the API key for scripted')
             auth = os.path.join(os.path.dirname(far['acme']), 'config/scramjet/auth.json')
             with open(auth, encoding='utf-8') as file:
                 assert json.load(file)['scripted']['key'] == 'sk-flightdeck-journey'
             assert 'sk-flightdeck' not in other.content()
+            assert other.locator('#pick-search').input_value() == ''
             other.fill('#prompt', '/login')
             other.click('#send')
-            expect(row).to_contain_text('key saved')
-            other.click('#signin-close')
+            expect(other.locator('#pick-list li', has_text='scripted')).to_have_text('    scripted \u2713 key saved')
+            for _ in range(3):
+                other.keyboard.press('ArrowDown')
+            expect(other.locator('#pick-note')).to_have_text('Saved in auth.json, as logins are; entering another replaces it')
+            shot(other, 'login')
+            other.click('#pick-close')
             # Its place has the sign-ins and the key too, and saves a key there.
             session_url = other.url
             other.evaluate("location.hash = '#/m/far'")
@@ -3014,7 +3043,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
             expect(key).to_contain_text('key saved')
             key.locator('input').fill('sk-flightdeck-place')
             key.locator('button').click()
-            expect(other.locator('#providers-said')).to_have_text('The API key for scripted is saved.')
+            expect(other.locator('#providers-said')).to_have_text('\u2713 Saved the API key for scripted')
             expect(key.locator('input')).to_have_value('')
             with open(auth, encoding='utf-8') as file:
                 assert json.load(file)['scripted']['key'] == 'sk-flightdeck-place'
@@ -3263,9 +3292,13 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
             # Signed out, the next prompt is refused unsent, with the sign-in offered.
             other.fill('#prompt', '/logout')
             other.click('#send')
-            expect(other.locator('#signin-list > button')).to_have_text(['Sign out of Acme'])
-            other.locator('#signin-list button', has_text='Sign out of Acme').click()
-            expect(other.locator('.item.notice').last).to_have_text('Signed out of Acme.')
+            expect(other.locator('#pick-head')).to_have_text(re.compile(r'^Log out of\s+\u2191\u2193 move \u00b7 Enter log out'))
+            expect(other.locator('#pick-list li')).to_have_text(['\u203a Acme'])
+            other.keyboard.press('Enter')
+            expect(other.locator('.item.notice').last).to_have_text('\u2713 Logged out of Acme')
+            other.fill('#prompt', '/logout')
+            other.click('#send')
+            expect(other.locator('.item.notice').last).to_have_text(re.compile(r'^No saved logins to remove\. '))
             other.fill('#prompt', 'Refused')
             other.click('#send')
             expect(other.locator('.item.failed-turn').last).to_contain_text('not logged in to Acme')

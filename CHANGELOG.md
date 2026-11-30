@@ -4,6 +4,14 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.131.0 — `/login`'s and `/logout`'s pickers
+
+### Changed
+
+- `/login` in a session opens the full screen's picker in the message box's place: the sign-ins under Subscriptions, the providers that take an API key under API keys (by Scramjet's names for them, Anthropic, Google Gemini and the others) and Local models, each marked `✓ logged in` or with where its key comes from, the selected one's note under the list; a key is typed in its own field there, hidden, and GitHub Copilot asks for an Enterprise server first (empty for github.com), as in the terminal. Local models say they are set up on Scramjet's own screen.
+- `/logout` in a session opens the full screen's `Log out of` picker of the sign-ins made, or says there are none, where it listed them as buttons with a `Sign out of all`.
+- Signing in, out and saving a key say so in the full screen's words: `✓ Logged in to NAME`, `Login cancelled`, `✓ Logged out of NAME`, `✓ Saved the API key for NAME`.
+
 ## 0.130.1 — `/system-prompt` follows a resize
 
 ### Fixed
