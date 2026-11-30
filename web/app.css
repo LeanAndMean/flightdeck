@@ -176,11 +176,12 @@ main[hidden] { display: none; }
    the text after it going on after its end, as the full screen breaks (`Wrap` in `text.rs`): before
    it a break and a gap as wide as it (`--n` columns) or the row, which the word's margin takes back,
    so the line breaks before the gap when the word does not fit; the word itself breaks anywhere.
-   Inline where a row is cut rather than wrapped. */
+   A word split across inline elements has the gap before its first piece only. Inline where a row
+   is cut rather than wrapped. */
 .word { --w: min(calc(var(--n) * 1ch), 100%); word-break: break-all; }
 .word::before { content: '\200b'; padding-left: var(--w); margin-right: calc(-1 * var(--w)); }
 .clip .word, .listed .word { word-break: normal; }
-.clip .word::before, .listed .word::before { content: none; }
+.clip .word::before, .listed .word::before, .word.joined::before { content: none; }
 /* A long session's items out of sight are not laid out, which keeps a phone's typing quick. */
 #transcript > div > .item { content-visibility: auto; contain-intrinsic-size: auto 8em; }
 .item.banner { padding-left: 0; }

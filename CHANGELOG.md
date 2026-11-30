@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.114.1 — A word split by Markdown kept whole at a row's end
+
+### Fixed
+
+- A hyphenated word split across a reply's bold, italic, code or link (`**self**-**hosted**`, ``re-`run` ``) no longer breaks after its hyphen at a row's end: it moves to the next row whole, as the full screen's, as one in plain text has since 0.110.8.
+
 ## 0.114.0 — Tab completes a path, as the full screen's
 
 ### Added

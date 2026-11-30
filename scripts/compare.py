@@ -33,6 +33,8 @@ CASES = {
     # A code line wider than the screen, and a long name with hyphens at a line's end.
     'wide': [[{'text': 'Run it so:\n\n```sh\n' + 'scramjet --model claude --effort high ' * 6 + '\n```\n\n'
                         + 'The reviewer to dispatch next for this whole change is ' * 2 + 'scramjet:command-set-explorer, then the next.'}]],
+    # Hyphenated words split across Markdown's elements.
+    'joined': [[{'text': 'Then ' + ''.join('a' * n + ' **self**-**hosted**, re-`run`-it ' for n in range(1, 12)) + 'done.'}]],
     'approve': [[{'text': 'I will list.'}, {'call': 'bash', 'arguments': {'command': 'ls -la && echo done'}}],
                 [{'text': 'Listed.'}]],
     'select': [[{'call': 'get_scramjet_user_input', 'arguments': {

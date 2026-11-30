@@ -53,6 +53,7 @@ SCRIPT = [
      {'call': 'read', 'arguments': {'path': 'docs/readme.md', 'limit': 12}}],
     [{'text': 'Second answer.\n\n- **bold** and `code`\n- [the docs](https://example.com/docs)\n\n'
                'Its file: ' + LONG_PATH + ' and after it.\n\n'
+               'Joined: ' + ''.join('a' * n + ' **self**-**hosted** and re-`run`-it ' for n in range(1, 13)) + '\n\n'
                '| Name | Note |\n|:--|--:|\n| **a** | x |\n| b \\| c | `y` |\n\n'
                '```html\n<b>not markup</b>\n  <i>' + 'a line-too-wide ' * 12 + '</i>\n```\n\n![leak](https://evil.example/pixel.png)', 'pace': 0.02}],
     [{'text': 'I see two images.'}],
@@ -1213,6 +1214,21 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
                     own: rects[0].top > before.top, after: Math.round(after.top) === Math.round(rects.at(-1).top)}
         }''')
         assert cut['rows'] > 1 and abs(cut['left']) < 1 and cut['own'] and cut['after'], cut
+        # A word split across elements kept whole too.
+        joined = answer.locator('p', has_text='Joined:').evaluate('''(p) => {
+            const groups = [];
+            for (const word of p.querySelectorAll('.word')) {
+                if (word.classList.contains('joined')) groups.at(-1).push(word);
+                else groups.push([word]);
+            }
+            return groups.filter((group) => group.length > 1).map((group) => {
+                const range = document.createRange();
+                range.setStartBefore(group[0]);
+                range.setEndAfter(group.at(-1));
+                return new Set([...range.getClientRects()].filter((rect) => rect.width).map((rect) => Math.round(rect.top))).size;
+            });
+        }''')
+        assert len(joined) == 24 and set(joined) == {1}, joined
         expect(answer.locator('th')).to_have_text(['Name', 'Note'])
         expect(answer.locator('td')).to_have_text(['a', 'x', 'b | c', 'y'])
         # Its fences as the full screen shows them, its tags colored as text, never markup.

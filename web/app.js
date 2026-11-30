@@ -67,16 +67,60 @@ function keepWords(text) {
   text.replaceWith(...parts);
 }
 
+// A word split across Markdown's inline elements (`**a**-b`, `` `x`-like ``) is kept whole the
+// same way, a `.word` around each of its pieces, the first sized for all of them.
+const INLINE = new Set(['STRONG', 'EM', 'CODE', 'A', 'DEL']);
+
+function flowOf(text) {
+  let node = text.parentElement;
+  while (node && INLINE.has(node.tagName)) node = node.parentElement;
+  return node;
+}
+
+function joinWords(texts) {
+  texts = texts.filter((text) => text.data && !text.parentElement.closest('.word, textarea, input, [contenteditable]'));
+  const joins = (k) => /\S$/.test(texts[k].data) && /^\S/.test(texts[k + 1].data) && flowOf(texts[k]) === flowOf(texts[k + 1]);
+  const words = [];
+  for (let k = 0; k + 1 < texts.length; k++) {
+    if (!joins(k)) continue;
+    const pieces = [[texts[k], /\S+$/.exec(texts[k].data).index, texts[k].data.length]];
+    for (k++; ; k++) {
+      const data = texts[k].data, space = data.search(/\s/);
+      pieces.push([texts[k], 0, space < 0 ? data.length : space]);
+      if (space >= 0 || k + 1 >= texts.length || !joins(k)) break;
+    }
+    k--;
+    const whole = pieces.map(([text, from, to]) => text.data.slice(from, to)).join('');
+    if (/[-?\u2010-\u2014]\S/.test(whole)) words.push({pieces, length: [...whole].length});
+  }
+  // From the end, so a text split keeps the offsets of the pieces before it.
+  for (const {pieces, length} of words.reverse()) {
+    pieces.reverse().forEach(([text, from, to], at) => {
+      if (to < text.data.length) text.splitText(to);
+      const piece = from > 0 ? text.splitText(from) : text;
+      const word = el('span', at === pieces.length - 1 ? 'word' : 'word joined');
+      if (at === pieces.length - 1) word.style.setProperty('--n', length);
+      piece.replaceWith(word);
+      word.append(piece);
+    });
+  }
+}
+
+function textsIn(node) {
+  const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+  const texts = [];
+  while (walker.nextNode()) texts.push(walker.currentNode);
+  return texts;
+}
+
 const wording = new MutationObserver((records) => {
   for (const record of records) {
     if (record.type === 'characterData') keepWords(record.target);
     for (const added of record.addedNodes) {
       if (added.nodeType === Node.TEXT_NODE) keepWords(added);
       else if (added.nodeType === Node.ELEMENT_NODE && !added.classList.contains('word')) {
-        const walker = document.createTreeWalker(added, NodeFilter.SHOW_TEXT);
-        const texts = [];
-        while (walker.nextNode()) texts.push(walker.currentNode);
-        texts.forEach(keepWords);
+        joinWords(textsIn(added));
+        textsIn(added).forEach(keepWords);
       }
     }
   }
