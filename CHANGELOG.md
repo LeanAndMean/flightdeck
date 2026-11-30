@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.128.2 — The built-ins' messages in the full screen's words
+
+### Fixed
+
+- `/rename`, `/model`, `/reload`, `/copy`, `/export` and `/autopilot` say what they did in the full screen's words (`Session name set: NAME`, `✓ Model set to MODEL`, `Session exported to: PATH`), dim where it draws them muted and in the text's color where it does not, as `/effort`'s and errors such as `Usage: /rename <name>` now are. `/rename` alone says its usage rather than failing.
+
 ## 0.128.1 — A prompt taken back leaves the rail's line as before it
 
 ### Fixed

@@ -3795,7 +3795,7 @@ function report(error) {
 function note(text) {
   $('nav-note').replaceChildren(el('div', 'item notice', text));
   $('providers-said').textContent = text;
-  if (current) say(current, text);
+  if (current) say(current, text, true);
 }
 
 function methodName(id) {
@@ -4596,8 +4596,11 @@ function typedAction(text) {
   const rename = /^\s*\/(?:rename|name)(?:\s+([\s\S]*))?$/.exec(text);
   if (rename) {
     const name = (rename[1] || '').trim();
-    if (!name) return {what: '/rename', run: () => Promise.reject(new Error('Give the new name: /rename <name>'))};
-    return {what: '/rename', run: (sessionId) => rpc(EXT + 'rename', {sessionId, name})};
+    if (!name) return {what: '/rename', run: (sessionId) => say(sessionId, 'Usage: /rename <name>')};
+    return {what: '/rename', run: async (sessionId) => {
+      await rpc(EXT + 'rename', {sessionId, name});
+      say(sessionId, 'Session name set: ' + name, true);
+    }};
   }
   const exported = /^\s*\/export(?:\s+([\s\S]*))?$/.exec(text);
   if (exported) {
@@ -4609,7 +4612,7 @@ function typedAction(text) {
       const replies = sessions.get(sessionId).view.querySelectorAll('.item.agent');
       if (!replies.length) return say(sessionId, 'No agent messages to copy yet.');
       await copyText(replies[replies.length - 1].raw);
-      say(sessionId, 'Copied the last agent message.');
+      say(sessionId, 'Copied last agent message to clipboard', true);
     }};
   }
   const mcp = /^\s*\/mcp(?:\s+(\S+)(?:\s+(\S+))?)?\s*$/.exec(text);
@@ -4632,7 +4635,7 @@ function typedAction(text) {
     return {what: '/reload', run: async (sessionId) => {
       await rpc(EXT + 'reload', {});
       sessions.get(sessionId).mcpNames = null;
-      say(sessionId, 'Settings, command sets and models read again.');
+      say(sessionId, 'Reloaded settings, providers, command sets, agents, skills and context files', true);
     }};
   }
   const model = /^\s*\/model(?:\s+([\s\S]*))?$/.exec(text);
@@ -4674,7 +4677,7 @@ function set(s, option, value) {
 async function chooseModel(sessionId, wanted) {
   const s = sessions.get(sessionId);
   const models = option(s, 'model');
-  if (!models) return say(sessionId, 'No model to choose yet.');
+  if (!models) return say(sessionId, 'No provider offers any model');
   if (!wanted) {
     const select = $('options').querySelector('select');
     if (select) select.focus();
@@ -4694,8 +4697,9 @@ async function chooseModel(sessionId, wanted) {
   if (found.length > 1) {
     return say(sessionId, wanted + ' matches ' + found.map((choice) => choice.value).join(', ') + '. Give one of them.');
   }
-  await set(s, models, found[0].value);
-  say(sessionId, 'Model: ' + found[0].value);
+  const result = await set(s, models, found[0].value);
+  if (result && result.configOptions) s.configOptions = result.configOptions;
+  say(sessionId, '\u2713 Model set to ' + openingModel(s));
 }
 
 // `/effort [LEVEL]` as the full screen's, saved as the default by `thought_level`; alone, the
@@ -4729,10 +4733,10 @@ async function setAutopilot(sessionId, wanted) {
   const word = wanted.toLowerCase();
   if (word === 'on' || word === 'off') {
     await set(s, autopilot, autopilot.type === 'boolean' ? word === 'on' : word);
-    return say(sessionId, 'Autopilot is ' + word + '.');
+    return say(sessionId, 'Autopilot is ' + word, true);
   }
   if (word && word !== 'status') return say(sessionId, 'Usage: /autopilot on|off|status');
-  say(sessionId, 'Autopilot is ' + shown(autopilot) + '.');
+  say(sessionId, 'Autopilot is ' + shown(autopilot), true);
 }
 
 // What an option is set to, as its choice is named.
@@ -5174,10 +5178,11 @@ function plain(error) {
   return {...error, message: refused[1] + ' runs only on Scramjet\'s own screen, not from Flightdeck.'};
 }
 
-function say(sessionId, text) {
+// The full screen's `say`, in the text's color, or with `muted` its `say_styled(MUTED)`.
+function say(sessionId, text, muted = false) {
   const s = sessions.get(sessionId);
   if (!s) return;
-  s.view.append(el('div', 'item notice', text));
+  s.view.append(el('div', muted ? 'item notice' : 'item notice said', text));
   if (sessionId === current) scrollDown();
 }
 
@@ -5186,10 +5191,10 @@ function say(sessionId, text) {
 async function exportSession(sessionId, path) {
   if (path) {
     const result = await rpc(EXT + 'export_html', {sessionId, path});
-    return say(sessionId, result.path ? 'Exported to ' + result.path : 'Nothing to export yet.');
+    return result.path ? say(sessionId, 'Session exported to: ' + result.path, true) : say(sessionId, 'Nothing to export yet');
   }
   const result = await rpc(EXT + 'export_html', {sessionId});
-  if (result.html == null) return say(sessionId, 'Nothing to export yet.');
+  if (result.html == null) return say(sessionId, 'Nothing to export yet');
   const url = URL.createObjectURL(new Blob([result.html], {type: 'text/html'}));
   const link = el('a');
   link.href = url;
@@ -5198,7 +5203,7 @@ async function exportSession(sessionId, path) {
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
-  say(sessionId, 'Downloaded ' + result.name);
+  say(sessionId, 'Session exported to: ' + result.name + ' (downloaded)', true);
 }
 
 // The conversation's tree as the full screen's `/tree` draws it: a chain in one column, each
@@ -6964,7 +6969,7 @@ function cycleLevel() {
   const levels = s && option(s, 'thought_level');
   if (!s || s.watched !== null || !levels) return;
   const all = choices(levels).map((choice) => choice.value).filter((value) => value !== 'default');
-  if (!all.length) return say(s.id, 'Current model does not support thinking');
+  if (!all.length) return say(s.id, 'Current model does not support thinking', true);
   // During a turn the level waits for its next pause, so presses advance from the last one sent.
   const at = all.indexOf(s.nextLevel !== undefined ? s.nextLevel : levels.currentValue);
   const level = all[at < 0 ? 0 : (at + 1) % all.length];

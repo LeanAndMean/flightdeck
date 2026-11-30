@@ -289,8 +289,8 @@ details > summary::-webkit-details-marker { display: none; }
 .diff .del .changed { color: var(--card, var(--tool)); background: var(--bad); }
 .diff .add .changed { color: var(--card, var(--tool)); background: var(--good); }
 .notice { color: var(--dim); }
-/* `/hotkeys` and `/status` are the full screen's `say`, in the text's color where a notice is dim. */
-.hotkeys, .session-info { color: var(--fg); }
+/* `/hotkeys`, `/status` and the page's `say` are the full screen's `say`, in the text's color where a notice is dim. */
+.hotkeys, .session-info, .notice.said { color: var(--fg); }
 /* `/hotkeys` as the full screen prints it: bold headings, each section's keys in a column. */
 .hotkeys .heading { font-weight: bold; margin-top: 1.35em; }
 .hotkeys .heading:first-child { margin-top: 0; }

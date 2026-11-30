@@ -186,6 +186,9 @@ CASES = {
                [{'text': 'Found it.'}]],
     'command': [[{'text': 'Nothing looks wrong.'}, {'call': 'handoff', 'arguments': {
         'status': 'completed', 'summary': 'Looked.'}}]],
+    'freetext': [[{'text': 'I need to know.'}, {'call': 'get_scramjet_user_input', 'arguments': {
+        'type': 'freetext', 'message': 'Which change do you mean?'}}], [{'text': 'Ok.'}]],
+    'notices': [[{'text': 'Ready.'}]],
 }
 
 # What each side types first, `%s` its key; `Go %s` where a case has none.
@@ -210,7 +213,7 @@ FILES = {'hunks': {'long.txt': ''.join('line %d\n' % n for n in range(1, 31))},
 
 # What each side sends after the case's prompt, each `--wait` seconds after the last: a key as `(KEY,)`,
 # or `(TMUX, PLAYWRIGHT)` where their names differ.
-THEN = {'compact': ['/compact'], 'status': ['/status'], 'usage': ['/usage'], 'servers': ['/mcp'], 'hotkeys': ['/hotkeys'], 'system': ['/system-prompt'], 'cancel': [('Escape',)], 'takeback': [('Escape',)], 'queue': ['Also count the words.'], 'tree': ['Which is last?', '/tree'], 'command': ['!echo seen', '!!echo unseen'],
+THEN = {'notices': ['/name Notes', '/model scripted/scripted', '/reload', '/export', '/copy', '/nothing'], 'compact': ['/compact'], 'status': ['/status'], 'usage': ['/usage'], 'servers': ['/mcp'], 'hotkeys': ['/hotkeys'], 'system': ['/system-prompt'], 'cancel': [('Escape',)], 'takeback': [('Escape',)], 'queue': ['Also count the words.'], 'tree': ['Which is last?', '/tree'], 'command': ['!echo seen', '!!echo unseen'],
         'bang': ["!printf '%s\\n    %s\\n\\t%s\\nshort\\n' \"$(seq -s ' ' 1 60)\" \"an indented line $(seq -s ' ' 1 40)\" 'a tabbed line that goes on and on past the edge of the screen'; exit 2"]}
 THEN['bangall'] = THEN['bang'] + [('C-o', 'Control+o')]
 CASES['commentall'] = CASES['comment']

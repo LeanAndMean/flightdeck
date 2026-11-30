@@ -1329,7 +1329,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.evaluate("navigator.clipboard.writeText('')")
         other.fill('#prompt', '/copy')
         other.click('#send')
-        expect(other.locator('.item.notice').last).to_have_text('Copied the last agent message.')
+        expect(other.locator('.item.notice').last).to_have_text('Copied last agent message to clipboard')
         assert clipboard() == SCRIPT[4][0]['text'], clipboard()
         # Ctrl+Q as the full screen's: a reply selected whole quoted as its markdown on a line of
         # its own, part of one as shown; copied too, and the browser's Ctrl+Z takes it back.
@@ -1803,10 +1803,16 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         # /rename, /export as a download and as a file on the machine, /reload.
         other.fill('#prompt', '/rename')
         other.click('#send')
-        expect(other.locator('.item.failed-turn').last).to_contain_text('/rename <name>')
+        # The full screen's words, in the text's color for its `say` and dim for its muted ones.
+        expect(other.locator('.item.notice').last).to_have_text('Usage: /rename <name>')
+        expect(other.locator('.item.notice').last).to_have_class(re.compile(r'\bsaid\b'))
         other.fill('#prompt', '/rename renamed copy')
         other.click('#send')
         expect(other.locator('#title')).to_have_text('renamed copy')
+        expect(other.locator('.item.notice').last).to_have_text('Session name set: renamed copy')
+        assert other.evaluate("(() => { const notes = document.querySelectorAll('#transcript .item.notice');"
+                              " const [plain, muted] = [notes[notes.length - 2], notes[notes.length - 1]];"
+                              " return getComputedStyle(plain).color !== getComputedStyle(muted).color; })()"), 'weights'
         expect(home_rail.first).to_contain_text('renamed copy')
         with other.expect_download() as downloaded:
             other.fill('#prompt', '/export')
@@ -1817,16 +1823,17 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
             html = file.read()
         assert '<html' in html and 'Run a command' in html, html[:200]
         assert not glob.glob(os.path.join(tempfile.gettempdir(), 'flightdeck-export-*'))
-        expect(other.locator('.item.notice').last).to_contain_text('Downloaded scramjet-session-')
+        expect(other.locator('.item.notice').last).to_have_text(re.compile(r'^Session exported to: scramjet-session-\S+\.html \(downloaded\)$'))
         other.fill('#prompt', '/export exported.html')
         other.click('#send')
         expect(other.locator('.item.notice').last).to_contain_text('exported.html')
-        written = other.locator('.item.notice').last.text_content().removeprefix('Exported to ')
+        written = other.locator('.item.notice').last.text_content().removeprefix('Session exported to: ')
         assert os.path.isfile(written), written
         os.remove(written)
         other.fill('#prompt', '/reload')
         other.click('#send')
-        expect(other.locator('.item.notice').last).to_contain_text('read again')
+        expect(other.locator('.item.notice').last).to_have_text(
+            'Reloaded settings, providers, command sets, agents, skills and context files')
         shot(other, 'renamed-exported')
         # /status, /model and /autopilot run in the page; the agent's own screen's others are named so.
         other.fill('#prompt', '/status')
@@ -1848,7 +1855,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('.item.notice').last).to_have_text('No model matches nope.')
         other.fill('#prompt', '/model Scripted model')
         other.click('#send')
-        expect(other.locator('.item.notice').last).to_have_text('Model: scripted/scripted')
+        expect(other.locator('.item.notice').last).to_have_text('\u2713 Model set to scripted')
         # /hotkeys (and /help) list the page's own keys, as the full screen prints its list; an
         # alias typed in full lists its command first, and Enter on the list sends it.
         other.fill('#prompt', '')
@@ -1995,7 +2002,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         model.select_option('scripted/scripted')
         other.fill('#prompt', '/autopilot on')
         other.click('#send')
-        expect(other.locator('.item.notice').last).to_have_text('Autopilot is on.')
+        expect(other.locator('.item.notice').last).to_have_text('Autopilot is on')
         expect(other.locator('#place-autopilot input[type=checkbox]')).to_be_checked()
         other.fill('#prompt', '/autopilot off')
         other.click('#send')
