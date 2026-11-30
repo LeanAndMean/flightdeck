@@ -200,6 +200,17 @@
   </div>
 </dialog>
 
+<dialog id="pick-dock">
+  <div id="pick-pane" class="pane" tabindex="-1">
+    <div class="row"><div id="pick-head"></div><button id="pick-close" type="button">Cancel</button></div>
+    <div class="row" id="pick-query"><span class="t-mark">&gt;</span><input id="pick-search" aria-label="Search" spellcheck="false" autocomplete="off"></div>
+    <ul id="pick-list" role="listbox"></ul>
+    <p id="pick-none" class="reason" hidden></p>
+    <p id="pick-position" class="reason" hidden></p>
+    <p id="pick-note" class="reason" hidden></p>
+  </div>
+</dialog>
+
 <dialog id="report-dock">
   <div id="report-pane" class="pane" tabindex="-1">
     <div class="row"><span id="report-head"><b id="report-title"></b>  <span class="keys">↑↓ PgUp/PgDn scroll · Esc close</span></span>

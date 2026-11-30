@@ -4,6 +4,13 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.130.0 — `/model`'s and `/effort`'s pickers
+
+### Changed
+
+- `/model` alone, and Ctrl+L, open the full screen's model picker in the message box's place: the models under their provider's heading, the current one marked `✓`, the selected one's name under the list, a query typed to search them, Enter choosing and Escape or Cancel leaving it; `/model NAME` sets the model whose `provider/id` or id it is, and otherwise opens the picker searching for it, where it named the model by its name or a part of it, or said none or several matched.
+- `/effort` alone opens the full screen's thinking-level picker, the current level marked, where it said the level and focused the footer's list.
+
 ## 0.129.1 — The message box's mark as the full screen's
 
 ### Fixed

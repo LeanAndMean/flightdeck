@@ -1858,10 +1858,61 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(status).to_contain_text(re.compile(r'\nCost\nTotal: unknown'), use_inner_text=True)
         assert other.evaluate("[dollars(0.5, true, 3), dollars(0.5, false, 3), dollars(0, true, 3), spent(0.5, true)]") == \
             ['$0.500+?', '$0.500', None, '$0.5000 + unknown'], 'dollars'
+        # /model as the full screen's: one named exactly is set; otherwise its picker opens in the
+        # box's place, the models under their provider, the current one marked, the selected one's
+        # name under them, searched with what was typed.
+        notices = other.locator('.item.notice').count()
+        other.fill('#prompt', '/model')
+        other.click('#send')
+        picked = other.locator('#pick-list li')
+        expect(other.locator('#pick-head')).to_have_text('Select model  \u2191\u2193 move \u00b7 Enter select \u00b7 Esc cancel')
+        expect(other.locator('#prompt')).to_be_hidden()
+        expect(picked).to_have_text(['  scripted', '\u203a   scripted \u2713', '    thinker', '    small'])
+        expect(other.locator('#pick-note')).to_have_text('Scripted model')
+        expect(other.locator('#pick-search')).to_be_focused()
+        other.keyboard.press('ArrowUp')
+        expect(picked.nth(3)).to_have_class('chosen')
+        expect(other.locator('#pick-note')).to_have_text('Small window')
+        other.keyboard.press('ArrowDown')
+        expect(picked.nth(1)).to_have_class('chosen')
+        other.keyboard.type('thin')
+        expect(picked).to_have_text(['  scripted', '\u203a   thinker'])
+        expect(other.locator('#pick-note')).to_have_text('Thinking model')
+        shot(other, 'model-picker')
+        other.keyboard.press('Escape')
+        expect(other.locator('#pick-pane')).to_be_hidden()
+        expect(other.locator('#prompt')).to_be_focused()
+        assert other.locator('.item.notice').count() == notices, 'a cancelled pick said something'
+        # A list longer than its rows scrolls, its position shown, a heading kept atop its rows.
+        other.evaluate("""openPicker(current, {title: 'Long', keys: 'Esc cancel', visible: 10, query: '', choose: () => {},
+          rows: ['a', 'b'].flatMap((g) => [{heading: true, label: '  ' + g},
+            ...Array.from({length: 15}, (_, n) => ({label: '  ' + g + n, value: g + n, text: haystack(g + n, 2)}))])})""")
+        expect(other.locator('#pick-position')).to_have_text('(1/30)')
+        other.keyboard.press('PageDown')
+        expect(other.locator('#pick-position')).to_have_text('(11/30)')
+        for _ in range(3):
+            other.keyboard.press('PageDown')
+        expect(other.locator('#pick-position')).to_have_text('(30/30)')
+        top = other.evaluate("[document.querySelector('#pick-list').getBoundingClientRect().top,"
+                             " document.querySelectorAll('#pick-list li.heading')[1].getBoundingClientRect().top]")
+        assert abs(top[0] - top[1]) < 1, top
+        other.keyboard.press('ArrowDown')
+        expect(other.locator('#pick-position')).to_have_text('(1/30)')
+        other.keyboard.press('Escape')
+        expect(other.locator('#pick-pane')).to_be_hidden()
         other.fill('#prompt', '/model nope')
         other.click('#send')
-        expect(other.locator('.item.notice').last).to_have_text('No model matches nope.')
-        other.fill('#prompt', '/model Scripted model')
+        expect(other.locator('#pick-search')).to_have_value('nope')
+        expect(picked).to_have_count(0)
+        expect(other.locator('#pick-none')).to_have_text('No matching models')
+        other.click('#pick-close')
+        expect(other.locator('#prompt')).to_be_visible()
+        other.fill('#prompt', '/model smal')
+        other.click('#send')
+        expect(picked).to_have_text(['  scripted', '\u203a   small'])
+        other.keyboard.press('Enter')
+        expect(other.locator('.item.notice').last).to_have_text(re.compile(r'^\u2713 Model set to small\b'))
+        other.fill('#prompt', '/model scripted/scripted')
         other.click('#send')
         expect(other.locator('.item.notice').last).to_have_text('\u2713 Model set to scripted')
         # /hotkeys (and /help) list the page's own keys, as the full screen prints its list; an
@@ -1926,8 +1977,10 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('.item.notice').last).to_have_text('Current model does not support thinking')
         other.keyboard.press('Control+l')
         model = other.locator('#options select[data-option=model]')
-        expect(model).to_be_focused()
-        model.select_option('scripted/thinker')
+        expect(other.locator('#pick-head b')).to_have_text('Select model')
+        other.keyboard.type('thinker')
+        other.keyboard.press('Enter')
+        expect(model).to_have_value('scripted/thinker')
         level = other.locator('#options select[data-option=thought_level]')
         expect(level.locator('option')).to_have_count(5)
         levels = level.evaluate('s => [...s.options].map(o => o.value)')
@@ -1971,13 +2024,19 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
             other.click('#send')
             expect(other.locator('.item.notice').last).to_have_text('Thinking level: ' + word)
             expect(level).to_have_value(value)
+        # Alone, its picker, the current level marked, saying nothing once chosen.
+        notices = other.locator('.item.notice').count()
         other.fill('#prompt', '/effort')
         other.click('#send')
-        expect(other.locator('.item.notice').last).to_have_text(
-            'Thinking level: high; scripted/thinker takes ' + named + ': /effort LEVEL')
-        expect(level).to_be_focused()
-        level.select_option(levels[at])
+        expect(other.locator('#pick-head')).to_have_text('Thinking level  \u2191\u2193 move \u00b7 Enter select \u00b7 Esc back')
+        expect(other.locator('#pick-query')).to_be_hidden()
+        expect(picked).to_have_text(['  off', '  minimal', '  low', '  medium', '\u203a high \u2713'])
+        expect(other.locator('#pick-note')).to_be_hidden()
+        shot(other, 'level-picker')
+        picked.nth(at).click()
+        expect(other.locator('#pick-pane')).to_be_hidden()
         expect(level).to_have_value(levels[at])
+        assert other.locator('.item.notice').count() == notices, 'a pick said something'
         model.select_option('scripted/scripted')
         # A model without levels names none, as the full screen's bar.
         expect(level).to_have_count(0)

@@ -173,6 +173,32 @@ main[hidden] { display: none; }
 #report-head { white-space: pre; overflow: hidden; text-overflow: clip; min-width: 0; }
 #report-head .keys { color: var(--dim); }
 #report-pane > .row { margin-top: 0; flex-wrap: nowrap; }
+/* `/model`'s and `/effort`'s pickers, as the full screen's selectors: a bold title, its keys muted,
+   `> ` and the query, the rows (the selected bold after an accent `›`, the current one's `✓` in the
+   success color, headings bold in the headings' color a blank row below the rows above them,
+   kept atop while their rows scroll), then muted the position and the selected row's note. */
+#pick-head { flex: 1; min-width: 0; }
+#pick-head .line { white-space: pre; overflow: hidden; }
+#pick-pane > .row { align-items: flex-start; }
+#pick-head .keys, #pick-none, #pick-position, #pick-note { color: var(--dim); }
+#pick-pane > .row { margin-top: 0; flex-wrap: nowrap; }
+#pick-query { align-items: center; gap: 0; margin: 0; }
+#pick-query[hidden] { display: none; }
+#pick-query .t-mark { white-space: pre; }
+#pick-query .t-mark::after { content: ' '; }
+#pick-search { flex: 1; min-width: 0; border: 0; padding: 0; min-height: 0; background: transparent; }
+#pick-search:focus-visible { outline: none; }
+#pick-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; position: relative; background: var(--bg); }
+#held[data-bottom=composer] #pick-list { background: var(--user); }
+#pick-list li { white-space: pre; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+#pick-list li.chosen .label { font-weight: bold; }
+#pick-list .mark { color: var(--accent); }
+#pick-list .current { color: var(--good); }
+#pick-list li.heading { color: var(--heading); font-weight: bold; cursor: default; position: sticky; top: 0; background: inherit; }
+#pick-list li.heading:not(:first-child) { margin-top: 1lh; }
+#pick-none, #pick-position { margin: 0; padding-left: 2ch; }
+#pick-note { margin: 1lh 0 0; padding-left: 2ch; white-space: pre-wrap; }
+#held:is([data-bottom=pi], [data-bottom=bar]) > #pick-pane { border-top: 0; }
 /* As Scramjet's tinted look: blocks a blank line apart, a mark in the first column (`✦` before a
    reply, `!` before a warning) and text from the third; a prompt, a call and a message of the
    harness's own filled with their background, between rules inset a column in the color of what

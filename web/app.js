@@ -4690,37 +4690,202 @@ function set(s, option, value) {
   return rpc('session/set_config_option', {sessionId: s.id, configId: option.id, value});
 }
 
-// `/model NAME`: its full reference, else its id or name alone, else the only one containing it.
+// The providers' names Scramjet shows for its sign-ins (`login.rs`'s `LOGINS`).
+const PROVIDER_NAMES = {'openai-codex': 'ChatGPT Plus/Pro (Codex Subscription)', 'github-copilot': 'GitHub Copilot'};
+
+// The session's models, each with its provider and id, under their provider's group as
+// `scramjet acp` sends them; ungrouped ones' provider read from their `provider/id`.
+function modelEntries(models) {
+  return (models.options || []).flatMap((entry) => {
+    if (entry.group === undefined) {
+      const slash = entry.value.indexOf('/');
+      return [{...entry, provider: slash < 0 ? '' : entry.value.slice(0, slash), id: entry.value.slice(slash + 1), group: null}];
+    }
+    const provider = entry.group === '_none' ? '' : entry.group;
+    return (entry.options || []).map((model) => ({...model, provider, group: entry,
+      id: provider && model.value.startsWith(provider + '/') ? model.value.slice(provider.length + 1) : model.value}));
+  });
+}
+
+// As the full screen's `exact`: the model whose `provider/id` is `wanted`, else the only one whose id it is.
+function exactModel(wanted, entries) {
+  const lower = wanted.trim().toLowerCase();
+  if (!lower) return null;
+  const only = (found) => found.length === 1 ? found[0] : null;
+  const canonical = entries.filter((entry) => entry.provider && (entry.provider + '/' + entry.id).toLowerCase() === lower);
+  if (canonical.length) return only(canonical);
+  return only(entries.filter((entry) => entry.id.toLowerCase() === lower));
+}
+
+// `/model NAME` sets the model it names exactly; otherwise the full screen's picker opens with
+// it as the query (`scope.rs`'s `pick_model`): the models under their providers' headings, each
+// one's name under the list, the matches kept in order under theirs, the best selected.
 async function chooseModel(sessionId, wanted) {
   const s = sessions.get(sessionId);
   const models = option(s, 'model');
   if (!models) return say(sessionId, 'No provider offers any model');
-  if (!wanted) {
-    const select = $('options').querySelector('select');
-    if (select) select.focus();
-    return say(sessionId, 'Model: ' + shown(models) + '. Choose another below the conversation, or type /model and its name.');
+  const entries = modelEntries(models);
+  const setTo = async (value) => {
+    const result = await set(s, models, value);
+    if (result && result.configOptions) s.configOptions = result.configOptions;
+    say(sessionId, '\u2713 Model set to ' + openingModel(s));
+  };
+  const found = exactModel(wanted, entries);
+  if (found) return setTo(found.value);
+  const rows = [];
+  let group = null;
+  for (const entry of entries) {
+    if (entry.group && entry.group !== group) {
+      group = entry.group;
+      rows.push({heading: true, label: '  ' + (PROVIDER_NAMES[entry.provider] || entry.provider)});
+    }
+    const name = PROVIDER_NAMES[entry.provider] || '';
+    const text = entry.id + ' ' + entry.provider + ' ' + name;
+    rows.push({label: (entry.group ? '  ' : '') + entry.id, note: entry.name || entry.id, value: entry.value,
+      current: entry.value === models.currentValue, text: haystack(text, [...text].length)});
   }
-  const all = choices(models);
-  const lower = wanted.toLowerCase();
-  let found = all.filter((choice) => choice.value.toLowerCase() === lower);
-  if (!found.length) {
-    found = all.filter((choice) => choice.value.split('/').pop().toLowerCase() === lower ||
-      choice.name.toLowerCase() === lower);
-  }
-  if (!found.length) {
-    found = all.filter((choice) => (choice.value + '\n' + choice.name).toLowerCase().includes(lower));
-  }
-  if (!found.length) return say(sessionId, 'No model matches ' + wanted + '.');
-  if (found.length > 1) {
-    return say(sessionId, wanted + ' matches ' + found.map((choice) => choice.value).join(', ') + '. Give one of them.');
-  }
-  const result = await set(s, models, found[0].value);
-  if (result && result.configOptions) s.configOptions = result.configOptions;
-  say(sessionId, '\u2713 Model set to ' + openingModel(s));
+  openPicker(sessionId, {title: 'Select model', keys: '\u2191\u2193 move \u00b7 Enter select \u00b7 Esc cancel', rows,
+    query: wanted, none: 'No matching models', visible: Math.max(Math.floor(viewRows() / 2), PICKED), choose: setTo});
 }
 
-// `/effort [LEVEL]` as the full screen's, saved as the default by `thought_level`; alone, the
-// footer's level list focused in place of the full screen's picker.
+// The rows the session's view holds, as the terminal's height is for the full screen.
+function viewRows() {
+  const height = parseFloat(getComputedStyle($('transcript')).lineHeight) || 20;
+  return Math.floor($('view').clientHeight / height);
+}
+
+// A picker's rows shown at once, as `select.rs`'s `VISIBLE`.
+const PICKED = 10;
+
+// The full screen's lists for `/model` and `/effort` (`select.rs`'s `Picker`) in the message
+// box's place: the title and keys, a query's line where it searches, the rows around the
+// selected one (`›`, the current one `✓`) with headings the selection passes over, the
+// position when some are hidden, and the selected row's note.
+let picker = null;
+
+function openPicker(sessionId, spec) {
+  closePicker();
+  picker = {...spec, sessionId, shown: [], selected: 0};
+  const searching = typeof spec.query === 'string';
+  $('pick-query').hidden = !searching;
+  $('pick-search').value = searching ? spec.query : '';
+  $('pick-none').textContent = spec.none || '';
+  $('pick-list').setAttribute('aria-label', spec.title);
+  $('pick-list').style.maxHeight = spec.visible + 'lh';
+  hold($('pick-pane'), true);
+  headerLines($('pick-head'), spec.title, spec.keys);
+  pickFilter();
+  (searching && matchMedia('(pointer: fine)').matches ? $('pick-search') : $('pick-pane')).focus();
+}
+
+function closePicker() {
+  if (!picker) return;
+  picker = null;
+  $('pick-list').replaceChildren();
+  release($('pick-pane'));
+}
+
+// As `List::filter`: no query shows every row, the current one selected; a query the rows it
+// matches, each under its heading in their order, its best match selected.
+function pickFilter() {
+  const rows = picker.rows;
+  const tokens = $('pick-query').hidden ? [] : searchTokens($('pick-search').value);
+  if (!tokens.length) {
+    picker.shown = rows.map((_, index) => index);
+    picker.selected = Math.max(rows.findIndex((row) => row.current), 0);
+  } else {
+    const best = searchRows(tokens, rows.map((row) => row.text || haystack('', 0))).filter((index) => !rows[index].heading);
+    const shown = [];
+    for (const index of [...best].sort((a, b) => a - b)) {
+      let above = index - 1;
+      while (above >= 0 && !rows[above].heading) above -= 1;
+      if (above >= 0 && !shown.includes(above)) shown.push(above);
+      shown.push(index);
+    }
+    picker.shown = shown;
+    picker.selected = best.length ? shown.indexOf(best[0]) : 0;
+  }
+  pickSettle(1);
+  drawPicker();
+}
+
+// Off a heading, moving `by`'s way, as `List::settle`.
+function pickSettle(by) {
+  const count = picker.shown.length;
+  for (let tries = 0; tries < count && picker.rows[picker.shown[picker.selected]].heading; tries += 1) {
+    picker.selected = (picker.selected + by + count) % count;
+  }
+}
+
+function drawPicker() {
+  const list = $('pick-list');
+  const items = picker.shown.map((index, at) => {
+    const row = picker.rows[index];
+    if (row.heading) return el('li', 'heading', row.label);
+    const chosen = at === picker.selected;
+    const item = el('li', chosen ? 'chosen' : '');
+    item.setAttribute('role', 'option');
+    item.setAttribute('aria-selected', String(chosen));
+    item.append(el('span', 'mark', chosen ? '\u203a ' : '  '), el('span', 'label', row.label));
+    if (row.current) item.append(el('span', 'current', ' \u2713'));
+    item.onmousedown = (event) => event.preventDefault();
+    item.onclick = () => pickChoose(at);
+    return item;
+  });
+  list.replaceChildren(...items);
+  $('pick-none').hidden = items.length > 0;
+  const row = picker.rows[picker.shown[picker.selected]];
+  const note = row && !row.heading ? row.note : '';
+  $('pick-note').textContent = note || '';
+  $('pick-note').hidden = !note;
+  const chosen = list.querySelector('li.chosen');
+  // The selected row in the middle where it can be, as the full screen keeps it.
+  if (chosen) list.scrollTop = chosen.offsetTop - (list.clientHeight - chosen.offsetHeight) / 2;
+  const selectable = (end) => picker.shown.slice(0, end).filter((index) => !picker.rows[index].heading).length;
+  const position = $('pick-position');
+  position.hidden = !items.length || list.scrollHeight <= list.clientHeight;
+  position.textContent = '(' + selectable(picker.selected + 1) + '/' + selectable(picker.shown.length) + ')';
+}
+
+function pickChoose(at) {
+  const {sessionId, rows, shown, choose} = picker;
+  const row = rows[shown[at]];
+  if (!row || row.heading) return;
+  closePicker();
+  if (sessions.get(sessionId)) Promise.resolve(choose(row.value)).catch(report);
+}
+
+new ResizeObserver(() => picker && headerLines($('pick-head'), picker.title, picker.keys)).observe($('pick-head'));
+$('pick-pane').home = $('pick-dock');
+$('pick-pane').escape = closePicker;
+$('pick-close').onclick = closePicker;
+$('pick-search').oninput = () => picker && pickFilter();
+$('pick-pane').onkeydown = (event) => {
+  if (!picker || event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return;
+  const count = picker.shown.length;
+  if (event.key === 'Enter') {
+    if (event.target.tagName === 'BUTTON') return;
+    if (count) pickChoose(picker.selected);
+  } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+    if (!count) return event.preventDefault();
+    const by = event.key === 'ArrowUp' ? -1 : 1;
+    picker.selected = (picker.selected + by + count) % count;
+    pickSettle(by);
+    drawPicker();
+  } else if (event.key === 'PageUp' || event.key === 'PageDown') {
+    if (!count) return event.preventDefault();
+    picker.selected = event.key === 'PageUp' ? Math.max(picker.selected - picker.visible, 0)
+      : Math.min(picker.selected + picker.visible, count - 1);
+    pickSettle(1);
+    drawPicker();
+  } else {
+    return;
+  }
+  event.preventDefault();
+};
+
+// `/effort [LEVEL]` as the full screen's, saved as the default by `thought_level`; alone, its
+// picker (`settings_menu.rs`'s `choose_thinking_level`), which says nothing once chosen.
 async function chooseLevel(sessionId, wanted) {
   const s = sessions.get(sessionId);
   const levels = option(s, 'thought_level');
@@ -4730,10 +4895,13 @@ async function chooseLevel(sessionId, wanted) {
   const model = option(s, 'model');
   const modelName = model ? String(model.currentValue) : 'The model';
   if (!wanted) {
-    const select = $('options').querySelector('select[data-option="thought_level"]');
-    if (select && sessionId === current) select.focus();
-    const now = levels.currentValue === 'default' ? "the model's default" : levels.currentValue === 'none' ? 'off' : levels.currentValue;
-    return say(sessionId, 'Thinking level: ' + now + '; ' + modelName + ' takes ' + named + ': /effort LEVEL');
+    const rows = all.map((value) => ({label: value === 'none' ? 'off' : value, value, current: value === levels.currentValue}));
+    return openPicker(sessionId, {title: 'Thinking level', keys: '\u2191\u2193 move \u00b7 Enter select \u00b7 Esc back', rows,
+      visible: PICKED, choose: async (value) => {
+        const result = await set(s, levels, value);
+        if (result && result.configOptions) s.configOptions = result.configOptions;
+        if (sessionId === current) renderOptions(s);
+      }});
   }
   const level = wanted === 'off' ? 'none' : wanted;
   if (!all.includes(level)) return say(sessionId, 'Error: ' + modelName + ' takes no thinking level ' + wanted + '; it takes ' + named);
@@ -5394,9 +5562,7 @@ function treeNote(text, failed) {
 
 // As the full screen's `header_lines`: the keys beside the title, what does not fit going on under it
 // two columns in, broken between their parts, on three rows at most, each cut at its edge.
-function treeHead() {
-  const head = $('tree-head');
-  const [title, text] = ['Session Tree', head.note || TREE_HINT];
+function headerLines(head, title, text) {
   const width = Math.max(8, Math.floor(head.clientWidth / cellWidth(head)) - 1);
   const [beside, under] = [Math.max(0, width - title.length - 2), Math.max(0, width - 2)];
   const lines = [''];
@@ -5408,12 +5574,17 @@ function treeHead() {
   }
   const rows = lines.map((line, at) => clip(line, at ? under : beside));
   head.title = rows.join(' · ') === text ? '' : text;
-  head.classList.toggle('failed', Boolean(head.failed));
   head.replaceChildren(...rows.map((row, at) => {
     const line = el('div', 'line');
     line.append(...(at ? ['  '] : [el('b', null, title), '  ']), el('span', 'keys', row));
     return line;
   }));
+}
+
+function treeHead() {
+  const head = $('tree-head');
+  headerLines(head, 'Session Tree', head.note || TREE_HINT);
+  head.classList.toggle('failed', Boolean(head.failed));
 }
 new ResizeObserver(() => treeHead()).observe($('tree-head'));
 
@@ -6838,6 +7009,7 @@ function leave() {
   // The tree and a sign-in opened in a session go with it; what the agent asks stays to come back to.
   if (tree) closeTree();
   closeReport();
+  closePicker();
   if ($('signin-pane').parentNode === $('held')) closeSignIn();
   const s = sessions.get(current);
   if (!s) return;
@@ -7003,19 +7175,14 @@ function cycleLevel() {
   });
 }
 
-// Ctrl+L as the full screen's: the model list opened.
+// Ctrl+L as the full screen's: `/model`'s picker.
 document.addEventListener('keydown', (event) => {
   if (!event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || event.key.toLowerCase() !== 'l') return;
   if (event.defaultPrevented || holding() || $('view').hidden) return;
-  const select = $('options').querySelector('select[data-option="model"]');
-  if (!select) return;
+  const s = sessions.get(current);
+  if (!s || s.watched !== null || !option(s, 'model')) return;
   event.preventDefault();
-  select.focus();
-  try {
-    select.showPicker();
-  } catch {
-    // A browser without `showPicker` for a select leaves it focused, its arrows choosing.
-  }
+  chooseModel(current, '').catch(report);
 });
 
 // Escape stops the turn, as in the full screen, but where it answers or closes the session's
