@@ -733,6 +733,41 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(page.locator('#commands .position')).to_have_text(re.compile(r'^  \(2/\d+\)$'))
         shot(page, 'commands')
         page.fill('#prompt', '')
+        # A built-in's argument, as the full screen's: `/model `'s models by id with their
+        # provider, Enter putting the chosen one's reference in; a pick closes the list until
+        # typing or Tab.
+        page.type('#prompt', '/model thin')
+        expect(page.locator('#commands li.chosen')).to_contain_text('\u2192 thinker')
+        page.keyboard.press('Enter')
+        expect(page.locator('#prompt')).to_have_value(re.compile(r'^/model \w+/thinker$'))
+        expect(page.locator('#commands')).to_be_hidden()
+        # `/mcp`'s actions, then `all` and the session's servers.
+        page.fill('#prompt', '')
+        page.type('#prompt', '/mcp ')
+        expect(page.locator('#commands li[role=option]')).to_have_text(['\u2192 reconnect', '  enable', '  disable'])
+        page.type('#prompt', 'r')
+        page.keyboard.press('Tab')
+        expect(page.locator('#prompt')).to_have_value('/mcp reconnect')
+        expect(page.locator('#commands')).to_be_hidden()
+        page.keyboard.press('Tab')
+        expect(page.locator('#commands li[role=option]')).to_have_text(['\u2192 reconnect'])
+        page.keyboard.press('Escape')
+        expect(page.locator('#commands')).to_be_hidden()
+        page.type('#prompt', ' ')
+        expect(page.locator('#commands li').first).to_have_text('\u2192 all')
+        expect(page.locator('#commands')).to_contain_text('notes')
+        expect(page.locator('#commands')).to_contain_text('broken')
+        page.type('#prompt', 'no')
+        expect(page.locator('#commands li[role=option]')).to_have_text(['\u2192 notes'])
+        page.keyboard.press('Tab')
+        expect(page.locator('#prompt')).to_have_value('/mcp reconnect notes')
+        page.fill('#prompt', '')
+        # One typed in full is sent at once by Enter.
+        page.type('#prompt', '/autopilot status')
+        expect(page.locator('#commands li[role=option]')).to_have_text(['\u2192 status'])
+        page.keyboard.press('Enter')
+        expect(page.locator('#prompt')).to_have_value('')
+        expect(page.locator('#transcript')).to_contain_text('Autopilot')
         # The project's files, offered as an `@` word is typed: a file is followed by a space, a
         # directory's entries come next.
         page.fill('#prompt', '')

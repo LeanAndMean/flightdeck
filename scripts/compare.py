@@ -153,6 +153,8 @@ CASES = {
     'bangall': [[{'text': 'Ready.'}]],
     # The `/` menu, typed and not sent (`TYPED`).
     'menu': [[{'text': 'Ready.'}]],
+    # A built-in's argument list: `/model `'s models, typed and not sent.
+    'argument': [[{'text': 'Ready.'}]],
     'command': [[{'text': 'Nothing looks wrong.'}, {'call': 'handoff', 'arguments': {
         'status': 'completed', 'summary': 'Looked.'}}]],
 }
@@ -181,7 +183,7 @@ THEN = {'compact': ['/compact'], 'status': ['/status'], 'usage': ['/usage'], 'se
 THEN['bangall'] = THEN['bang'] + [('C-o', 'Control+o')]
 
 # What each side types last, after `THEN`, without sending it.
-TYPED = {'menu': '/m'}
+TYPED = {'menu': '/m', 'argument': '/model s'}
 
 
 def term_html(text, light):

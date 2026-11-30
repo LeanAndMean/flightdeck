@@ -4188,6 +4188,7 @@ function typedAction(text) {
   if (/^\s*\/reload\s*$/.test(text)) {
     return {what: '/reload', run: async (sessionId) => {
       await rpc(EXT + 'reload', {});
+      sessions.get(sessionId).mcpNames = null;
       say(sessionId, 'Settings, command sets and models read again.');
     }};
   }
@@ -5357,6 +5358,8 @@ async function openMcp(sessionId, first) {
 }
 
 function renderMcp(sessionId, servers, run) {
+  const s = sessions.get(sessionId);
+  if (s) s.mcpNames = servers.map((server) => server.name);
   const body = $('mcp-body');
   body.replaceChildren();
   $('mcp-reconnect-all').hidden = !servers.some((server) => server.state !== 'disabled');
@@ -5889,11 +5892,78 @@ function lookFiles() {
   }, 120);
 }
 
-// What the list under the message box offers: commands for a `/`, else files for an `@`.
+// As the full screen's `argument`: after `/model `, the session's models (`provider/id`) whose id
+// and provider match fuzzily, each shown by its id with its provider; after `/autopilot ` and
+// `/mcp `, the words starting with what is typed; after `/mcp reconnect `, `enable ` or
+// `disable `, `all` and the session's MCP servers starting with it.
+function argumentList(s) {
+  const area = $('prompt');
+  const before = area.value.slice(0, area.selectionEnd);
+  const head = /^\/(\S+) ([^\n]*)$/.exec(before);
+  if (!head) return [];
+  const [, name] = head;
+  let typed = head[2];
+  const word = (text) => ({value: text, label: text, description: ''});
+  let items;
+  if (name === 'mcp' && typed.includes(' ')) {
+    const space = typed.indexOf(' ');
+    if (!['reconnect', 'enable', 'disable'].includes(typed.slice(0, space))) return [];
+    typed = typed.slice(space + 1).trimStart();
+    if (/\s/.test(typed)) return [];
+    if (!s.mcpNames) mcpNames(s);
+    items = ['all', ...(s.mcpNames || [])].filter((text) => text.startsWith(typed)).map(word);
+  } else if (name === 'autopilot' || name === 'mcp') {
+    const words = name === 'autopilot' ? ['on', 'off', 'status'] : ['reconnect', 'enable', 'disable'];
+    items = words.filter((text) => text.startsWith(typed)).map(word);
+  } else if (name === 'model') {
+    const models = option(s, 'model');
+    const refs = models ? choices(models).map((choice) => String(choice.value)) : [];
+    const parts = (ref) => {
+      const slash = ref.indexOf('/');
+      return slash < 0 ? ['', ref] : [ref.slice(0, slash), ref.slice(slash + 1)];
+    };
+    const texts = refs.map((ref) => {
+      const [provider, id] = parts(ref);
+      const text = id + ' ' + provider;
+      return haystack(text, [...text].length);
+    });
+    items = searchRows(searchTokens(typed), texts).map((index) => {
+      const [provider, id] = parts(refs[index]);
+      return {value: refs[index], label: id, description: provider};
+    });
+  } else {
+    return [];
+  }
+  items.start = before.length - typed.length;
+  items.typed = typed;
+  // As the full screen's `select_best`: the entry or label that is what is typed, else the first starting with it.
+  const best = (test) => items.findIndex((entry) => test(entry.value) || test(entry.label));
+  const exact = best((text) => text === typed);
+  items.best = exact >= 0 ? exact : Math.max(best((text) => text.startsWith(typed)), 0);
+  return items;
+}
+
+// The session's MCP servers' names, for `/mcp reconnect `'s list, asked once (again after `/mcp`).
+function mcpNames(s) {
+  s.mcpNames = [];
+  rpc(EXT + 'mcp', {sessionId: s.id}).then((result) => {
+    s.mcpNames = (result.servers || []).map((server) => server.name);
+    if (s.id === current) renderCommands();
+  }, () => {});
+}
+
+// The list closed by Escape or a pick stays closed while the box holds what it held then, as the
+// full screen's opens again on typing or Tab.
+let shut = null;
+
+// What the list under the message box offers: commands for a `/`, a built-in's argument after
+// it, else files for an `@`.
 function offered() {
   const commands = matching();
   if (commands.length) return {kind: 'command', items: commands};
   const s = sessions.get(current);
+  const argument = s ? argumentList(s) : [];
+  if (argument.length) return {kind: 'argument', items: argument};
   const m = mention();
   if (!s || !m || mentionKey(s, m) !== files.key) return {kind: 'file', items: []};
   return {kind: 'file', items: files.entries, mention: m};
@@ -5910,11 +5980,12 @@ function renderCommands() {
   const list = $('commands');
   const found = offered();
   const items = found.items;
-  list.hidden = !items.length;
+  list.hidden = !items.length || shut === $('prompt').value;
   chosen = Math.min(chosen, Math.max(items.length - 1, 0));
   if (list.hidden) return list.replaceChildren();
   const label = (entry) => found.kind === 'command' ? '/' + entry.name : entry.label;
-  const description = (entry) => found.kind === 'command' ? entry.description : entry.path;
+  const description = (entry) => found.kind === 'command' ? entry.description
+    : found.kind === 'argument' ? entry.description : entry.path;
   const column = found.kind === 'command'
     ? Math.min(32, Math.max(12, Math.max(...items.map((entry) => [...label(entry)].length)) + 2)) : 32;
   const width = Math.floor(list.clientWidth / cellWidth(list)) - 1;
@@ -5955,6 +6026,18 @@ function pick(found, entry, send) {
     }
     putPrompt('/' + entry.name + ' ', 0, area.selectionEnd);
     area.setSelectionRange(entry.name.length + 2, entry.name.length + 2);
+    shut = area.value;
+  } else if (found.kind === 'argument') {
+    putPrompt(entry.value, found.items.start, area.selectionEnd);
+    area.setSelectionRange(found.items.start + entry.value.length, found.items.start + entry.value.length);
+    if (send) {
+      putPrompt(area.value.trim());
+      chosen = 0;
+      $('commands').hidden = true;
+      $('prompt-form').requestSubmit();
+      return;
+    }
+    shut = area.value;
   } else {
     const m = found.mention, text = area.value;
     const directory = entry.label.endsWith('/');
@@ -5983,6 +6066,8 @@ $('prompt').oninput = (event) => {
   }
   chosen = 0;
   lookFiles();
+  const found = offered();
+  if (found.kind === 'argument') chosen = found.items.best;
   renderCommands();
 };
 
@@ -6182,6 +6267,14 @@ $('prompt').onkeydown = (event) => {
     if (event.key === 'Tab' && event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
       event.preventDefault();
       cycleLevel();
+    } else if (event.key === 'Tab' && !event.altKey && !event.ctrlKey && !event.metaKey && shut === $('prompt').value) {
+      // As the full screen's, Tab opens the list again.
+      shut = null;
+      const again = offered();
+      if (!again.items.length) return;
+      event.preventDefault();
+      chosen = again.kind === 'argument' ? again.items.best : 0;
+      renderCommands();
     }
     return;
   }
@@ -6189,8 +6282,13 @@ $('prompt').onkeydown = (event) => {
     chosen = (chosen + (event.key === 'ArrowDown' ? 1 : found.items.length - 1)) % found.items.length;
     renderCommands();
   } else if (event.key === 'Tab' || (event.key === 'Enter' && !event.shiftKey)) {
-    pick(found, found.items[chosen], event.key === 'Enter' && found.kind === 'command' && !touchKeyboard.matches);
+    // Enter sends a command, and an argument already typed in full, as the full screen's.
+    const entry = found.items[chosen];
+    const typed = found.kind === 'argument' && found.items.typed;
+    const whole = found.kind === 'command' || typed === entry.value || typed === entry.label;
+    pick(found, entry, event.key === 'Enter' && whole && found.kind !== 'file' && !touchKeyboard.matches);
   } else if (event.key === 'Escape') {
+    shut = $('prompt').value;
     $('commands').hidden = true;
   } else {
     return;

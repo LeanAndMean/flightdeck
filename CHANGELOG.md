@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.113.0 — A built-in's argument completed, as the full screen's
+
+### Added
+
+- The `/` list completes a built-in's argument as the full screen's: after `/model `, the session's models matched fuzzily by id and provider, each shown by its id with its provider, the chosen one's `provider/id` put in; after `/autopilot `, `on`, `off` and `status`; after `/mcp `, its actions, and after `/mcp reconnect `, `enable ` or `disable `, `all` and the session's MCP servers. Enter puts the chosen one in, and sends one already typed in full. A pick or Escape closes the list until the box changes or Tab opens it again.
+
 ## 0.112.0 — The `/` list as the full screen's
 
 ### Changed
