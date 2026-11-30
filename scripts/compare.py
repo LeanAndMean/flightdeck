@@ -30,6 +30,9 @@ CASES = {
         'write': ['/opt'], 'reason': 'The build writes its output there.'}}], [{'text': 'Ok.'}]],
     'mcp': [[{'text': 'I will look it up.'}, {'call': 'mcp_call', 'arguments': {'server': 'notes', 'tool': 'lookup',
         'arguments': {'query': 'the notes about ' + 'the long word list ' * 12}}}], [{'text': 'Ok.'}]],
+    # A code line wider than the screen, and a long name with hyphens at a line's end.
+    'wide': [[{'text': 'Run it so:\n\n```sh\n' + 'scramjet --model claude --effort high ' * 6 + '\n```\n\n'
+                        + 'The reviewer to dispatch next for this whole change is ' * 2 + 'scramjet:command-set-explorer, then the next.'}]],
     'approve': [[{'text': 'I will list.'}, {'call': 'bash', 'arguments': {'command': 'ls -la && echo done'}}],
                 [{'text': 'Listed.'}]],
     'select': [[{'call': 'get_scramjet_user_input', 'arguments': {

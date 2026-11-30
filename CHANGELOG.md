@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.110.4 — A wide code line wrapped under its indentation
+
+### Fixed
+
+- A code block's line too wide for the conversation (an MCP call's arguments as JSON, a long command in a reply) wraps between words, its later rows under the line's own indentation, as Scramjet's full screen draws it, rather than scrolling sideways.
+
 ## 0.110.3 — A long call title beside its tool's name
 
 ### Fixed

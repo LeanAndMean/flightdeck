@@ -51,7 +51,7 @@ SCRIPT = [
      {'call': 'read', 'arguments': {'path': 'docs/readme.md', 'limit': 12}}],
     [{'text': 'Second answer.\n\n- **bold** and `code`\n- [the docs](https://example.com/docs)\n\n'
                '| Name | Note |\n|:--|--:|\n| **a** | x |\n| b \\| c | `y` |\n\n'
-               '```html\n<b>not markup</b>\n```\n\n![leak](https://evil.example/pixel.png)', 'pace': 0.02}],
+               '```html\n<b>not markup</b>\n  <i>' + 'a line too wide ' * 12 + '</i>\n```\n\n![leak](https://evil.example/pixel.png)', 'pace': 0.02}],
     [{'text': 'I see two images.'}],
     [{'text': 'Summary of the conversation so far.', 'pace': 0.3}],
     [{'call': 'get_scramjet_user_input', 'arguments': {'type': 'freetext', 'message': 'Which change do you mean?'}}],
@@ -144,6 +144,8 @@ ServiceWorkerRegistration.prototype.showNotification = function (title, options)
 '''
 
 # Markdown and the HTML it renders to; what must never become markup is in the last ones.
+CODE = '<b>not markup</b>\n  <i>' + 'a line too wide ' * 12 + '</i>'
+
 MARKDOWN = [
     ('Plain *em* **strong** ***both*** ~~gone~~ `code`',
      '<p>Plain <em>em</em> <strong>strong</strong> <strong><em>both</em></strong> <del>gone</del> <code>code</code></p>'),
@@ -151,11 +153,16 @@ MARKDOWN = [
     ('one\ntwo\n\nthree', '<p>one\ntwo</p><p>three</p>'),
     ('# Title #\n### Small', '<h1>Title</h1><h3>Small</h3>'),
     ('```rust\nfn main() {}\n  <b>x</b>\n```\nafter',
-     '<pre><span class="fence">```rust</span><code data-info="rust">fn main() {}\n  &lt;b&gt;x&lt;/b&gt;</code>'
+     '<pre><span class="fence">```rust</span><code data-info="rust"><span class="line">fn main() {}\n</span>'
+     '<span class="line" style="--hang: 2ch;">  &lt;b&gt;x&lt;/b&gt;</span></code>'
      '<span class="fence">```</span></pre><p>after</p>'),
     ('~~~ ts {title="a b"}\nlet a\n~~~~', '<pre><span class="fence">```ts {title="a b"}</span>'
-     '<code data-info="ts {title=&quot;a b&quot;}">let a</code><span class="fence">```</span></pre>'),
-    ('```\nstill streaming', '<pre class="open"><span class="fence">```</span><code>still streaming</code>'
+     '<code data-info="ts {title=&quot;a b&quot;}"><span class="line">let a</span></code><span class="fence">```</span></pre>'),
+    # Each line its own, for a wide one to wrap under its indentation; the text unchanged.
+    ('```\n{\n\n    "a": 1\n}\n```', '<pre><span class="fence">```</span><code><span class="line">{\n</span>'
+     '<span class="line">\n</span><span class="line" style="--hang: 4ch;">    "a": 1\n</span><span class="line">}</span></code>'
+     '<span class="fence">```</span></pre>'),
+    ('```\nstill streaming', '<pre class="open"><span class="fence">```</span><code><span class="line">still streaming</span></code>'
      '<span class="fence">```</span></pre>'),
     ('- a\n- b\n  - c\n- d', '<ul class="tight"><li><p>a</p></li><li><p>b</p><ul class="tight"><li><p>c</p></li></ul></li>'
      '<li><p>d</p></li></ul>'),
@@ -1060,19 +1067,33 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(answer.locator('li strong')).to_have_text('bold')
         expect(answer.locator('a').first).to_have_attribute('href', 'https://example.com/docs')
         expect(answer.locator('.target').first).to_have_text(' (https://example.com/docs)')
-        expect(answer.locator('pre code')).to_have_text('<b>not markup</b>')
+        expect(answer.locator('pre code')).to_have_text(CODE)
+        # A line too wide wraps under its own indentation, as the full screen's, not scrolled.
+        wrapped = answer.locator('pre code .line').nth(1).evaluate('''(line) => {
+            const pre = line.closest('pre'), range = document.createRange();
+            range.selectNodeContents(line);
+            const starts = new Map();
+            for (const rect of range.getClientRects()) {
+                const top = Math.round(rect.top);
+                starts.set(top, Math.min(starts.get(top) ?? Infinity, rect.left));
+            }
+            const lefts = [...starts.values()];
+            return {scrolls: pre.scrollWidth > pre.clientWidth, hang: line.style.getPropertyValue('--hang'),
+                    rows: lefts.length, under: Math.round(lefts.at(-1) - lefts[0])}
+        }''')
+        assert not wrapped['scrolls'] and wrapped['hang'] == '2ch' and wrapped['rows'] > 1 and wrapped['under'] > 0, wrapped
         expect(answer.locator('th')).to_have_text(['Name', 'Note'])
         expect(answer.locator('td')).to_have_text(['a', 'x', 'b | c', 'y'])
         # Its fences as the full screen shows them, its tags colored as text, never markup.
         expect(answer.locator('pre .fence')).to_have_text(['```html', '```'])
         expect(answer.locator('pre code .syntax-keyword').first).to_have_text('b')
         assert answer.locator('b, img').count() == 0
-        expect(page.locator('.item.agent').last.locator('pre code')).to_have_text('<b>not markup</b>')
+        expect(page.locator('.item.agent').last.locator('pre code')).to_have_text(CODE)
         # Copied: a code block, the whole message as Markdown, and `/copy` the last one.
         clipboard = lambda: other.evaluate('navigator.clipboard.readText()')
         answer.locator('.code-block button.copy').click()
         expect(answer.locator('.code-block button.copy')).to_have_attribute('data-label', 'Copied')
-        assert clipboard() == '<b>not markup</b>', clipboard()
+        assert clipboard() == CODE, clipboard()
         answer.locator(':scope > button.copy').click()
         assert clipboard() == SCRIPT[4][0]['text'], clipboard()
         other.evaluate("navigator.clipboard.writeText('')")

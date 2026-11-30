@@ -893,7 +893,9 @@ async function colorCode(code, info, path) {
     return;
   }
   if (!spans || !code.isConnected || code.textContent !== text) return;
+  const lined = code.querySelector(':scope > .line');
   code.replaceChildren(...spans.map(([kind, run]) => SYNTAX.has(kind) ? el('span', 'syntax-' + kind, run) : run));
+  if (lined) markdown.hang(code);
 }
 
 const SYNTAX = new Set(['comment', 'string', 'number', 'keyword', 'function', 'type', 'variable', 'inserted', 'deleted']);

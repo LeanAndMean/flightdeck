@@ -566,10 +566,11 @@ dialog h2, #held h2 { color: var(--accent); font-weight: bold; margin: 0 0 .8em;
 .md .tight > li > p { margin: 0; }
 .md code { color: var(--accent); }
 /* As the full screen's: the fences, and the code two columns in, in its syntax colors. */
-.md pre { overflow-x: auto; white-space: pre; margin: .5em 0 1em; }
+.md pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: .5em 0 1em; }
+.md pre .line { display: block; min-height: 1lh; padding-left: var(--hang, 0); text-indent: calc(-1 * var(--hang, 0)); }
 .md pre .fence { display: block; color: var(--fence); }
 .md pre code { display: block; padding-left: 2ch; color: var(--code); }
-.md pre code:has(> span) { color: var(--fg); }
+.md pre code:has(> .line > span) { color: var(--fg); }
 .syntax-comment { color: var(--s-comment); } .syntax-keyword { color: var(--s-keyword); }
 .syntax-function { color: var(--s-function); } .syntax-variable { color: var(--s-variable); }
 .syntax-string { color: var(--s-string); } .syntax-number { color: var(--s-number); } .syntax-type { color: var(--s-type); }
@@ -602,7 +603,7 @@ dialog h2, #held h2 { color: var(--accent); font-weight: bold; margin: 0 0 .8em;
 #tree-actions .row { margin-top: .4em; flex-wrap: wrap; }
 #tree-pane .reason { color: var(--dim); margin: 0; }
 .md .code-block { position: relative; }
-.md .code-block pre { padding-right: 9ch; }
+.md .code-block pre > .fence:first-child { padding-right: 9ch; }
 .md .code-block button.copy { position: absolute; top: 0; right: .5ch; margin: 0; padding: 0 .5ch; color: var(--dim); }
 .agent > :nth-last-child(2) { margin-bottom: 0; }
 .agent > button.copy { display: block; min-height: 0; margin-top: .3em; color: var(--dim); border: 0; padding: 0; }

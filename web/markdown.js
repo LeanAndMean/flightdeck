@@ -35,6 +35,28 @@ const markdown = (() => {
     return made;
   }
 
+  // A code block's lines each in its own element, so that a line too wide wraps under its own
+  // indentation, as the full screen's (`Wrap` in Scramjet's `text.rs`). Each keeps its line
+  // break, so the block's text is unchanged.
+  function hang(code) {
+    const lines = [node('span', 'line')];
+    for (const child of [...code.childNodes]) {
+      const parts = child.textContent.split('\n');
+      parts.forEach((part, k) => {
+        if (k > 0) lines.push(node('span', 'line'));
+        const piece = k < parts.length - 1 ? part + '\n' : part;
+        if (!piece) return;
+        if (child.nodeType === Node.TEXT_NODE) lines.at(-1).append(piece);
+        else lines.at(-1).append(Object.assign(child.cloneNode(false), {textContent: piece}));
+      });
+    }
+    for (const line of lines) {
+      const spaces = /^ */.exec(line.textContent)[0].length;
+      if (spaces) line.style.setProperty('--hang', spaces + 'ch');
+    }
+    code.replaceChildren(...lines);
+  }
+
   function blank(line) {
     return !line.trim();
   }
@@ -98,6 +120,7 @@ const markdown = (() => {
         const info = match[2].trim();
         const pre = node('pre', closed ? '' : 'open');
         const code = node('code', '', body.join('\n'));
+        hang(code);
         if (info) code.dataset.info = info;
         pre.append(node('span', 'fence', '```' + info), code, node('span', 'fence', '```'));
         into.append(pre);
@@ -569,5 +592,5 @@ const markdown = (() => {
     return pairs.reverse();
   }
 
-  return {render, inline, copied};
+  return {render, inline, copied, hang};
 })();
