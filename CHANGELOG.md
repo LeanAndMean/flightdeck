@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.115.1 — A blank row after a code block or table
+
+### Fixed
+
+- A reply's code block and table have one whole blank row before and after them, as the full screen leaves: the text after one started three quarters of a row below it.
+
 ## 0.115.0 — The opening banner the user's `banner` setting picks
 
 ### Added

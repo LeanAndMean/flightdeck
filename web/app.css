@@ -598,7 +598,7 @@ dialog h2, #held h2 { color: var(--accent); font-weight: bold; margin: 0 0 .8em;
 .md { white-space: normal; }
 .md p, .md li, .md td, .md th { white-space: pre-line; }
 /* A code block's margins on the box holding it and its Copy, for the rules below to reach. */
-.md .code-block { margin: .5em 0 1em; }
+.md .code-block { margin: 1.35em 0; }
 .md > :first-child { margin-top: 0; }
 .md > :last-child { margin-bottom: 0; }
 .md p { margin: 0 0 1.35em; }
@@ -640,7 +640,7 @@ dialog h2, #held h2 { color: var(--accent); font-weight: bold; margin: 0 0 .8em;
 .md hr.joined { margin-top: calc(1.35em * .5); }
 .md code { color: var(--accent); }
 /* As the full screen's: the fences, and the code two columns in, in its syntax colors. */
-.md pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: .5em 0 1em; }
+.md pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 1.35em 0; }
 .md pre .fence { display: block; color: var(--fence); }
 .md pre code { display: block; padding-left: 2ch; color: var(--code); }
 .md pre code:has(> .line > span:not(.word)) { color: var(--fg); }
@@ -654,7 +654,7 @@ dialog h2, #held h2 { color: var(--accent); font-weight: bold; margin: 0 0 .8em;
 .md a { color: var(--link); }
 .md strong { color: var(--fg); }
 .md .target { color: var(--dim); overflow-wrap: anywhere; }
-.md .table { overflow-x: auto; margin: .5em 0 1em; container-type: inline-size; }
+.md .table { overflow-x: auto; margin: 1.35em 0; container-type: inline-size; }
 .md table { border-collapse: collapse; }
 /* As the full screen's: drawn in the text's color, its header bold. */
 .md th, .md td { border: 1px solid var(--fg); padding: 0 1ch; text-align: left; vertical-align: top; }

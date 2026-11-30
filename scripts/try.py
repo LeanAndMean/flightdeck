@@ -513,7 +513,10 @@ def setup(scramjet, work, peers=(), port=None, windows=False, signin=False):
         bin_dir = os.path.join(work, 'bin')
         os.makedirs(bin_dir, exist_ok=True)
         with open(os.path.join(bin_dir, 'gh'), 'w') as file:
-            file.write('#!/bin/sh\ncase "$*" in *"--head flightdeck-topic "*) echo \'[{"number":7}]\' ;; *) echo \'[]\' ;; esac\n')
+            file.write('#!/bin/sh\ncase "$*" in *"--head flightdeck-topic "*) echo \'[{"number":7}]\' ;;\n'
+                       # A publication's preflight read of the repository, which a preview follows.
+                       '"api --hostname github.com repos/example/project") echo \'{"id":7,"full_name":"example/project",'
+                       '"html_url":"https://github.com/example/project"}\' ;;\n*) echo \'[]\' ;; esac\n')
         os.chmod(os.path.join(bin_dir, 'gh'), 0o755)
         env['PATH'] = bin_dir + os.pathsep + env['PATH']
     project_given = windows_path(project) if windows else project

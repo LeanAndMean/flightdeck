@@ -163,6 +163,10 @@ CASES = {
     'menu': [[{'text': 'Ready.'}]],
     # A built-in's argument list: `/model `'s models, typed and not sent.
     'argument': [[{'text': 'Ready.'}]],
+    # A publication's preview, before it is approved (try.py's scripted `gh` answers its preflight).
+    'publish': [[{'text': 'I will file it.'}, {'call': 'create_issue', 'arguments': {
+        'title': 'The `/` list drops refused built-ins', 'body': 'Seen in **Flightdeck** 0.115.0:\n\n- `/settings` is missing\n- so is `/theme`\n\n```sh\nscramjet --version\n```'}}],
+                [{'text': 'Filed.'}]],
     'command': [[{'text': 'Nothing looks wrong.'}, {'call': 'handoff', 'arguments': {
         'status': 'completed', 'summary': 'Looked.'}}]],
 }
@@ -275,7 +279,9 @@ def main():
     with open(path, 'w') as file:
         json.dump(settings, file)
     # tmux 3.0a has no `new-session -e`: the environment goes through `env`.
-    environment = ' '.join('%s=%s' % (name, shlex.quote(value)) for name, value in trying.scramjet_env(home).items())
+    # The scripted `gh` try.py put in the home, so that neither side reaches GitHub.
+    scripted = dict(trying.scramjet_env(home), PATH=os.path.join(home, 'bin') + os.pathsep + os.environ['PATH'])
+    environment = ' '.join('%s=%s' % (name, shlex.quote(value)) for name, value in scripted.items())
     command = 'env %s TERM=xterm-256color COLORTERM=truecolor %s --model scripted/scripted --ask' % (
         environment, shlex.quote(arguments.scramjet))
     # The page's side starts from the files the terminal's found, not from what it changed.
