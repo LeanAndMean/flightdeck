@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.104.0 — A text next step sent when chosen
+
+### Changed
+
+- A next step of plain text is sent when chosen, as Scramjet 2.449.0's full screen sends it: Enter or a press runs it as a turn, where it was put in the message box; Tab on it, or its `Edit first`, puts it in the box to change before sending, as before. The list's line says `session: this one · Tab edit first` on such a step, as the full screen's. An older Scramjet only shows the step as `Next: TEXT`.
+
 ### Added
 
 - `install.sh` (Linux, macOS) and `install.ps1` (Windows) at the repository's root, after Scramjet's: each installs the newest release, prereleases included, checked against its `SHA256SUMS` and run before it replaces anything, into `~/.local/bin` or `%LOCALAPPDATA%\Programs\flightdeck` (put first on the user Path); `FLIGHTDECK_INSTALL_DIR`, `FLIGHTDECK_VERSION` and `FLIGHTDECK_NO_MODIFY_PATH` change that. The README's Install leads with their one-liners.

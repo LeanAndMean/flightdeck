@@ -3004,7 +3004,7 @@ function show(key, request, s) {
   };
   if (request.method === 'session/request_permission') permission(request.params, s, body, button);
   else if (request.method === 'elicitation/create') elicitation(request.params, body, button, request.methodId);
-  else if (request.method === EXT + 'next_step') nextStep(request.params, s, body, button);
+  else if (request.method === EXT + 'next_step') nextStep(request.params, s, body, button, answer);
   else {
     $('ask-title').textContent = 'The agent asks: ' + request.method;
     body.append(el('pre', '', JSON.stringify(request.params, null, 2)));
@@ -3013,7 +3013,9 @@ function show(key, request, s) {
   if (!pane.escape) pane.escape = () => answer({result: {outcome: {outcome: 'cancelled'}}});
   const steps = buttons.querySelectorAll('button.step');
   if (steps.length) {
-    const tab = [...steps].some((step) => step.fresh) ? ' · Tab fresh session' : '';
+    const flips = [...steps].some((step) => step.fresh);
+    const edits = [...steps].some((step) => step.edit);
+    const tab = flips || edits ? ' · Tab ' + [flips && 'fresh session', edits && 'edit first'].filter(Boolean).join(' or ') : '';
     const model = buttons.querySelector('select[data-route=model]') ? ' · ←→ model' : '';
     const level = buttons.querySelector('select[data-route=level]') ? ' · Shift+Tab effort' : '';
     buttons.append(el('p', 'reason keys', '↑↓ move · Enter select' + tab + model + level + ' · Esc ' + pane.escapes));
@@ -3249,8 +3251,8 @@ function typedRow(schema) {
 }
 
 // As the full screen's list: each step numbered, a command's session to flip, the model and
-// level it runs with, and a text step put in the message box when chosen.
-function nextStep(params, s, body, button) {
+// level it runs with, and a text step sent when chosen, or put in the message box to edit first.
+function nextStep(params, s, body, button, answer) {
   $('ask-title').textContent = params.kind === 'suggestion' ? 'Agent suggests a next step' : 'Select next step';
   let held = !params.autoselectMs;
   const line = el('p', 'reason');
@@ -3295,7 +3297,8 @@ function nextStep(params, s, body, button) {
   let selected = null;
   const showSession = () => {
     const fresh = selected && selected.fresh;
-    sessionLine.textContent = 'session: ' + (fresh && fresh.checked ? 'fresh' : 'this one');
+    sessionLine.textContent = 'session: ' + (fresh && fresh.checked ? 'fresh' : 'this one')
+      + (selected && selected.edit ? ' · Tab edit first' : '');
   };
   params.steps.forEach((step, index) => {
     const command = step.message.startsWith('/');
@@ -3315,11 +3318,6 @@ function nextStep(params, s, body, button) {
     node.classList.add('step');
     if (recommended || !selected) selected = node;
     node.addEventListener('focus', () => { selected = node; showSession(); });
-    // A text step goes into the message box unsent, as into the full screen's editor.
-    if (!command && s && s.id === current) {
-      const answer = node.onclick;
-      node.onclick = () => { answer(); edit(step.message); };
-    }
     node.append(title);
     if (step.reason) {
       node.title = step.reason;
@@ -3334,6 +3332,16 @@ function nextStep(params, s, body, button) {
       flip.append(box, ' Fresh session');
       buttons.append(flip);
       node.fresh = box;
+    }
+    // Scramjet 2.449.0 sends a text step chosen; `edit` puts it in the box, as the full screen's Tab.
+    if (!command && s && s.id === current) {
+      node.edit = () => { answer({result: {...reply().result, edit: true}}); edit(step.message); };
+      const first = el('button', 'small edit', 'Edit first');
+      first.type = 'button';
+      first.onclick = node.edit;
+      const row = el('div', 'fresh');
+      row.append(first);
+      buttons.append(row);
     }
   });
   if (selected) {
@@ -3861,7 +3869,7 @@ function hotkeySections() {
       ['Up / Down', 'Move selection'],
       ['Home / End', 'Select the first / last row'],
       ['Enter', 'Choose the selected row'],
-      ['Tab', 'Run the step in a fresh session, or in this one'],
+      ['Tab', 'Run the step in a fresh session, or in this one; edit a text step first'],
       ['Left / Right', "Cycle the step's model"],
       ['Shift+Tab', "Cycle the step's thinking level"],
       ['Escape', 'Dismiss the next steps, or decline the question']]],
@@ -5584,8 +5592,8 @@ function quoted(text, atLineStart) {
 }
 
 // The full screen's list keys: Up and Down move round the steps or options, from the
-// recommended one, Tab flips the focused command step's session, Left and Right change a
-// next step's model and Shift+Tab its effort, round to the first.
+// recommended one, Tab flips the focused command step's session or edits a text step first, Left
+// and Right change a next step's model and Shift+Tab its effort, round to the first.
 $('ask-pane').onkeydown = (event) => {
   if (event.altKey || event.ctrlKey || event.metaKey) return;
   const steps = [...$('ask-buttons').querySelectorAll('.step')];
@@ -5610,6 +5618,11 @@ $('ask-pane').onkeydown = (event) => {
   if (event.key === 'Tab' && !event.shiftKey && at >= 0 && steps[at].fresh) {
     event.preventDefault();
     steps[at].fresh.click();
+    return;
+  }
+  if (event.key === 'Tab' && !event.shiftKey && at >= 0 && steps[at].edit) {
+    event.preventDefault();
+    steps[at].edit();
     return;
   }
   const last = steps.length - 1;

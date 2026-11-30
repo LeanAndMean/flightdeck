@@ -104,7 +104,11 @@ KEYED = [
     (('TEXT-STEP-JOURNEY',), [[{'call': 'look_up_the_journey_notes', 'arguments': {'path': 'notes.txt'}}],
                               [{'call': 'handoff', 'arguments': {'next_steps': [
         {'message': '/scramjet:bug the banner', 'reason': 'Report it', 'fresh_session': False},
-        {'message': 'Explain the change', 'reason': 'Say why', 'fresh_session': False}]}}]]),
+        {'message': 'Explain the change (EXPLAIN-JOURNEY)', 'reason': 'Say why', 'fresh_session': False}]}}]]),
+    # A text step sent when chosen (Scramjet 2.449.0), as a typed prompt.
+    (('SENT-STEP-JOURNEY',), [[{'text': 'The text step ran.'}]]),
+    (('EXPLAIN-JOURNEY',), [[{'call': 'handoff', 'arguments': {'next_steps': [
+        {'message': 'Say it again (SENT-STEP-JOURNEY)', 'reason': 'Once more', 'fresh_session': False}]}}]]),
     (('STEP-JOURNEY',), [[{'text': 'The step ran.'}, {'call': 'handoff', 'arguments': {
         'status': 'completed', 'summary': 'Ran.'}}]]),
     # An approval, a question and a next step in one turn, slow at first for a draft to be typed.
@@ -2122,16 +2126,28 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(effort).to_have_value(efforts[(was + 2) % len(efforts)] if was >= 0 else efforts[1])
         expect(other.locator('#ask-buttons label.fresh')).to_have_count(1)
         other.locator('#ask-buttons button.step').nth(1).focus()
-        expect(other.locator('#ask-buttons .route .session')).to_have_text('session: this one')
-        other.locator('#ask-buttons button.step').nth(1).click()
+        expect(other.locator('#ask-buttons .route .session')).to_have_text('session: this one · Tab edit first')
+        expect(other.locator('#ask-buttons .keys')).to_contain_text('Tab fresh session or edit first')
+        # Tab on a text step puts it in the message box unsent, as the full screen's.
+        other.keyboard.press('Tab')
         expect(other.locator('#ask-pane')).to_be_hidden()
-        expect(other.locator('#prompt')).to_have_value('Explain the change')
+        expect(other.locator('#prompt')).to_have_value('Explain the change (EXPLAIN-JOURNEY)')
         expect(other.locator('#prompt')).to_be_focused()
         # Outside a command a `handoff` ends the turn (Scramjet 2.440.0): no reply after the step
-        # Scramjet's ACP sends as text.
+        # Scramjet's ACP sends as text when asked to edit it.
         expect(other.locator('#transcript .item').last).to_have_text(re.compile(r'^\s*Next: Explain the change'))
         expect(other.locator('#transcript .item.tool').last.locator('.tool-name')).to_have_text('handoff')
-        other.fill('#prompt', '')
+        other.keyboard.press('Enter')
+        expect(other.locator('#ask-title')).to_have_text('Agent suggests a next step')
+        expect(other.locator('#ask-buttons .fresh button.edit')).to_have_count(1)
+        shot(other, 'text-step')
+        # Enter on a text step sends it at once (Scramjet 2.449.0), its reply after it.
+        other.locator('#ask-buttons button.step').first.focus()
+        other.keyboard.press('Enter')
+        expect(other.locator('#ask-pane')).to_be_hidden()
+        expect(other.locator('#transcript .item').last).to_have_text(re.compile(r'The text step ran\.'))
+        expect(other.locator('#transcript .item.user').last).to_contain_text('Say it again (SENT-STEP-JOURNEY)')
+        expect(other.locator('#prompt')).to_have_value('')
         other.locator('#options select[data-option=model]').select_option('scripted/scripted')
         # A session's prompts hold its message box, as the full screen's bar draws them: each left
         # for another session unanswered, that one showing none, and answered back in its own.

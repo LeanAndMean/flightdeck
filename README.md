@@ -15,7 +15,7 @@ Scramjet's screen lives in one terminal on one machine. When agents run on your 
 
 ## Status
 
-Alpha: each release is a prerelease until called stable. Tried with Scramjet 2.447.0, the newest when this was written (an older one may lack some of what the page shows), in headless Chromium against a scripted model, once with a real model on a small task, and by its author: two Flightdecks on one Linux machine, and a Linux one relaying to another on the same PC's Windows (WSL). The ARM Linux and Apple silicon macOS builds are checked only by the release's smoke test (it starts, serves the page and relays one turn), the Intel macOS build not at all. The install scripts were tried against v0.103.3 on x86_64 Linux and on Windows (there with the Path left alone), not yet on macOS or ARM. Not yet tried: a phone, or another machine, reaching Flightdeck through Tailscale Serve (below).
+Alpha: each release is a prerelease until called stable. Tried with Scramjet 2.449.0, the newest when this was written (an older one may lack some of what the page shows), in headless Chromium against a scripted model, once with a real model on a small task, and by its author: two Flightdecks on one Linux machine, and a Linux one relaying to another on the same PC's Windows (WSL). The ARM Linux and Apple silicon macOS builds are checked only by the release's smoke test (it starts, serves the page and relays one turn), the Intel macOS build not at all. The install scripts were tried against v0.103.3 on x86_64 Linux and on Windows (there with the Path left alone), not yet on macOS or ARM. Not yet tried: a phone, or another machine, reaching Flightdeck through Tailscale Serve (below).
 
 ## Install
 
