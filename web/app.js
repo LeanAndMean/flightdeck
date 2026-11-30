@@ -755,7 +755,8 @@ function apply(s, event) {
   if (event.kind === 'job' || event.kind === 'prompt') s.compacting = event.job === 'compact';
   switch (event.kind) {
     case 'opened':
-      s.banner = el('div', 'item banner');
+      // As the full screen's after a fork or a move in the tree: the conversation alone, no banner.
+      s.banner = event.replaced ? null : el('div', 'item banner');
       s.earlier = event.saved ? el('div', 'earlier-sessions') : null;
       s.view.replaceChildren(...[s.banner, s.earlier].filter(Boolean));
       s.openingModel = undefined;

@@ -222,6 +222,11 @@ impl Agent {
         self.events.subscribe()
     }
 
+    /// The number of the last event published.
+    pub fn seq(&self) -> u64 {
+        self.lock().seq
+    }
+
     /// The held events after `since`, and whether none after it were dropped.
     pub fn since(&self, since: u64) -> (Vec<Arc<Event>>, bool) {
         let inner = self.lock();

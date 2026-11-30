@@ -1608,6 +1608,9 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('#prompt')).to_have_value(re.compile(r'What is in these\?'))
         expect(other.locator('.item.user')).to_have_count(3)
         expect(other.locator('.compaction')).to_have_count(0)
+        # As the full screen's: the conversation gone back to, no banner, then what was done.
+        expect(other.locator('#transcript .item.banner')).to_have_count(0)
+        expect(other.locator('#transcript .item').last).to_have_text('\u2713 Navigated to selected point')
         other.fill('#prompt', 'What changed?')
         other.evaluate('window.notified = []; window.outOfSight = true')
         other.click('#send')
@@ -1675,6 +1678,11 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(home_rail).to_have_count(1)
         expect(other.locator('.item.user')).to_have_count(2)
         expect(other.locator('.item.agent').last).to_have_text('Goodbye.')
+        # Then, as the full screen's, what was done and where the new session is saved, and no banner.
+        forked = other.locator('#transcript .item').last
+        expect(forked).to_have_text(re.compile(r'^\u2713 Forked to new session \u00b7 \S.*\nsession /\S+\.jsonl$'))
+        expect(forked).to_have_class(re.compile(r'\bnotice\b'))
+        expect(other.locator('#transcript .item.banner')).to_have_count(0)
         shot(other, 'forked')
         # The fork goes on, then back to its first answer, the branch left summarized (the script
         # has run out: its reply is the summary).

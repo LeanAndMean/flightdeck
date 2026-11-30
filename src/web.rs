@@ -456,14 +456,17 @@ async fn export_page(agent: &Arc<Agent>, session: &str) -> Result<Value, Value> 
 }
 
 /// Shows session `id`'s current branch again from its start, as `session/load` replays it: after
-/// a move in its tree or a fork, what the pages show of it is another conversation.
-async fn replay(agent: &Arc<Agent>, id: &str) -> Result<(), Value> {
+/// a move in its tree or a fork, what the pages show of it is another conversation. As the full
+/// screen's, under no banner and followed by what the agent said of it after event `since`
+/// (`✓ Forked to new session · MODEL` and where it is saved).
+async fn replay(agent: &Arc<Agent>, id: &str, since: u64) -> Result<(), Value> {
     let cwd = agent
         .session(id)
         .map(|session| session.cwd)
         .unwrap_or_default();
+    let said = notices(&agent.since(since).0, id);
     agent.publish(
-        json!({"kind": "opened", "sessionId": id, "cwd": cwd, "saved": true}),
+        json!({"kind": "opened", "sessionId": id, "cwd": cwd, "saved": true, "replaced": true}),
         true,
     );
     let params = json!({"sessionId": id, "cwd": cwd, "mcpServers": []});
@@ -471,7 +474,23 @@ async fn replay(agent: &Arc<Agent>, id: &str) -> Result<(), Value> {
     let loaded = json!({"kind": "loaded", "sessionId": id, "configOptions": result["configOptions"],
             "contextFiles": result["_meta"][META]["contextFiles"], "path": result["_meta"][META]["path"]});
     agent.publish(loaded, false);
+    for message in said {
+        agent.publish(json!({"kind": "acp", "message": message}), false);
+    }
     Ok(())
+}
+
+/// The notices among `events` that the agent sent for session `id`.
+fn notices(events: &[Arc<crate::agent::Event>], id: &str) -> Vec<Value> {
+    (events.iter())
+        .filter(|event| event.session.as_deref() == Some(id))
+        .filter_map(|event| serde_json::from_str::<Value>(&event.text).ok())
+        .filter(|event| {
+            event["kind"] == "acp"
+                && event["message"]["params"]["update"]["sessionUpdate"] == "notice"
+        })
+        .map(|mut event| event["message"].take())
+        .collect()
 }
 
 /// A request to the agent. `session/prompt` and `compact` are answered at once and their turn's
@@ -618,6 +637,7 @@ async fn rpc(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
         _ if method == BRANCH => agent.session(&session).and_then(|known| known.named),
         _ => None,
     };
+    let before = agent.seq();
     let mut result = agent.request(&method, params.clone()).await;
     let moved = match (method.as_str(), &result) {
         (NAVIGATE, Ok(done)) if done["moved"] == true => Some(session.clone()),
@@ -625,7 +645,7 @@ async fn rpc(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
         _ => None,
     };
     if let Some(id) = moved
-        && let Err(error) = replay(agent, &id).await
+        && let Err(error) = replay(agent, &id, before).await
     {
         let message = error["message"].as_str().unwrap_or("it failed");
         result = Err(json!({"code": -32603,
@@ -1039,6 +1059,31 @@ mod tests {
             {"type": "image", "mimeType": "image/png"}
         ]);
         assert_eq!(shown(&prompt), expected);
+    }
+
+    #[test]
+    fn a_replay_says_again_what_the_agent_said_of_its_session() {
+        let agent = Agent::new("/nonexistent/scramjet".into(), Vec::new());
+        let update = |session: &str, update: Value| {
+            json!({"kind": "acp", "message": {"method": "session/update",
+                "params": {"sessionId": session, "update": update}}})
+        };
+        let forked = json!({"sessionUpdate": "notice", "severity": "info", "title": "✓ Forked"});
+        agent.publish(
+            update("a", json!({"sessionUpdate": "notice", "title": "old"})),
+            false,
+        );
+        let since = agent.seq();
+        agent.publish(update("b", forked.clone()), false);
+        agent.publish(update("b", json!({"sessionUpdate": "usage_update"})), false);
+        agent.publish(
+            update("c", json!({"sessionUpdate": "notice", "title": "other"})),
+            false,
+        );
+        let said = notices(&agent.since(since).0, "b");
+        assert_eq!(said.len(), 1);
+        assert_eq!(said[0]["params"]["update"], forked);
+        assert!(said[0].get("seq").is_none());
     }
 
     #[test]

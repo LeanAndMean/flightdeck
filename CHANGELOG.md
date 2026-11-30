@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.134.0 — what a fork or a move in the tree did
+
+### Changed
+
+- After a fork (`/fork` or `/tree`'s) and a move in `/tree`, the conversation is shown again as the full screen shows it: under no banner, then `✓ Forked to new session · MODEL` with where the new session is saved, or `✓ Navigated to selected point`. The page had dropped what Scramjet said of it when it showed the conversation again, and drawn the banner above it.
+
 ## 0.133.0 — `/fork`'s picker
 
 ### Changed
