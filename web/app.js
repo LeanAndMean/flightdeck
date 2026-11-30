@@ -4642,7 +4642,8 @@ const BUILTINS = [['model', 'Select model (opens selector UI)'],
   ['autopilot', 'Toggle command auto-continuation: /autopilot on|off|status'],
   ['mcp', 'Show the MCP servers and their tools: /mcp [reconnect|enable|disable [SERVER|all]]'],
   ['sandbox', 'Show or change the sandbox in a list, or at once: /sandbox [MODE|network on|off|add DIR|remove DIR]'],
-  ['add-dir', 'Let the sandboxed agent change another directory: /add-dir DIR']]
+  ['add-dir', 'Let the sandboxed agent change another directory: /add-dir DIR'],
+  ['exit', 'Close this session (it stays saved)']]
   .map(([name, description]) => ({name, description}));
 
 // The full screen's other names (`completion.rs`'s `ALIASES`): one typed in full lists its command first.
@@ -4726,6 +4727,8 @@ function typedAction(text) {
   if (effort) return {what: '/effort', run: (sessionId) => chooseLevel(sessionId, (effort[1] || '').trim())};
   const autopilot = /^\s*\/autopilot(?:\s+([\s\S]*))?$/.exec(text);
   if (autopilot) return {what: '/autopilot', run: (sessionId) => setAutopilot(sessionId, (autopilot[1] || '').trim())};
+  // As quitting the full screen: the turn stopped, the session no longer held, its file kept.
+  if (/^\s*\/(?:exit|quit)\s*$/.test(text)) return {what: '/exit', run: (sessionId) => rpc('session/close', {sessionId})};
   const fresh = /^\s*\/(?:new|clear|reset)(?:\s+([\s\S]*))?$/.exec(text);
   if (fresh) return {what: '/new', run: (sessionId) => newSession(sessions.get(sessionId).cwd, (fresh[1] || '').trim())};
   const resume = /^\s*\/(?:resume|continue)(?:\s+([\s\S]*))?$/.exec(text);

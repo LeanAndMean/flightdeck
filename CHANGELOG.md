@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.141.0 — `/exit`
+
+### Added
+
+- `/exit` (and `/quit`) typed in a session closes it, as quitting Scramjet's full screen ends its session: a turn running is stopped, the session leaves the rail and stays saved to reopen. It is listed in the `/` list, where it was refused as running only on Scramjet's own screen.
+
 ## 0.140.0 — What's new after an update
 
 ### Added

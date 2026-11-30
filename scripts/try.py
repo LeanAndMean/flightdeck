@@ -2719,9 +2719,15 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.wait_for_timeout(500)
         expect(other.locator('#report')).to_be_hidden()
         assert other.evaluate("localStorage.getItem('changelogVersion')") == '99.0.0'
-        other.evaluate('showList()')
-        home_rail.filter(has_text='second').locator('button').click()
+        # /exit (here its other name, /quit) closes the session, as quitting the full screen.
+        other.fill('#prompt', '')
+        other.type('#prompt', '/quit')
+        expect(other.locator('#commands li').first).to_contain_text('\u2192 /exit')
+        expect(other.locator('#commands li').first).to_contain_text('Close this session (it stays saved)')
+        other.keyboard.press('Enter')
+        expect(other.locator('#sessions')).to_be_visible()
         expect(home_rail).to_have_count(1)
+        expect(home_rail.filter(has_text='second')).to_have_count(0)
         chips = other.locator('#projects button')
         expect(chips).to_have_text(['second', os.path.basename(home_project)])
         expect(chips.first).to_have_class('small chosen')
