@@ -42,6 +42,10 @@ FAR_SESSION = re.compile(r'#/m/far/s/[^/]+$')
 
 # A hyphenated word longer than a row, at desktop width too.
 LONG_PATH = '/srv/' + 'a-long-directory/' * 14 + 'notes.txt'
+# The journey's code block, which must never become markup, its last line's words split by its colors.
+CODE = ('<b>not markup</b>\n  <i>' + 'a line-too-wide ' * 12 + '</i>\n'
+        + ''.join('c' * n + ' n-<b>bold</b>-x ' for n in range(1, 13)))
+
 SCRIPT = [
     [{'text': 'I will run it.'}, {'call': 'bash', 'arguments': {'command': 'echo hello from the agent  # ' + LONG}}],
     [{'text': 'The command printed hello. ' + 'This answer streams slowly, word by word. ' * 6, 'pace': 0.15}],
@@ -55,7 +59,7 @@ SCRIPT = [
                'Its file: ' + LONG_PATH + ' and after it.\n\n'
                'Joined: ' + ''.join('a' * n + ' **self**-**hosted** and re-`run`-it ' for n in range(1, 13)) + '\n\n'
                '| Name | Note |\n|:--|--:|\n| **a** | x |\n| b \\| c | `y` |\n\n'
-               '```html\n<b>not markup</b>\n  <i>' + 'a line-too-wide ' * 12 + '</i>\n```\n\n![leak](https://evil.example/pixel.png)', 'pace': 0.02}],
+               '```html\n' + CODE + '\n```\n\n![leak](https://evil.example/pixel.png)', 'pace': 0.02}],
     [{'text': 'I see two images.'}],
     [{'text': 'Summary of the conversation so far.', 'pace': 0.3}],
     [{'call': 'get_scramjet_user_input', 'arguments': {'type': 'freetext', 'message': 'Which change do you mean?'}}],
@@ -154,7 +158,6 @@ ServiceWorkerRegistration.prototype.showNotification = function (title, options)
 '''
 
 # Markdown and the HTML it renders to; what must never become markup is in the last ones.
-CODE = '<b>not markup</b>\n  <i>' + 'a line-too-wide ' * 12 + '</i>'
 
 MARKDOWN = [
     ('Plain *em* **strong** ***both*** ~~gone~~ `code`',
@@ -1193,7 +1196,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         }''')
         assert not wrapped['scrolls'] and wrapped['hang'] == '2ch' and wrapped['rows'] > 1 and wrapped['under'] > 0, wrapped
         # Broken only at spaces, as the full screen's: a hyphenated word kept whole on one row.
-        rows = answer.locator('pre code .word').evaluate_all('''(words) => words.map((word) => {
+        rows = answer.locator('pre code .line').nth(1).locator('.word').evaluate_all('''(words) => words.map((word) => {
             const range = document.createRange();
             range.selectNodeContents(word);
             return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size;
@@ -1215,7 +1218,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         }''')
         assert cut['rows'] > 1 and abs(cut['left']) < 1 and cut['own'] and cut['after'], cut
         # A word split across elements kept whole too.
-        joined = answer.locator('p', has_text='Joined:').evaluate('''(p) => {
+        rows_of_joined = '''(p) => {
             const groups = [];
             for (const word of p.querySelectorAll('.word')) {
                 if (word.classList.contains('joined')) groups.at(-1).push(word);
@@ -1227,13 +1230,17 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
                 range.setEndAfter(group.at(-1));
                 return new Set([...range.getClientRects()].filter((rect) => rect.width).map((rect) => Math.round(rect.top))).size;
             });
-        }''')
+        }'''
+        joined = answer.locator('p', has_text='Joined:').evaluate(rows_of_joined)
         assert len(joined) == 24 and set(joined) == {1}, joined
         expect(answer.locator('th')).to_have_text(['Name', 'Note'])
         expect(answer.locator('td')).to_have_text(['a', 'x', 'b | c', 'y'])
         # Its fences as the full screen shows them, its tags colored as text, never markup.
         expect(answer.locator('pre .fence')).to_have_text(['```html', '```'])
         expect(answer.locator('pre code .syntax-keyword').first).to_have_text('b')
+        # And one split by its colors.
+        joined = answer.locator('pre code').evaluate(rows_of_joined)
+        assert len(joined) == 12 and set(joined) == {1}, joined
         assert answer.locator('b, img').count() == 0
         expect(page.locator('.item.agent').last.locator('pre code')).to_have_text(CODE)
         # Copied: a code block, the whole message as Markdown, and `/copy` the last one.

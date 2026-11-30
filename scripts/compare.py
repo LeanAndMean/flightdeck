@@ -35,6 +35,9 @@ CASES = {
                         + 'The reviewer to dispatch next for this whole change is ' * 2 + 'scramjet:command-set-explorer, then the next.'}]],
     # Hyphenated words split across Markdown's elements.
     'joined': [[{'text': 'Then ' + ''.join('a' * n + ' **self**-**hosted**, re-`run`-it ' for n in range(1, 12)) + 'done.'}]],
+    # Hyphenated words a code block's highlighting splits.
+    'spans': [[{'text': 'Run:\n\n```python\n' + ''.join('a' * n + ' = n-len(xs) or x-1 ' for n in range(1, 12)) + '\n```\n\n```sh\n'
+                        + ''.join('b' * n + ' ls -1 $A-$B x-$HOME ' for n in range(1, 10)) + '\n```'}]],
     'approve': [[{'text': 'I will list.'}, {'call': 'bash', 'arguments': {'command': 'ls -la && echo done'}}],
                 [{'text': 'Listed.'}]],
     'select': [[{'call': 'get_scramjet_user_input', 'arguments': {

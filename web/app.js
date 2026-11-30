@@ -67,18 +67,19 @@ function keepWords(text) {
   text.replaceWith(...parts);
 }
 
-// A word split across Markdown's inline elements (`**a**-b`, `` `x`-like ``) is kept whole the
-// same way, a `.word` around each of its pieces, the first sized for all of them.
+// A word split across Markdown's inline elements (`**a**-b`, `` `x`-like ``) or a code line's
+// colors (`x-$HOME`) is kept whole the same way, a `.word` around each of its pieces, the first
+// sized for all of them.
 const INLINE = new Set(['STRONG', 'EM', 'CODE', 'A', 'DEL']);
 
 function flowOf(text) {
   let node = text.parentElement;
-  while (node && INLINE.has(node.tagName)) node = node.parentElement;
+  while (node && (INLINE.has(node.tagName) || /\bsyntax-/.test(node.className))) node = node.parentElement;
   return node;
 }
 
 function joinWords(texts) {
-  texts = texts.filter((text) => text.data && !text.parentElement.closest('.word, textarea, input, [contenteditable]'));
+  texts = texts.filter((text) => text.data && text.parentElement && !text.parentElement.closest('.word, textarea, input, [contenteditable]'));
   const joins = (k) => /\S$/.test(texts[k].data) && /^\S/.test(texts[k + 1].data) && flowOf(texts[k]) === flowOf(texts[k + 1]);
   const words = [];
   for (let k = 0; k + 1 < texts.length; k++) {
@@ -116,13 +117,12 @@ function textsIn(node) {
 const wording = new MutationObserver((records) => {
   for (const record of records) {
     if (record.type === 'characterData') keepWords(record.target);
-    for (const added of record.addedNodes) {
-      if (added.nodeType === Node.TEXT_NODE) keepWords(added);
-      else if (added.nodeType === Node.ELEMENT_NODE && !added.classList.contains('word')) {
-        joinWords(textsIn(added));
-        textsIn(added).forEach(keepWords);
-      }
-    }
+    // Together, as one `replaceChildren` adds a colored line's pieces side by side.
+    const added = [...record.addedNodes].filter((node) => node.nodeType === Node.TEXT_NODE
+      || node.nodeType === Node.ELEMENT_NODE && !node.classList.contains('word'));
+    const texts = () => added.flatMap((node) => node.nodeType === Node.TEXT_NODE ? [node] : textsIn(node));
+    joinWords(texts());
+    texts().forEach(keepWords);
   }
 });
 

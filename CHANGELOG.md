@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.114.2 — A word split by a code block's colors kept whole at a row's end
+
+### Fixed
+
+- A hyphenated word that a code block's or a file's colors split (`n-len(xs)`, `x-$HOME`) no longer breaks after its hyphen at a row's end: it moves to the next row whole, as the full screen's.
+
 ## 0.114.1 — A word split by Markdown kept whole at a row's end
 
 ### Fixed
