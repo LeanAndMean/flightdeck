@@ -660,6 +660,12 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
             const rows = [...list.querySelectorAll('.listed')].filter((item, i, all) => !i || item.offsetTop > all[i - 1].offsetTop);
             return rows.length > 1 && rows.slice(1).every(item => item.querySelector('.separator').getBoundingClientRect().right <= left + 0.5);
         }'''), 'the skills are not on rows as the full screen has them'
+        # A path wider than a phone's row is cut with `…` at the row's edge, as the full screen cuts it.
+        assert banner.locator('.list').first.evaluate('''list => {
+            const item = list.querySelector('.listed'), edge = list.getBoundingClientRect().right;
+            return item.scrollWidth > item.clientWidth && getComputedStyle(item).textOverflow === 'ellipsis'
+                && item.getBoundingClientRect().right <= edge + 0.5;
+        }'''), 'the context path is not cut with an ellipsis at the row\'s edge'
         shot(page, 'banner')
         # The session's commands, offered as `/` and a name is typed.
         page.type('#prompt', '/troub')
@@ -1885,6 +1891,8 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(earlier.locator('.heading')).to_have_text([re.compile(r'^\S.* · 01/9/\d+ \d\d:\d\d, \d+m \d\ds$')] * 2)
         assert other.locator('#transcript .item.banner + .earlier-sessions').count() == 1
         earlier.first.evaluate('n => n.scrollIntoView()')
+        # Items scrolled into sight are painted a frame later (`content-visibility: auto`).
+        other.evaluate('() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))')
         shot(other, 'chain-earlier')
         earlier.first.locator('button').click()
         expect(other).to_have_url(re.compile(r'/s/1000000000047-1$'))

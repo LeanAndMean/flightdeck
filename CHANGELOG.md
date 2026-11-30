@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.106.1 — A banner path too wide cut with `…`
+
+### Fixed
+
+- A context file in the opening banner whose path is wider than the screen (on a phone, often) now ends in `…` at the screen's edge, as the full screen cuts the row, where it was cut off mid-letter with no mark.
+
 ## 0.106.0 — A chain's earlier sessions above its conversation
 
 ### Added

@@ -272,7 +272,8 @@ details > summary::-webkit-details-marker { display: none; }
 /* As the full screen's rows: a name never broken, and the `, ` that would start a row clipped. */
 .banner .list { margin-left: 2ch; overflow: hidden; }
 .banner .list > div { display: flex; flex-wrap: wrap; margin-left: -2ch; }
-.banner .list .listed { white-space: pre; }
+/* A name wider than the row is cut with `…` at its edge, as the full screen cuts the row. */
+.banner .list .listed { white-space: pre; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .banner .list .listed:first-child { margin-left: 2ch; }
 .notice.warning, .notice.error { color: var(--warn); }
 .compaction, .sent { background: var(--custom); color: var(--fg); --edge: var(--accent); }
