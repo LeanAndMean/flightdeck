@@ -54,7 +54,10 @@ SCRIPT = [
      {'call': 'edit', 'arguments': {'path': 'notes.txt', 'edits': [{'oldText': 'two\nfour', 'newText': '2\nthree\nfour'}]}},
      {'call': 'write', 'arguments': {'path': 'new.py', 'content': 'def hello():\n    return "world"\n'}},
      {'call': 'read', 'arguments': {'path': 'lines.rs'}},
-     {'call': 'read', 'arguments': {'path': 'docs/readme.md', 'limit': 12}}],
+     {'call': 'read', 'arguments': {'path': 'docs/readme.md', 'limit': 12}},
+     {'call': 'edit', 'arguments': {'path': 'long.txt', 'edits': [
+         {'oldText': 'the first line', 'newText': 'the 1st line'},
+         {'oldText': ''.join('line %d\n' % n for n in range(6, 21)), 'newText': ''.join('row %d\n' % n for n in range(6, 26))}]}}],
     [{'text': 'Second answer.\n\n- **bold** and `code`\n- [the docs](https://example.com/docs)\n\n'
                'Its file: ' + LONG_PATH + ' and after it.\n\n'
                'Joined: ' + ''.join('a' * n + ' **self**-**hosted** and re-`run`-it ' for n in range(1, 13)) + '\n\n'
@@ -451,6 +454,9 @@ def setup(scramjet, work, peers=(), port=None, windows=False, signin=False):
         file.write('one\ntwo\nfour\n')
     with open(os.path.join(work, 'outside.txt'), 'w') as file:
         file.write('kept\nold line\n')
+    with open(os.path.join(project, 'long.txt'), 'w') as file:
+        file.write('the first line, ' + 'long enough to go past the edge of the screen, ' * 4 + '\n'
+                   + ''.join('line %d\n' % n for n in range(2, 31)))
     with open(os.path.join(project, 'lines.rs'), 'w') as file:
         file.write(''.join('fn f%d() {}\n' % n for n in range(1, 13)))
     # A Claude Code command whose `!` line runs before its prompt is sent.
@@ -1066,6 +1072,13 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(edit.locator('.diff .add')).to_have_text(['+2 2', '+3 three'])
         expect(edit.locator('.diff .same').first).to_have_text(' 1 one')
         expect(page.locator('.tool.completed').nth(1).locator('.diff .add')).to_have_count(2)
+        # A long edit's diff as the full screen's: its first 40 rows, a lone pair's changed words marked.
+        long_edit = other.locator('.tool.completed').nth(5)
+        expect(long_edit.locator('.diff .changed')).to_have_text(['first', '1st'])
+        expect(long_edit.locator('.diff .more')).to_have_text(re.compile(r'^\u2026 \(\d+ more lines, 46 total, show all\)$'))
+        long_edit.locator('.diff .more').click()
+        expect(long_edit.locator('.diff > div')).to_have_count(46)
+        expect(long_edit.locator('.diff > .add').last).to_have_text('+25 row 25')
         # A file written or read shows as its text, in its language's colors as the full screen's.
         written = other.locator('.tool.completed').nth(2)
         expect(written.locator('.output code')).to_have_text('def hello():\n    return "world"')

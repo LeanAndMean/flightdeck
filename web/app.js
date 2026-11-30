@@ -1344,19 +1344,35 @@ function showOutput(node, output, content) {
     return;
   }
   const shell = node.dataset.kind === 'execute';
-  let nodes = file ? [file.text] : toolContent(content);
+  let nodes = file ? [file.text] : toolContent(content, node.columns);
+  const diffs = nodes.filter((part) => part instanceof Element && part.classList.contains('diff'));
   const show = (lines) => file ? fileView(file, lines) : [lines.join('\n')];
   let text = nodes.every((part) => typeof part === 'string') && nodes.join('').replace(/\n+$/, '');
   if (shell && text) nodes = [text = shellShown(text, node.classList.contains('failed'))];
   const lines = text ? text.split('\n') : [];
-  node.hangs = lines.some((line) => outputIndent(line, Infinity).indent > 0);
-  if (lines.length && !node.measured) {
+  node.hangs = !!diffs.length || lines.some((line) => outputIndent(line, Infinity).indent > 0);
+  if ((lines.length || diffs.length) && !node.measured) {
     node.measured = true;
     outputColumns.observe(node.firstChild);
   }
   const most = shell ? 5 : PREVIEW[node.firstChild.firstChild.textContent] || 6;
   const last = shell && lastRows(lines, most, node.columns);
   const whole = () => output.replaceChildren(...(text ? hung(show(lines), node.columns) : nodes));
+  const cut = !node.dataset.whole && !wholeOutput && cutDiff(diffs);
+  if (cut) {
+    const note = el('button', 'link more', '\u2026 (' + cut.more + ' more lines, ' + cut.total + ' total, show all)');
+    note.type = 'button';
+    note.title = 'Ctrl+O shows every output whole';
+    note.onclick = () => {
+      node.dataset.whole = '1';
+      showOutput(node, output, content);
+    };
+    const noted = el('div', 'same');
+    noted.append(note);
+    cut.view.append(noted);
+    output.replaceChildren(...nodes.slice(0, nodes.indexOf(cut.view) + 1));
+    return;
+  }
   if (node.dataset.whole || wholeOutput || (shell ? !last.more : lines.length <= most)) {
     whole();
     return;
@@ -1894,7 +1910,7 @@ function childUsage(used, model) {
 // Scramjet's own diff of an edit, numbered with context, stands for ACP's diff blocks of it.
 const FENCED_DIFF = /^```diff\n([\s\S]*?)\n?```$/;
 
-function toolContent(content) {
+function toolContent(content, columns) {
   const numbered = content.some((part) => part.type === 'content' && FENCED_DIFF.test(chunkText(part.content)));
   const nodes = [];
   for (const part of content) {
@@ -1905,13 +1921,13 @@ function toolContent(content) {
         continue;
       }
       nodes.push(diffView(part.path, lineDiff(part.oldText == null ? [] : part.oldText.split('\n'),
-        part.newText.split('\n'))));
+        part.newText.split('\n')), false, columns));
     } else if (part.type === 'content') {
       const text = chunkText(part.content);
       const fenced = FENCED_DIFF.exec(text);
       // Every line of Scramjet's diff has its mark and number: an empty one is the text's end.
       nodes.push(fenced ? diffView(null, fenced[1].split('\n').filter((line) => line !== '')
-        .map((line) => [line[0], line.slice(1)])) : text);
+        .map((line) => [line[0], line.slice(1)]), true, columns) : text);
     } else {
       nodes.push('[' + part.type + ']');
     }
@@ -1919,14 +1935,69 @@ function toolContent(content) {
   return nodes;
 }
 
-// Lines marked ' ' unchanged, '-' removed or '+' added, under the file's path when given.
-function diffView(path, lines) {
+// Lines marked ' ' unchanged, '-' removed or '+' added (`numbered`: each text after its line's
+// number), under the file's path when given, as the full screen's `diff::rows` at `columns`: a
+// changed line wrapped under its text, context cut at the edge, and a lone removed and added
+// pair's changed words marked. Each row's `rows` is how many the full screen gives it.
+function diffView(path, lines, numbered, columns) {
   const view = el('div', 'diff');
-  if (path) view.append(el('div', 'path', path));
-  for (const [mark, text] of lines) {
-    view.append(el('div', {'-': 'del', '+': 'add'}[mark] || 'same', (mark || ' ') + text));
-  }
+  if (path) view.append(Object.assign(el('div', 'path', path), {rows: 1}));
+  let paired = null;
+  lines.forEach(([mark, text], i) => {
+    if (mark !== '-' && mark !== '+') {
+      view.append(Object.assign(el('div', 'same', (mark || ' ') + text), {rows: 1}));
+      return;
+    }
+    const gutter = mark + (numbered ? /^ *\d* ?/.exec(text)[0] : '');
+    const body = text.slice(gutter.length - 1);
+    const room = Math.max(10, (columns || Infinity) - gutter.length);
+    const row = el('div', mark === '-' ? 'del' : 'add', gutter);
+    row.style.setProperty('--hang', gutter.length + outputIndent(body, room).indent + 'ch');
+    row.rows = wrapRows(body, room).length;
+    const lone = mark === '-' && lines[i - 1]?.[0] !== '-' && lines[i + 1]?.[0] === '+' && lines[i + 2]?.[0] !== '+';
+    let words = paired;
+    paired = null;
+    if (lone) [words, paired] = changedWords(body, lines[i + 1][1].slice(gutter.length - 1));
+    if (words) row.append(...words.map(([word, changed]) => changed ? el('span', 'changed', word) : word));
+    else row.append(body);
+    view.append(row);
+  });
   return view;
+}
+
+// The full screen's `diff::highlighted`: each side's words, those not in the other marked, a
+// space between two marked words marked too, but not one the line starts with.
+function changedWords(old, now) {
+  const words = (text) => text.match(/[\p{L}\p{N}_]+|\s+|[^]/gu) || [];
+  const ops = lineDiff(words(old), words(now));
+  const side = (changed) => {
+    const kept = ops.filter(([mark]) => mark === ' ' || mark === changed).map(([mark, word]) => [word, mark === changed]);
+    for (let k = 1; k < kept.length - 1; k++) {
+      if (!kept[k][0].trim() && kept[k - 1][1] && kept[k + 1][1]) kept[k][1] = true;
+    }
+    if (kept.length && !kept[0][0].trim()) kept[0][1] = false;
+    return kept;
+  };
+  return [side('-'), side('+')];
+}
+
+// As the full screen's `diff::rows` keeps an edit's diff to DIFF_ROWS rows: the rows of `views`
+// that fit, and how many of the diff's lines and of all its lines were left out, if any were.
+const DIFF_ROWS = 40;
+
+function cutDiff(views) {
+  let used = 0;
+  for (const view of views) {
+    const rows = [...view.children];
+    for (let at = 0; at < rows.length; at++) {
+      if (used && used + rows[at].rows > DIFF_ROWS) {
+        rows.slice(at).forEach((row) => row.remove());
+        return {view, more: rows.length - at, total: rows.filter((row) => !row.classList.contains('path')).length};
+      }
+      used += rows[at].rows;
+    }
+  }
+  return null;
 }
 
 // The longest common subsequence's diff of two line lists, removals before additions; past

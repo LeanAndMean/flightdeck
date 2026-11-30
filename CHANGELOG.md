@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.116.9 — An edit's diff as the full screen's
+
+### Fixed
+
+- An edit's diff in its card shows its first 40 rows, then `… (N more lines, M total, show all)`, as the full screen's before Ctrl+O; it was shown whole. A changed line wraps under its text and an unchanged one is cut at the edge, and a line changed alone has its changed words marked in inverse, as there.
+
 ## 0.116.8 — The bar's figures end at the row's edge on a phone
 
 ### Fixed

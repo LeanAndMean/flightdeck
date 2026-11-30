@@ -92,6 +92,14 @@ CASES = {
     'queue': [[{'text': 'The notes have **four lines**, and here is a long account of each, slowly. ' * 6, 'pace': 0.25}], [{'text': 'Seen.'}]],
     'usage': [[{'text': 'The notes have four lines.'}]],
     'servers': [[{'text': 'The notes have four lines.'}]],
+    'hotkeys': [[{'text': 'Ready.'}]],
+    # An edit of long lines: a changed line wrapping under its text, its changed words marked, context cut.
+    'widediff': [[{'call': 'edit', 'arguments': {'path': 'wide.txt', 'edits': [
+        {'oldText': 'and the second line', 'newText': 'and the 2nd line', 'replaceAll': True}]}}], [{'text': 'Edited.'}]],
+    # An edit whose diff is longer than a card shows (`FILES` writes it).
+    'bigedit': [[{'call': 'edit', 'arguments': {'path': 'long.txt', 'edits': [
+        {'oldText': ''.join('line %d\n' % n for n in range(4, 20)), 'newText': ''.join('row %d\n' % n for n in range(4, 24))}]}}],
+                [{'text': 'Edited.'}]],
     # A command failing with output on both streams, an edit that matches nothing, a write over a file.
     'errors': [[{'call': 'bash', 'arguments': {'command': 'echo out; echo err >&2; exit 3'}},
                 {'call': 'edit', 'arguments': {'path': 'notes.txt', 'edits': [{'oldText': 'nine', 'newText': '9'}]}},
@@ -187,12 +195,15 @@ FILES = {'hunks': {'long.txt': ''.join('line %d\n' % n for n in range(1, 31))},
          'found': {'long.txt': ''.join('line %d\n' % n for n in range(1, 31)), 'docs/a.txt': 'line 1 of a, ' + 'long enough to go past the edge of the screen ' * 3 + '\n'},
          'hanging': {'hang.py': 'def f():\n    return [' + ', '.join('item_%d' % n for n in range(14)) + ']\n'},
          'previews': {'long.txt': ''.join('line %d\n' % n for n in range(1, 31))},
+         'bigedit': {'long.txt': ''.join('line %d\n' % n for n in range(1, 31))},
+         'widediff': {'wide.txt': 'a first line that is long enough to go past the edge of the screen, ' * 3 + '\n'
+                      + '    and the second line that is long enough to go past the edge of the screen and wrap, ' * 2 + '\nlast\n'},
          'tools': {'long.txt': ''.join('line %d\n' % n for n in range(1, 31))},
          'local': {'.scramjet/agents/local.md': trying.REVIEWER.replace('name: reviewer', 'name: local')}}
 
 # What each side sends after the case's prompt, each `--wait` seconds after the last: a key as `(KEY,)`,
 # or `(TMUX, PLAYWRIGHT)` where their names differ.
-THEN = {'compact': ['/compact'], 'status': ['/status'], 'usage': ['/usage'], 'servers': ['/mcp'], 'cancel': [('Escape',)], 'queue': ['Also count the words.'], 'tree': ['Which is last?', '/tree'], 'command': ['!echo seen', '!!echo unseen'],
+THEN = {'compact': ['/compact'], 'status': ['/status'], 'usage': ['/usage'], 'servers': ['/mcp'], 'hotkeys': ['/hotkeys'], 'cancel': [('Escape',)], 'queue': ['Also count the words.'], 'tree': ['Which is last?', '/tree'], 'command': ['!echo seen', '!!echo unseen'],
         'bang': ["!printf '%s\\n    %s\\n\\t%s\\nshort\\n' \"$(seq -s ' ' 1 60)\" \"an indented line $(seq -s ' ' 1 40)\" 'a tabbed line that goes on and on past the edge of the screen'; exit 2"]}
 THEN['bangall'] = THEN['bang'] + [('C-o', 'Control+o')]
 
@@ -209,7 +220,10 @@ def term_html(text, light):
         row = []
         for code, chars in re.findall(r'\x1b\[([0-9;]*)m|([^\x1b]+)', line):
             if chars:
-                style = ';'.join('%s:%s' % pair for pair in state.items())
+                shown = dict(state)
+                if shown.pop('inverse', None):
+                    shown['color'], shown['background'] = state.get('background', ground), state.get('color', ink)
+                style = ';'.join('%s:%s' % pair for pair in shown.items())
                 row.append('<span style="%s">%s</span>' % (style, html.escape(chars)))
                 continue
             numbers = [int(number) for number in code.split(';') if number] or [0]
@@ -229,6 +243,10 @@ def term_html(text, light):
                     state['font-style'] = 'italic'
                 elif number == 4:
                     state['text-decoration'] = 'underline'
+                elif number == 7:
+                    state['inverse'] = True
+                elif number == 27:
+                    state.pop('inverse', None)
                 elif number == 9:
                     state['text-decoration'] = 'line-through'
                 elif number == 22:

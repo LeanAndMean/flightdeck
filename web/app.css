@@ -277,6 +277,10 @@ details > summary::-webkit-details-marker { display: none; }
 .tool .diff .path, #ask-body .path { color: var(--dim); }
 .tool .diff .del, #ask-body .diff .del { color: var(--bad); }
 .tool .diff .add, #ask-body .diff .add { color: var(--good); }
+.diff > .add, .diff > .del { padding-left: var(--hang, 0); text-indent: calc(-1 * var(--hang, 0)); }
+.diff > .same, .diff > .path { white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+.diff .del .changed { color: var(--card, var(--tool)); background: var(--bad); }
+.diff .add .changed { color: var(--card, var(--tool)); background: var(--good); }
 .notice { color: var(--dim); }
 /* `/hotkeys` and `/status` are the full screen's `say`, in the text's color where a notice is dim. */
 .hotkeys, .session-info { color: var(--fg); }
