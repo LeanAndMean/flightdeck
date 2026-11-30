@@ -603,8 +603,9 @@ function live(event) {
     gatherSoon();
     return;
   }
-  if (event.kind === 'signed_in') {
-    signedIn(event);
+  if (event.kind === 'signed_in' || event.kind === 'signed_out') {
+    if (event.kind === 'signed_in') signedIn(event);
+    if ($('providers').offsetParent) readProviders();
     return;
   }
   if (event.kind === 'answered') {
@@ -3195,8 +3196,13 @@ async function readUsage() {
   machineUsage(body, result);
 }
 
-// The machine's sign-ins, each offered both ways as ACP does not say which are made, then the
-// providers that take an API key.
+// Whether the sign-in is made: undefined from a Scramjet before 2.450.0, which does not say.
+function signedInTo(method) {
+  return ((method._meta || {})[META] || {}).signedIn;
+}
+
+// The machine's sign-ins, each offered the way that changes it (both ways where the agent does
+// not say which are made), then the providers that take an API key.
 async function readProviders() {
   const reading = ++place.providers;
   const list = $('providers');
@@ -3223,14 +3229,22 @@ async function readProviders() {
   list.replaceChildren(...methods.map((method) => {
     const row = el('li', 'session');
     const actions = el('span', 'actions');
-    actions.append(action('Sign in', async () => {
-      await rpc('authenticate', {methodId: method.id});
-      note('Signing in to ' + method.name + '\u2026');
-    }), action('Sign out', async () => {
-      await rpc('logout', {_meta: {[META]: {methodId: method.id}}});
-      note('Signed out of ' + method.name + '.');
-    }));
-    row.append(el('span', 'mark', '\u00B7'), el('span', 'name', method.name), actions);
+    const signed = signedInTo(method);
+    if (signed !== true) {
+      actions.append(action('Sign in', async () => {
+        await rpc('authenticate', {methodId: method.id});
+        note('Signing in to ' + method.name + '\u2026');
+      }));
+    }
+    if (signed !== false) {
+      actions.append(action('Sign out', async () => {
+        await rpc('logout', {_meta: {[META]: {methodId: method.id}}});
+        note('Signed out of ' + method.name + '.');
+      }));
+    }
+    const name = el('span', 'name', method.name);
+    if (signed) name.append(el('span', 'dim', ' \u2713 signed in'));
+    row.append(el('span', 'mark', '\u00B7'), name, actions);
     if (method.description) row.append(el('div', 'where', method.description));
     return row;
   }));
@@ -3710,10 +3724,14 @@ async function openSignIn(out) {
     $('signin-note').textContent = error.message;
     return;
   }
+  // `/logout` as the full screen's: only the sign-ins made, where the agent says which.
+  const offered = out ? authMethods.filter((method) => signedInTo(method) !== false) : authMethods;
   if (!authMethods.length) $('signin-note').textContent = 'This agent offers no sign-in.';
-  const choice = (text, description, run) => {
+  else if (!offered.length) $('signin-note').textContent = 'No saved sign-ins to remove.';
+  const choice = (text, description, run, mark) => {
     const button = el('button', '', text);
     button.type = 'button';
+    if (mark) button.append(el('span', 'dim', ' ' + mark));
     if (description) button.append(el('span', 'reason', description));
     button.onclick = async () => {
       closeSignIn();
@@ -3725,20 +3743,22 @@ async function openSignIn(out) {
     };
     list.append(button);
   };
-  for (const method of authMethods) {
+  for (const method of offered) {
     if (out) {
       choice('Sign out of ' + method.name, '', async () => {
         await rpc('logout', {_meta: {[META]: {methodId: method.id}}});
         note('Signed out of ' + method.name + '.');
       });
     } else {
-      choice(method.name, method.description, async () => {
+      const signed = signedInTo(method);
+      const description = signed ? 'Signed in; signing in again replaces the saved sign-in' : method.description;
+      choice(method.name, description, async () => {
         await rpc('authenticate', {methodId: method.id});
         note('Signing in to ' + method.name + '…');
-      });
+      }, signed ? '\u2713 signed in' : '');
     }
   }
-  if (out && authMethods.length > 1) {
+  if (out && offered.length > 1) {
     choice('Sign out of all', '', async () => {
       await rpc('logout', {});
       note('Signed out.');

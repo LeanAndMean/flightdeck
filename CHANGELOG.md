@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.121.0 — Sign-ins made are marked
+
+### Changed
+
+- A machine's place offers each provider's Sign in or its Sign out, whichever changes it, and marks the ones made `✓ signed in`; `/login` marks them as the full screen's does, and `/logout` lists only those made. It needs Scramjet 2.450.0 or later; with an older one each is offered both ways as before. A sign-in or sign-out made in a terminal meanwhile shows once that machine's Flightdeck restarts its agent.
+
 ## 0.120.0 — A prompt stopped before any reply goes back in the box
 
 ### Changed

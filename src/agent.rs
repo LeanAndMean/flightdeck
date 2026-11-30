@@ -370,10 +370,20 @@ impl Agent {
     /// `methodId` beside the agent's message, which does not name it.
     pub async fn authenticate(self: &Arc<Self>, params: Value) -> Result<Value, Failure> {
         let id = self.next_id();
-        (self.lock().signing).insert(id, params["methodId"].clone());
+        let method = params["methodId"].clone();
+        (self.lock().signing).insert(id, method.clone());
         let result = self.request_numbered(id, "authenticate", params).await;
-        self.lock().signing.remove(&id);
+        let mut inner = self.lock();
+        inner.signing.remove(&id);
+        if result.is_ok() {
+            signed_in(&mut inner.auth_methods, method.as_str(), true);
+        }
         result
+    }
+
+    /// What a `logout` removed: the sign-in `method` names, or every one.
+    pub fn signed_out(&self, method: Option<&str>) {
+        signed_in(&mut self.lock().auth_methods, method, false);
     }
 
     /// An id for a request not sent yet, which the agent's messages about it may name.
@@ -737,6 +747,26 @@ impl Agent {
     }
 }
 
+/// `signedIn` set on the method `id` names, or on every one, where the agent says it at all:
+/// `initialize` gave it, and `authenticate` and `logout` change it unannounced.
+fn signed_in(methods: &mut Value, id: Option<&str>, signed: bool) {
+    let Some(methods) = methods.as_array_mut() else {
+        return;
+    };
+    for method in methods {
+        if id.is_some_and(|id| method["id"] != id) {
+            continue;
+        }
+        let pointer = format!("/_meta/{META}/signedIn");
+        if let Some(known) = method
+            .pointer_mut(&pointer)
+            .filter(|known| known.is_boolean())
+        {
+            *known = Value::Bool(signed);
+        }
+    }
+}
+
 fn write(inner: &Inner, message: &Value) -> bool {
     let Some(stdin) = &inner.stdin else {
         return false;
@@ -759,6 +789,26 @@ mod tests {
 
     fn update(session: &str) -> Value {
         json!({"kind": "acp", "message": {"method": "session/update", "params": {"sessionId": session}}})
+    }
+
+    #[test]
+    fn sign_ins_and_outs_mark_the_methods_that_say_it() {
+        let said = |signed: bool| json!({"_meta": {META: {"signedIn": signed}}});
+        let mut methods = json!([
+            {"id": "chatgpt", "_meta": said(false)["_meta"]},
+            {"id": "copilot", "_meta": said(true)["_meta"]},
+            {"id": "acme"},
+        ]);
+        signed_in(&mut methods, Some("chatgpt"), true);
+        assert_eq!(methods[0]["_meta"][META]["signedIn"], true);
+        assert_eq!(methods[1]["_meta"][META]["signedIn"], true);
+        signed_in(&mut methods, Some("copilot"), false);
+        assert_eq!(methods[0]["_meta"][META]["signedIn"], true);
+        assert_eq!(methods[1]["_meta"][META]["signedIn"], false);
+        signed_in(&mut methods, None, false);
+        assert_eq!(methods[0]["_meta"][META]["signedIn"], false);
+        // An older Scramjet's, which says nothing, stays saying nothing.
+        assert_eq!(methods[2], json!({"id": "acme"}));
     }
 
     #[test]

@@ -651,6 +651,11 @@ async fn rpc(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
                 agent.closed(&session);
                 agent.publish(json!({"kind": "closed", "sessionId": session}), false);
             }
+            "logout" => {
+                let method = params["_meta"][META]["methodId"].as_str();
+                agent.signed_out(method);
+                agent.publish(json!({"kind": "signed_out", "methodId": method}), false);
+            }
             "session/set_config_option" => {
                 let update = json!({"sessionUpdate": "config_option_update",
                     "configOptions": result["configOptions"]});

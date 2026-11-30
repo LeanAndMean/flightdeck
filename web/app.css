@@ -158,7 +158,7 @@ body:not(.machine) #machine-line, body:not(.machine) #machine-more { display: no
 #machine-line { margin: .8em 0 0; }
 #machine-line .up { color: var(--good); }
 #machine-line .down { color: var(--bad); }
-#machine-line .dim { color: var(--dim); }
+#machine-line .dim, #providers .dim, #signin-list .dim { color: var(--dim); font-weight: normal; }
 #providers li.session { cursor: default; }
 #providers li.session .actions { display: flex; gap: 1ch; }
 #providers li.session .where { direction: ltr; white-space: normal; }
