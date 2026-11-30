@@ -1494,6 +1494,10 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('#tree-pane')).to_be_visible()
         rows = other.locator('#tree-list li')
         expect(rows.filter(has_text='What is in these?')).to_have_count(1)
+        # Its keys beside its title and under it, as the full screen's `header_lines`.
+        head = other.locator('#tree-head .line')
+        expect(head.first).to_have_text(re.compile(r'^Session Tree  ↑↓ move · '))
+        assert 2 <= head.count() <= 3 and all(line.startswith('  ') for line in head.all_text_contents()[1:]), head.all_text_contents()
         expect(other.locator('#tree-list li.chosen')).to_contain_text('[compaction')
         expect(other.locator('#tree-list li.chosen')).to_be_in_viewport()
         # The conversation, shrunk by the tree in the box's place, still shows its end.

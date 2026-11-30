@@ -4986,6 +4986,54 @@ function treeRowOf(index) {
   return tree.rows.length - 1;
 }
 
+const columnsOf = (text) => [...text].reduce((sum, c) => sum + cells(c), 0);
+
+// As the full screen's `clip`: `text` cut to `width` columns, an ellipsis taking the last.
+function clip(text, width) {
+  if (columnsOf(text) <= width) return text;
+  let [clipped, used] = ['', 0];
+  for (const c of text) {
+    if (used + cells(c) + 1 > width) break;
+    used += cells(c);
+    clipped += c;
+  }
+  return clipped + '…';
+}
+
+const TREE_HINT = '↑↓ move · PgUp/PgDn page · Ctrl+←→ fold/branch · Enter go back · Shift+S summarize · '
+  + 'Shift+P summarize with prompt · Shift+L label · Ctrl+O filters · Esc cancel';
+
+// What the tree says in place of its keys, a failure in the warning color; '' for the keys again.
+function treeNote(text, failed) {
+  Object.assign($('tree-head'), {note: text, failed: Boolean(text && failed)});
+  treeHead();
+}
+
+// As the full screen's `header_lines`: the keys beside the title, what does not fit going on under it
+// two columns in, broken between their parts, on three rows at most, each cut at its edge.
+function treeHead() {
+  const head = $('tree-head');
+  const [title, text] = ['Session Tree', head.note || TREE_HINT];
+  const width = Math.max(8, Math.floor(head.clientWidth / cellWidth(head)) - 1);
+  const [beside, under] = [Math.max(0, width - title.length - 2), Math.max(0, width - 2)];
+  const lines = [''];
+  for (const part of text.split(' · ')) {
+    const line = lines[lines.length - 1];
+    if (!line) lines[lines.length - 1] = part;
+    else if (columnsOf(line) + 3 + columnsOf(part) > (lines.length === 1 ? beside : under) && lines.length < 3) lines.push(part);
+    else lines[lines.length - 1] += ' · ' + part;
+  }
+  const rows = lines.map((line, at) => clip(line, at ? under : beside));
+  head.title = rows.join(' · ') === text ? '' : text;
+  head.classList.toggle('failed', Boolean(head.failed));
+  head.replaceChildren(...rows.map((row, at) => {
+    const line = el('div', 'line');
+    line.append(...(at ? ['  '] : [el('b', null, title), '  ']), el('span', 'keys', row));
+    return line;
+  }));
+}
+new ResizeObserver(() => treeHead()).observe($('tree-head'));
+
 async function openTree(sessionId) {
   tree = {sessionId, entries: null, chosenId: null};
   $('tree-list').replaceChildren();
@@ -4995,14 +5043,14 @@ async function openTree(sessionId) {
   $('tree-position').textContent = '';
   $('tree-actions').hidden = true;
   $('tree-instructions').hidden = true;
-  $('tree-note').textContent = sessions.get(sessionId).running ? 'Waiting for the turn to pause…' : 'Reading…';
+  treeNote(sessions.get(sessionId).running ? 'Waiting for the turn to pause…' : 'Reading…');
   hold($('tree-pane'), true);
   $('tree-search').focus();
   let result;
   try {
     result = await rpc(EXT + 'tree', {sessionId});
   } catch (error) {
-    $('tree-note').textContent = error.message;
+    treeNote(error.message, true);
     return;
   }
   if (!tree || tree.sessionId !== sessionId) return;
@@ -5019,7 +5067,7 @@ function renderTree(result) {
   tree.order = [];
   treeLayout(entries, parents, all).rows.forEach((row, place) => { tree.order[row.entry] = place; });
   treeRefresh();
-  $('tree-note').textContent = '';
+  treeNote('');
   const chosen = byId.get(tree.chosenId != null ? tree.chosenId : result.currentId);
   drawTree(treeRowOf(chosen));
 }
@@ -5173,7 +5221,7 @@ async function treeAction(run) {
   try {
     await run();
   } catch (error) {
-    $('tree-note').textContent = error.message;
+    treeNote(error.message, true);
     return;
   } finally {
     for (const node of busy) node.disabled = false;

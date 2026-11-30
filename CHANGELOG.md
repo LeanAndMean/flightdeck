@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.116.3 — `/tree`'s keys beside its title
+
+### Fixed
+
+- `/tree`'s keys show beside `Session Tree` and go on under it two columns in, broken between keys, on three rows at most, each cut at its edge with `…`, as Scramjet's header lays them out; the title is in the text's color with no rule after it, and what the tree says meanwhile (reading it, a failure) takes the keys' place, as there.
+
 ## 0.116.2 — The message box one row until its text needs more
 
 ### Fixed
