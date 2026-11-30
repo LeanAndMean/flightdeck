@@ -2403,6 +2403,10 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         # Every session under its project's name, a fresh-session step's too, which this page learned of from its stream.
         projects = page.evaluate("[...document.querySelectorAll('#rail-machines li.project .pname')].map((n) => n.textContent)")
         assert all(projects), projects
+        # Each row's age at the same right edge, whether or not it has a Close, a second line or asks.
+        ends = page.evaluate("[...new Set([...document.querySelectorAll('#rail li.session .age')]"
+                             ".filter((n) => n.textContent).map((n) => Math.round(n.getBoundingClientRect().right)))]")
+        assert len(ends) == 1, ends
         shot(page, 'phone-rail')
         page.locator('#rail-machines li.session:not(.terminal)', has_text='STEP-JOURNEY').first.click()
         expect(page.locator('#view')).to_be_visible()

@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.105.1 — The rail's times in one column
+
+### Fixed
+
+- In the rail, a session's time stands at the same right edge on every row: a row without `Close` (a terminal's session, one waiting for you) had it half a character further left.
+
 ## 0.105.0 — Shift+L labels a tree entry
 
 ### Added
