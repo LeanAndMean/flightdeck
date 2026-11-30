@@ -4261,6 +4261,8 @@ $('tree-pane').onkeydown = (event) => {
   } else if (!ctrl && !event.metaKey && (event.key === 'S' || event.key === 'P') && event.shiftKey) {
     // Keys, not search text, as in the full screen.
     if (tree.rows.length) $(event.key === 'S' ? 'tree-summarize' : 'tree-instruct').click();
+  } else if (!ctrl && !event.metaKey && event.key === 'L' && event.shiftKey) {
+    if (tree.rows.length) $('tree-label').select();
   } else {
     return;
   }
@@ -4351,7 +4353,15 @@ $('tree-set-label').onclick = () => treeAction(async () => {
   const label = $('tree-label').value.trim();
   await rpc(EXT + 'set_label', {sessionId, entryId: chosenId, ...(label ? {label} : {})});
   renderTree(await rpc(EXT + 'tree', {sessionId}));
-});
+}).then(() => $('tree-search').focus());
+// Enter saves the label and Escape leaves it as it was, both back in the list, as the full screen's editor.
+$('tree-label').onkeydown = (event) => {
+  if (event.key !== 'Enter' && event.key !== 'Escape') return;
+  event.preventDefault();
+  if (event.key === 'Enter') return $('tree-set-label').click();
+  $('tree-label').value = tree.entries[treeIndex(tree.chosenId)].label || '';
+  $('tree-search').focus();
+};
 
 $('tree-close').onclick = closeTree;
 // Escape clears the search before it closes, as in the full screen.

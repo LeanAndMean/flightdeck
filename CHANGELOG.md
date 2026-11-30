@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.105.0 — Shift+L labels a tree entry
+
+### Added
+
+- `/tree`'s Shift+L, as the full screen's: it moves to the selected entry's label, Enter saving it and Escape leaving it as it was, both back in the list with the tree still open. The tree's key line names it.
+
 ## 0.104.0 — A text next step sent when chosen
 
 ### Changed
