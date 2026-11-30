@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.110.1 — A call's heading rule after its title's first line
+
+### Fixed
+
+- A call whose title has several lines (a subagent's tasks) draws its heading's rule right after the first line, as Scramjet's full screen does, rather than after the widest line, which left a gap.
+
 ## 0.110.0 — A subagent call's children as the full screen draws them
 
 ### Changed

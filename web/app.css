@@ -211,7 +211,7 @@ details > summary::-webkit-details-marker { display: none; }
 .tool .state { color: var(--dim); flex: none; order: -1; }
 /* The heading on the rule above: `─ ✓ name title ───`, `▸` in place of the first `─` while folded.
    A long title (a command line) takes two lines until the card is opened. */
-.tool > summary { display: flex; align-items: flex-start; gap: 1ch; container-type: inline-size;
+.tool > summary { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0 1ch; container-type: inline-size;
   --lead: calc(var(--name, -1ch) + 5ch); }
 .tool > summary::before { width: 1ch; flex: none; order: -2; }
 .tool:not([open]) > summary::before { content: '\25B8'; background: none; color: var(--edge); }
@@ -233,6 +233,10 @@ details > summary::-webkit-details-marker { display: none; }
 .tool > summary .name::before { content: ''; display: inline-block; width: var(--back); }
 .tool[open] > summary .name { display: block; -webkit-line-clamp: none; line-clamp: none; }
 .tool > summary .name:empty { display: none; }
+.tool > summary .rest { order: 2; flex: 0 0 100%; box-sizing: border-box; min-width: 0; overflow-wrap: anywhere;
+  --back: clamp(0ch, (var(--lead) - 50cqw) * 1000, var(--lead) - 1ch); padding-left: calc(var(--lead) - var(--back)); }
+.tool:not([open]) > summary .rest { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; line-clamp: 1; overflow: hidden; }
+.tool > summary .rest:empty { display: none; }
 .tool .input-box { margin-top: .3em; }
 .tool .input-box > summary { color: var(--dim); }
 .tool.failed > summary .state { color: var(--bad); }

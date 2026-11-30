@@ -1,16 +1,19 @@
 """Shows one scripted case in Scramjet's full screen (under tmux) and in the page, side by side
 for comparing them: the terminal's screen is printed and saved with its colors (`term.ansi`),
-the page's saved as `page.png`, both in a scratch directory under /tmp whose path is printed.
+the page's saved as `page.png` and the capture drawn as `term.png`, both in a scratch directory under /tmp whose path is printed.
 
     uv run --offline --no-project --with playwright python scripts/compare.py --scramjet PATH CASE
 
-Both run under `--ask` in try.py's scratch home, at desktop width (`--phone`: a phone's), dark. `FLIGHTDECK_CHROMIUM`
+Both run under `--ask` in try.py's scratch home, at desktop width (`--phone`: a phone's), dark (`--light`:
+`scramjet-light` and the browser's light scheme). `FLIGHTDECK_CHROMIUM`
 names a Chromium other than Playwright's own.
 """
 import argparse
+import html
 import importlib.util
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -96,11 +99,57 @@ FILES = {'local': {'.scramjet/agents/local.md': trying.REVIEWER.replace('name: r
 THEN = {'compact': ['/compact'], 'status': ['/status'], 'tree': ['Which is last?', '/tree'], 'command': ['!echo seen', '!!echo unseen']}
 
 
+def term_html(text, light):
+    """The terminal's capture (`capture-pane -e`, true colors) as a page of colored spans."""
+    ground, ink = ('#ffffff', '#000000') if light else ('#0c0c0c', '#cccccc')
+    state = {}
+    rows = []
+    for line in text.split('\n'):
+        row = []
+        for code, chars in re.findall(r'\x1b\[([0-9;]*)m|([^\x1b]+)', line):
+            if chars:
+                style = ';'.join('%s:%s' % pair for pair in state.items())
+                row.append('<span style="%s">%s</span>' % (style, html.escape(chars)))
+                continue
+            numbers = [int(number) for number in code.split(';') if number] or [0]
+            while numbers:
+                number = numbers.pop(0)
+                if number in (38, 48) and numbers[:1] == [2]:
+                    rgb = 'rgb(%d,%d,%d)' % tuple(numbers[1:4])
+                    state['color' if number == 38 else 'background'] = rgb
+                    numbers = numbers[4:]
+                elif number == 0:
+                    state = {}
+                elif number == 1:
+                    state['font-weight'] = 'bold'
+                elif number == 2:
+                    state['opacity'] = '0.6'
+                elif number == 3:
+                    state['font-style'] = 'italic'
+                elif number == 4:
+                    state['text-decoration'] = 'underline'
+                elif number == 22:
+                    state.pop('font-weight', None)
+                    state.pop('opacity', None)
+                elif number == 23:
+                    state.pop('font-style', None)
+                elif number == 24:
+                    state.pop('text-decoration', None)
+                elif number == 39:
+                    state.pop('color', None)
+                elif number == 49:
+                    state.pop('background', None)
+        rows.append(''.join(row))
+    return ('<html><body style="margin:0;background:%s;color:%s"><pre style="margin:8px;font:14px/1.3 monospace">%s'
+            '</pre></body></html>' % (ground, ink, '\n'.join(rows)))
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--scramjet', default='scramjet')
     parser.add_argument('--wait', type=float, default=4, help='seconds after sending before each side is captured')
     parser.add_argument('--phone', action='store_true', help="a phone's width: 48 columns, and a 390-pixel touch screen")
+    parser.add_argument('--light', action='store_true', help='Scramjet\'s `scramjet-light` theme and a light page')
     parser.add_argument('--bottom', help="the `bottom` setting both sides draw, as the settings file gives it")
     parser.add_argument('case', choices=sorted(CASES))
     arguments = parser.parse_args()
@@ -116,6 +165,8 @@ def main():
     path = os.path.join(home, 'config', 'scramjet', 'settings.json')
     with open(path) as file:
         settings = json.load(file)
+    if arguments.light:
+        settings['theme'] = 'scramjet-light'
     if arguments.bottom:
         settings['bottom'] = arguments.bottom
     settings['sandbox'] = dict(settings.get('sandbox', {}), **SANDBOX.get(arguments.case, {}))
@@ -155,7 +206,7 @@ def main():
             chromium = playwright.chromium.launch(executable_path=os.environ.get('FLIGHTDECK_CHROMIUM'))
             size = {'viewport': {'width': 390, 'height': 844}, 'is_mobile': True, 'has_touch': True,
                     'device_scale_factor': 2} if arguments.phone else {'viewport': {'width': 1100, 'height': 800}}
-            page = chromium.new_context(color_scheme='dark', **size).new_page()
+            page = chromium.new_context(color_scheme='light' if arguments.light else 'dark', **size).new_page()
             page.goto(url)
             page.fill('#token', token)
             page.click('#login-form button')
@@ -175,6 +226,12 @@ def main():
                 time.sleep(arguments.wait)
             page.screenshot(path=os.path.join(work, 'page.png'))
             print('shot:', os.path.join(work, 'page.png'))
+            with open(os.path.join(work, 'term.ansi')) as file:
+                drawn = term_html(file.read(), arguments.light)
+            terminal = chromium.new_page(viewport={'width': 480 if arguments.phone else 1100, 'height': 800})
+            terminal.set_content(drawn)
+            terminal.screenshot(path=os.path.join(work, 'term.png'), full_page=True)
+            print('shot:', os.path.join(work, 'term.png'))
     finally:
         subprocess.run(['tmux', 'kill-session', '-t', tmux])
         process.terminate()

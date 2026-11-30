@@ -1975,6 +1975,14 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         card = other.locator('.item.tool').last
         rows = card.locator('.children')
         expect(card.locator('.output')).to_be_hidden()
+        # The heading's rule follows the title's first line, as the full screen's; the tasks go on below.
+        expect(card.locator('summary .name')).to_have_text('parallel (2 tasks)')
+        expect(card.locator('summary .rest')).to_contain_text('reviewer Read the notes (TASK-B)')
+        edges = card.locator(':scope > summary').evaluate(
+            "(s) => { const [name, rest] = [s.querySelector('.name'), s.querySelector('.rest')];"
+            " const [a, b] = [name.getBoundingClientRect(), rest.getBoundingClientRect()];"
+            " return [a.left, b.left + parseFloat(getComputedStyle(rest).paddingLeft), a.bottom, b.top]; }")
+        assert abs(edges[0] - edges[1]) < 1 and edges[3] >= edges[2] - 1, edges
         expect(rows.locator('.head').first).to_have_text('\u23f3 parallel 1/2 done, 1 running')
         heads = rows.locator('.head')
         expect(heads.nth(1)).to_have_text(re.compile('^\u2500\u2500\u2500 reviewer \u2713 scripted'))

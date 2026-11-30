@@ -937,7 +937,7 @@ function tool(s, u, at) {
     const details = el('details', 'item tool');
     details.open = true;
     const summary = el('summary');
-    summary.append(el('span', 'tool-name'), el('span', 'name'), el('span', 'state'), el('span', 'took'));
+    summary.append(el('span', 'tool-name'), el('span', 'name'), el('span', 'state'), el('span', 'took'), el('span', 'rest'));
     // The title already names what most calls do: their whole input waits behind its own toggle.
     const input = el('details', 'input-box');
     input.append(el('summary', '', 'Input'), el('pre', 'input'));
@@ -1011,6 +1011,10 @@ function titleView(node, tool, title) {
   } else if (!['edit', 'write', 'ls'].includes(tool)) {
     [before, path] = [title, ''];
   }
+  // As the full screen's, the rule follows a title's first line; its later lines go on below.
+  const cut = before.indexOf('\n');
+  node.parentNode.querySelector('.rest').textContent = cut < 0 ? '' : before.slice(cut + 1);
+  if (cut >= 0) before = before.slice(0, cut);
   node.replaceChildren(...(before ? [before] : []), ...(path ? [el('span', 'path', path)] : []), ...(lines ? [el('span', 'range', lines)] : []));
 }
 
