@@ -356,7 +356,7 @@ function start(state) {
     const known = session(s.sessionId);
     Object.assign(known, {cwd: s.cwd, place: s.place || null, pull: s.pull || null, title: s.title, running: s.running, question: s.question || null,
       watched: s.watched ?? null, watchEnded: s.watchEnded || null, handed: s.running ? null : s.endedAt || null,
-      exited: !!s.exited, exitCode: s.exitCode ?? null, reopening: !!s.reopening, saved: !!s.saved});
+      exited: !!s.exited, exitCode: s.exitCode ?? null, reopening: !!s.reopening, saved: !!s.saved, named: s.named ?? null});
   }
   const before = new Map(asked);
   asked.clear();
@@ -417,7 +417,7 @@ function connect() {
 function session(id) {
   let s = sessions.get(id);
   if (!s) {
-    s = {id, cwd: '', title: null, running: false, configOptions: [], built: false, loading: false,
+    s = {id, cwd: '', title: null, named: null, running: false, configOptions: [], built: false, loading: false,
       pending: [], lastSeq: 0, view: el('div'), items: new Map(), status: '', usage: '', commands: [],
       bash: false, question: null, tokens: null, rate: null, queue: el('div', 'queue'), prompts: new Map(),
       watched: null, watchEnded: null, handed: null, banner: null, filed: null};
@@ -632,6 +632,8 @@ function live(event) {
       return;
     } else if (message.method === EXT + 'session_changed') {
       renamed(id, message.params.newSessionId);
+      const next = sessions.get(message.params.newSessionId);
+      if (next) next.named = false;
       return;
     }
   }
@@ -657,8 +659,10 @@ function live(event) {
     if (event.saved) s.saved = true;
     // Reopened by another page: its view starts again with the load, and says it reopens meanwhile.
     if (event.reopening) s.reopening = true;
+    if ('named' in event) s.named = event.named ?? null;
     renderList();
   }
+  if (event.kind === 'named') s.named = event.named ?? null;
   if (event.kind === 'loaded') Object.assign(s, {exited: false, exitCode: null, reopening: false, exitNoticed: false});
   if (event.kind === 'acp' && event.message.method === EXT + 'watch_ended') s.watchEnded = event.message.params.message;
   track(s, event);
@@ -2325,6 +2329,12 @@ function projectLine(on, g, label) {
 
 // How a listed session ended, its last reply's first line: `session/list`'s and `live_sessions`'
 // `outcome` (Scramjet 2.451.0).
+// Whether a listed session's title is a name given: `session/list`'s `named`, null from older Scramjets.
+function namedOf(r) {
+  const named = ((r._meta || {})[META] || {}).named;
+  return typeof named === 'boolean' ? named : null;
+}
+
 function savedOutcome(r) {
   const outcome = ((r._meta || {})[META] || {}).outcome;
   return typeof outcome === 'string' ? plainLine(outcome) : '';
@@ -3165,9 +3175,10 @@ async function load(saved, show) {
   s.lastSeq = seq;
   s.cwd = saved.cwd;
   s.title = saved.title;
+  s.named = saved.named ?? namedOf(saved);
   if (show) select(saved.sessionId);
   try {
-    await rpc('session/load', {sessionId: saved.sessionId, cwd: saved.cwd, mcpServers: []}, {title: saved.title});
+    await rpc('session/load', {sessionId: saved.sessionId, cwd: saved.cwd, mcpServers: []}, {title: saved.title, named: s.named});
   } catch (error) {
     sessions.delete(saved.sessionId);
     throw error;
@@ -3177,7 +3188,7 @@ async function load(saved, show) {
 // A session the agent held when it exited, opened again in the agent started anew.
 async function reopenExited(s, show = true) {
   sessions.delete(s.id);
-  const saved = {sessionId: s.id, cwd: s.cwd, title: s.title};
+  const saved = {sessionId: s.id, cwd: s.cwd, title: s.title, named: s.named};
   try {
     if (s.watched === null) await load(saved, show);
     else await watchTerminal(machine, {...saved, pid: s.watched.pid, client: s.watched.client}, show);
@@ -3199,7 +3210,7 @@ async function reopenEveryExited(shown) {
 
 // A session a terminal holds, followed read-only: its conversation as its file grows.
 async function watchTerminal(on, t, show = true) {
-  const extra = {cwd: t.cwd, title: t.title || null, pid: t.pid, client: t.client || null};
+  const extra = {cwd: t.cwd, title: t.title || null, named: t.named ?? namedOf(t), pid: t.pid, client: t.client || null};
   const params = {sessionId: t.sessionId};
   if (on !== machine) {
     const path = on ? '/m/' + encodeURIComponent(on) + '/api/rpc' : '/api/rpc';
@@ -3211,7 +3222,7 @@ async function watchTerminal(on, t, show = true) {
   if (known && known.watched !== null && !known.watchEnded) return show && select(t.sessionId);
   const s = session(t.sessionId);
   s.lastSeq = seq;
-  Object.assign(s, {cwd: t.cwd, title: t.title || null, watched: {pid: t.pid, client: extra.client}, watchEnded: null});
+  Object.assign(s, {cwd: t.cwd, title: t.title || null, named: extra.named, watched: {pid: t.pid, client: extra.client}, watchEnded: null});
   if (show) select(t.sessionId);
   try {
     await rpc(EXT + 'watch', params, extra);
@@ -4596,7 +4607,13 @@ function typedAction(text) {
   const rename = /^\s*\/(?:rename|name)(?:\s+([\s\S]*))?$/.exec(text);
   if (rename) {
     const name = (rename[1] || '').trim();
-    if (!name) return {what: '/rename', run: (sessionId) => say(sessionId, 'Usage: /rename <name>')};
+    if (!name) {
+      return {what: '/rename', run: (sessionId) => {
+        const s = sessions.get(sessionId);
+        if (s && s.named === true && s.title) say(sessionId, 'Session name: ' + s.title, true);
+        else say(sessionId, 'Usage: /rename <name>');
+      }};
+    }
     return {what: '/rename', run: async (sessionId) => {
       await rpc(EXT + 'rename', {sessionId, name});
       say(sessionId, 'Session name set: ' + name, true);
@@ -4766,7 +4783,8 @@ async function showStatus(sessionId) {
     node.append(line);
   };
   heading('Session Info');
-  if (s.title && s.title !== firstPrompt(s)) row('Name:', s.title);
+  // Unknown from an older Scramjet: a title other than the first prompt's was given.
+  if (s.title && (s.named === true || (s.named === null && s.title !== firstPrompt(s)))) row('Name:', s.title);
   if (file) row('File:', file);
   row('ID:', s.id);
   if (sandbox && sandbox.mode !== 'danger-full-access') {
@@ -4862,7 +4880,7 @@ function earlierView(row) {
   }
   const open = el('button', 'link more', 'Open this session');
   open.type = 'button';
-  open.onclick = () => reopen({sessionId: row.sessionId, cwd: row.cwd, title: row.title || null});
+  open.onclick = () => reopen({sessionId: row.sessionId, cwd: row.cwd, title: row.title || null, named: namedOf(row)});
   node.append(top, el('div', 'heading', heading), open, el('div', 'md'));
   return node;
 }

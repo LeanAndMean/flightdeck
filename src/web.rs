@@ -419,6 +419,8 @@ fn shown(prompt: &Value) -> Value {
 const COMPACT: &str = "_io.github.leanandmean.scramjet/compact";
 const NAVIGATE: &str = "_io.github.leanandmean.scramjet/navigate_tree";
 const FORK: &str = "_io.github.leanandmean.scramjet/fork";
+const BRANCH: &str = "_io.github.leanandmean.scramjet/branch";
+const RENAME: &str = "_io.github.leanandmean.scramjet/rename";
 const EXPORT: &str = "_io.github.leanandmean.scramjet/export_html";
 const WATCH: &str = "_io.github.leanandmean.scramjet/watch";
 const UNWATCH: &str = "_io.github.leanandmean.scramjet/unwatch";
@@ -586,14 +588,15 @@ async fn rpc(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
         "session/load" => {
             let reopening = agent.reopening(&session, true);
             let opened = json!({"kind": "opened", "sessionId": session, "cwd": params["cwd"],
-                "saved": true, "reopening": reopening});
+                "saved": true, "reopening": reopening, "named": body["named"].as_bool()});
             agent.publish(opened, true);
         }
         // A terminal's session, followed read-only: its replay starts the pages' history of it.
         WATCH => {
             let reopening = agent.reopening(&session, true);
             let opened = json!({"kind": "opened", "sessionId": session, "cwd": body["cwd"],
-                "watched": holder(&body), "saved": true, "reopening": reopening});
+                "watched": holder(&body), "saved": true, "reopening": reopening,
+                "named": body["named"].as_bool()});
             agent.publish(opened, true);
         }
         _ => {}
@@ -609,6 +612,12 @@ async fn rpc(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
             false,
         );
     }
+    // A branch keeps the session's name, as `/clone`'s does, or takes the one given.
+    let branch_named = match params["name"].as_str() {
+        Some(name) if !name.trim().is_empty() => Some(true),
+        _ if method == BRANCH => agent.session(&session).and_then(|known| known.named),
+        _ => None,
+    };
     let mut result = agent.request(&method, params.clone()).await;
     let moved = match (method.as_str(), &result) {
         (NAVIGATE, Ok(done)) if done["moved"] == true => Some(session.clone()),
@@ -641,7 +650,8 @@ async fn rpc(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
         match method.as_str() {
             "session/load" | "session/resume" => {
                 let cwd = params["cwd"].as_str().unwrap_or("");
-                agent.loaded(&session, cwd, body["title"].as_str().map(str::to_owned));
+                let title = body["title"].as_str().map(str::to_owned);
+                agent.loaded(&session, cwd, title, body["named"].as_bool());
                 let loaded = json!({"kind": "loaded", "sessionId": session,
                     "configOptions": result["configOptions"],
                     "contextFiles": result["_meta"][META]["contextFiles"],
@@ -650,9 +660,15 @@ async fn rpc(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
             }
             WATCH => {
                 let cwd = body["cwd"].as_str().unwrap_or("");
-                agent.loaded(&session, cwd, body["title"].as_str().map(str::to_owned));
+                let title = body["title"].as_str().map(str::to_owned);
+                agent.loaded(&session, cwd, title, body["named"].as_bool());
                 agent.watching(&session, holder(&body));
                 agent.publish(json!({"kind": "loaded", "sessionId": session}), false);
+            }
+            RENAME => agent.named(&session, Some(true)),
+            BRANCH => {
+                let id = result["sessionId"].as_str().unwrap_or(&session);
+                agent.named(id, branch_named);
             }
             "session/close" | UNWATCH => {
                 agent.closed(&session);

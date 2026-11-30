@@ -1752,6 +1752,11 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.press('#prompt', 'ArrowDown')
         expect(other.locator('#prompt')).to_have_value('')
         shot(other, 'branch-summarized')
+        # /rename alone in a fork, never named: its usage, in the text's color, as the full screen's `say`.
+        other.fill('#prompt', '/rename')
+        other.click('#send')
+        expect(other.locator('.item.notice').last).to_have_text('Usage: /rename <name>')
+        expect(other.locator('.item.notice').last).to_have_class(re.compile(r'\bsaid\b'))
         # /branch (typed as its alias /clone): the whole conversation goes on in a new session,
         # named; then /usage (typed as /cost).
         other.type('#prompt', '/bra')
@@ -1800,19 +1805,22 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.go_back()
         expect(other.locator('#panel')).to_be_visible()
         other.click('#panel-hide')
-        # /rename, /export as a download and as a file on the machine, /reload.
+        # /rename, /export as a download and as a file on the machine, /reload. /rename alone in
+        # a session named (by the panel) says its name, as the full screen's, dim.
         other.fill('#prompt', '/rename')
         other.click('#send')
-        # The full screen's words, in the text's color for its `say` and dim for its muted ones.
-        expect(other.locator('.item.notice').last).to_have_text('Usage: /rename <name>')
-        expect(other.locator('.item.notice').last).to_have_class(re.compile(r'\bsaid\b'))
+        expect(other.locator('.item.notice').last).to_have_text('Session name: kept, renamed')
+        expect(other.locator('.item.notice').last).not_to_have_class(re.compile(r'\bsaid\b'))
         other.fill('#prompt', '/rename renamed copy')
         other.click('#send')
         expect(other.locator('#title')).to_have_text('renamed copy')
         expect(other.locator('.item.notice').last).to_have_text('Session name set: renamed copy')
-        assert other.evaluate("(() => { const notes = document.querySelectorAll('#transcript .item.notice');"
-                              " const [plain, muted] = [notes[notes.length - 2], notes[notes.length - 1]];"
-                              " return getComputedStyle(plain).color !== getComputedStyle(muted).color; })()"), 'weights'
+        # The full screen's words, in the text's color for its `say` and dim for its muted ones.
+        assert other.evaluate("(() => { const notes = [...document.querySelectorAll('#transcript .item.notice')];"
+                              " const plain = notes.find((note) => note.textContent === 'Usage: /rename <name>');"
+                              " return getComputedStyle(plain).color !== getComputedStyle(notes.at(-1)).color; })()"), 'weights'
+        # Every page learns it was named, and the server keeps it for a page loaded later.
+        assert other.evaluate("api('/api/state').then((state) => state.sessions.find((s) => s.sessionId === current).named)") is True
         expect(home_rail.first).to_contain_text('renamed copy')
         with other.expect_download() as downloaded:
             other.fill('#prompt', '/export')
@@ -2373,6 +2381,20 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(earlier).to_have_count(0)
         for n in ('047', '049'):
             other.evaluate("id => rpc('session/close', {sessionId: id})", '1000000000%s-1' % n)
+        expect(home_rail).to_have_count(1)
+        expect(other.locator('#sessions')).to_be_visible()
+        # Reopened from the list, a session knows its name was given (`session/list`'s `named`),
+        # as the full screen's `/rename` alone and `/status` show it.
+        other.fill('#saved-filter', '"1000000000044"')
+        saved.first.click()
+        expect(other.locator('#transcript .item.user').first).to_be_visible()
+        other.fill('#prompt', '/rename')
+        other.click('#send')
+        expect(other.locator('.item.notice').last).to_have_text('Session name: the fork source')
+        other.fill('#prompt', '/status')
+        other.click('#send')
+        expect(other.locator('.item.notice').last).to_contain_text(re.compile(r'\nName: the fork source\n'), use_inner_text=True)
+        other.evaluate("id => rpc('session/close', {sessionId: id})", '1000000000044-1')
         expect(home_rail).to_have_count(1)
         expect(other.locator('#sessions')).to_be_visible()
         other.fill('#saved-filter', '')

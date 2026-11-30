@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.129.0 — `/rename` alone says the session's name
+
+### Changed
+
+- `/rename` alone in a session given a name says `Session name: NAME`, as the full screen does, and `/status` shows `Name:` for a name given even when it is the first prompt's words. Each machine's server keeps whether a session's title is a name given (Scramjet 2.451.0's `named`), from the saved list or a terminal's when it is opened and from a rename or `/branch` since; with an older Scramjet the page does as before.
+
 ## 0.128.2 — The built-ins' messages in the full screen's words
 
 ### Fixed

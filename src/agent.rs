@@ -28,6 +28,8 @@ pub struct Event {
 pub struct Session {
     pub cwd: String,
     pub title: Option<String>,
+    /// Whether its title is a name given (`session/list`'s `named`); unknown from older Scramjets.
+    pub named: Option<bool>,
     /// Its turns not yet ended: prompts, and compactions, which run as turns.
     pub running: usize,
     /// The question the agent's last turn ended on, which the next prompt answers.
@@ -252,7 +254,7 @@ impl Agent {
         let sessions: Vec<Value> = (inner.sessions.iter())
             .map(|(id, session)| {
                 json!({"sessionId": id, "cwd": session.cwd, "title": session.title,
-                "running": session.running > 0, "question": session.question,
+                "named": session.named, "running": session.running > 0, "question": session.question,
                 "updated": session.updated, "ended": session.ended, "endedAt": session.ended_at,
                 "watched": session.watched, "watchEnded": session.watch_ended,
                 "exited": session.exited, "exitCode": session.exit_code,
@@ -468,7 +470,7 @@ impl Agent {
             if let (Some(cwd), Some(id)) = (opens, result["sessionId"].as_str()) {
                 self.opened(id, &cwd, None);
                 let opened = json!({"kind": "opened", "sessionId": id, "cwd": cwd,
-                    "configOptions": result["configOptions"],
+                    "named": false, "configOptions": result["configOptions"],
                     "contextFiles": result["_meta"][META]["contextFiles"],
                     "path": result["_meta"][META]["path"]});
                 self.publish(opened, true);
@@ -543,7 +545,14 @@ impl Agent {
             if let Some(old) = session
                 && let Some(known) = inner.sessions.remove(&old)
             {
-                inner.sessions.insert(new.to_owned(), known);
+                // A fork, a fresh session or `/clear`: a branch's name is noted once it answers.
+                inner.sessions.insert(
+                    new.to_owned(),
+                    Session {
+                        named: Some(false),
+                        ..known
+                    },
+                );
                 if let Some(calls) = inner.finished.remove(&old) {
                     inner.finished.insert(new.to_owned(), calls);
                 }
@@ -659,6 +668,7 @@ impl Agent {
         let session = Session {
             cwd: cwd.to_owned(),
             title,
+            named: Some(false),
             running: 0,
             question: None,
             updated: now(),
@@ -678,10 +688,26 @@ impl Agent {
     }
 
     /// `opened`, for a session Scramjet has a file of: loaded, resumed or watched.
-    pub fn loaded(&self, id: &str, cwd: &str, title: Option<String>) {
+    pub fn loaded(&self, id: &str, cwd: &str, title: Option<String>, named: Option<bool>) {
         self.opened(id, cwd, title);
         if let Some(known) = self.lock().known(id) {
             known.saved = true;
+            known.named = named;
+        }
+    }
+
+    /// Notes whether session `id`'s title is a name given, and tells every page.
+    pub fn named(&self, id: &str, named: Option<bool>) {
+        let known = self
+            .lock()
+            .known(id)
+            .map(|known| known.named = named)
+            .is_some();
+        if known {
+            self.publish(
+                json!({"kind": "named", "sessionId": id, "named": named}),
+                false,
+            );
         }
     }
 
@@ -984,7 +1010,7 @@ mod tests {
         );
         said(text("\n  Looking "));
         said(text("now.\nMore"));
-        agent.loaded("a", "/p", None);
+        agent.loaded("a", "/p", None, None);
         assert_eq!(outcome(), "Looking now.");
         said(json!({"sessionUpdate": "tool_call", "toolCallId": "1", "title": "ls"}));
         assert_eq!(outcome(), "Looking now.");
@@ -1016,6 +1042,27 @@ mod tests {
         assert_eq!(outcome().as_str().unwrap().len(), OUTCOME);
         agent.closed("b");
         assert!(agent.lock().replies.is_empty());
+    }
+
+    #[test]
+    fn a_name_given_is_kept_until_the_session_goes_on_in_another() {
+        let agent = agent();
+        let named = || agent.state()["sessions"][0]["named"].clone();
+        agent.opened("a", "/p", None);
+        assert_eq!(named(), false);
+        agent.loaded("a", "/p", Some("t".into()), None);
+        assert_eq!(named(), Value::Null);
+        agent.named("a", Some(true));
+        assert_eq!(named(), true);
+        let told = agent.history("a").0;
+        assert!(
+            told.iter()
+                .any(|event| event.text.contains(r#""kind":"named""#))
+        );
+        agent.received(r#"{"jsonrpc":"2.0","method":"_io.github.leanandmean.scramjet/session_changed","params":{"sessionId":"a","newSessionId":"b"}}"#);
+        assert_eq!(named(), false);
+        agent.named("a", Some(true));
+        assert_eq!(agent.session("b").unwrap().named, Some(true));
     }
 
     #[test]
@@ -1071,7 +1118,7 @@ mod tests {
         assert_eq!(listed[1]["saved"], false);
         assert!(agent.reopening("a", true));
         assert_eq!(agent.state()["sessions"][0]["reopening"], true);
-        agent.loaded("a", "/p", None);
+        agent.loaded("a", "/p", None, None);
         let listed = agent.state()["sessions"].clone();
         assert_eq!(listed[0]["exited"], false);
         assert_eq!(listed[0]["reopening"], false);
