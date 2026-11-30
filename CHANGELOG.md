@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.116.4 — A prompt in the message box's place framed as the bottom frames the box
+
+### Fixed
+
+- An approval, a question, a next-step list or `/tree` in the message box's place is framed as the full screen's `bottom` setting frames its dialogs: under `pi` and `bar` between two rules, the second over the footer; under `boxed` in the rounded box; under `composer` on the prompt's band with its `▎` edge. Before, each had a rule above it alone.
+
 ## 0.116.3 — `/tree`'s keys beside its title
 
 ### Fixed

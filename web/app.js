@@ -3368,6 +3368,7 @@ function showBottom() {
   const shown = bottom();
   if ($('prompt-form').dataset.bottom === shown) return;
   $('prompt-form').dataset.bottom = shown;
+  $('held').dataset.bottom = shown;
   const s = sessions.get(current);
   if (s) renderUsage(s);
   separateBar();

@@ -1120,6 +1120,15 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
                 assert (top('#bar-where') < top('#figures')) == (name == 'boxed'), name
                 radius = other.locator('#prompt-line').evaluate('n => getComputedStyle(n).borderTopLeftRadius')
                 assert (radius != '0px') == (name == 'boxed'), (name, radius)
+            # A prompt in the box's place framed as the bottom frames the box.
+            expect(other.locator('#held')).to_have_attribute('data-bottom', name)
+            frame = other.evaluate("() => { const pane = document.createElement('div'); pane.className = 'pane';"
+                                   " document.getElementById('held').append(pane); const style = getComputedStyle(pane);"
+                                   " const shown = [style.borderBottomWidth, style.borderTopLeftRadius, style.borderLeftWidth];"
+                                   " pane.remove(); return shown; }")
+            assert (frame[0] != '0px') == (name != 'composer'), (name, frame)
+            assert (frame[1] != '0px') == (name == 'boxed'), (name, frame)
+            assert (float(frame[2][:-2]) > 1) == (name == 'composer'), (name, frame)
             shot(other, 'bottom-' + name)
         # The full screen's panels look, followed as the setting changes; any other look is tinted.
         before = lambda selector: other.locator(selector).first.evaluate('n => getComputedStyle(n, "::before").content')

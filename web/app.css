@@ -489,6 +489,13 @@ dialog h2, #held h2 { color: var(--accent); font-weight: bold; margin: 0 0 .8em;
 #held:empty, #held[hidden] { display: none; }
 #held > .pane { border-top: 1px solid var(--border); padding: .6em 0 .3em; }
 #held > .pane + .pane { margin-top: .4em; }
+/* Each bottom frames a prompt as its message box: `pi` and `bar` end it with a rule over the footer,
+   `boxed` in a rounded box, `composer` on the prompt's band with a row of it above and below and a
+   `\258e` edge, all in the dialog's rule color. */
+#held:is([data-bottom=pi], [data-bottom=bar]) > .pane:last-child { border-bottom: 1px solid var(--border); }
+#held[data-bottom=boxed] > .pane { border: 1px solid var(--border); border-radius: .6em; padding: .3em 1ch; }
+#held[data-bottom=composer] > .pane { border: 0; border-left: .25ch solid var(--border); background: var(--user);
+  padding: 1.05em 1ch 1.05em 1.75ch; }
 #prompt-form.held > :not(#bar) { display: none; }
 #ask-body pre { background: var(--tool); padding: .4em 1ch; max-height: 40dvh; overflow: auto; }
 #ask-body pre.command { white-space: pre-wrap; overflow-wrap: anywhere; }
