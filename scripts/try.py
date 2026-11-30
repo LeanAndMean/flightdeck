@@ -1288,7 +1288,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other).to_have_title('(1) Flightdeck')
         # The turn ends on a question the next message answers, still known after a reload.
         expect(other.locator('#asked')).to_contain_text('Which change do you mean?')
-        expect(other.locator('.item.agent').last).to_contain_text('Which change do you mean?')
+        expect(other.locator('.item.tool').last.locator('.asked')).to_have_text('Which change do you mean?')
         expect(other.locator('#prompt')).to_have_attribute('placeholder', 'Your answer')
         expect(other.locator('#rail-waiting li.session .asks')).to_have_text(re.compile(r' \u00b7 Which change do you mean\?$'))
         expect(home_rail.locator('.mark')).to_have_text('?')
@@ -2092,7 +2092,11 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.fill('#prompt', 'Pick a file (PICK-JOURNEY)')
         other.click('#send')
         expect(other.locator('#ask-title')).to_have_text('Choose an option')
-        expect(other.locator('#ask-body .md strong')).to_have_text('file')
+        # Its message under its call's heading, as there, not a reply and not again in the dialog.
+        question = other.locator('.item.tool').last
+        expect(question.locator('.asked strong')).to_have_text('file')
+        expect(other.locator('.item.agent').last).to_have_text('Done outside.')
+        expect(other.locator('#ask-body')).to_be_empty()
         expect(other.locator('#rail-waiting li.session .asks')).to_contain_text('Which file should I change?')
         choices = other.locator('#ask-buttons button.step')
         expect(choices).to_have_count(2)
@@ -2115,6 +2119,8 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('#ask-buttons .keys')).to_have_text('↑↓ move · Enter select · Esc decline')
         other.keyboard.press('Enter')
         expect(other.locator('.item.agent').last).to_have_text('Picked.')
+        expect(question.locator('pre.output')).to_have_text('\u2192 notes.txt \u2014 The notes\n  lines.rs')
+        expect(other.locator('#rail-machines li.session.current .outcome')).to_have_text('Picked.')
         assert 'notes.txt' in scripted_provider.BODIES[-1].decode(), scripted_provider.BODIES[-1][-400:]
         # A confirm answered in words: a paste's newline becomes a space, and Enter sends it.
         other.fill('#prompt', 'Ask to confirm (TYPED-JOURNEY)')
@@ -2133,6 +2139,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         shot(other, 'typed')
         other.keyboard.press('Enter')
         expect(other.locator('.item.agent').last).to_have_text('Answered in words.')
+        expect(other.locator('.item.tool').last.locator('pre.output')).to_have_text('Answer: only the old ones')
         assert '"typed":"only the old ones"' in scripted_provider.BODIES[-1].decode().replace('\\"', '"'), scripted_provider.BODIES[-1][-400:]
         # A suggested step as the full screen lists it, its session flipped to a fresh one before it runs.
         other.fill('#prompt', 'Suggest a step (OFFER-JOURNEY)')

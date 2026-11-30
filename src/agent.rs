@@ -592,7 +592,10 @@ impl Agent {
                     reply.text.push_str(text);
                 }
             }
-            Some("user_message_chunk" | "agent_thought_chunk" | "tool_call") => reply.open = false,
+            // A question's message comes as a reply, its answer as its call's update.
+            Some(
+                "user_message_chunk" | "agent_thought_chunk" | "tool_call" | "tool_call_update",
+            ) => reply.open = false,
             _ => {}
         }
     }
@@ -924,6 +927,12 @@ mod tests {
         said(json!({"sessionUpdate": "usage_update", "used": 2}));
         said(text("done."));
         assert_eq!(outcome(), "All done.");
+        said(text("Which one?"));
+        said(
+            json!({"sessionUpdate": "tool_call_update", "toolCallId": "1", "status": "completed"}),
+        );
+        said(text("Picked."));
+        assert_eq!(outcome(), "Picked.");
         agent.prompted("a");
         assert_eq!(outcome(), Value::Null);
         said(text(&"x".repeat(500)));

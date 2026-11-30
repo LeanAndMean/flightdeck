@@ -752,6 +752,7 @@ function update(s, u, at) {
       break;
     }
     case 'agent_message_chunk': {
+      if (askedInCard(s, chunkText(u.content))) break;
       const node = item(s, 'a' + u.messageId, () => Object.assign(el('div', 'item agent md'), {raw: ''}));
       node.raw += chunkText(u.content);
       later(node);
@@ -941,7 +942,7 @@ function tool(s, u, at) {
     return details;
   });
   const [toolName, name, state] = node.firstChild.children;
-  const [input, output, children] = [node.children[1], node.children[2], node.children[3]];
+  const [input, output, children] = ['.input-box', 'pre.output', '.children'].map((part) => node.querySelector(':scope > ' + part));
   if (u.name) {
     toolName.textContent = u.name;
     node.firstChild.style.setProperty('--name', [...u.name].length + 'ch');
@@ -1018,6 +1019,48 @@ function markState(node, [glyph, word]) {
   node.setAttribute('aria-label', word);
 }
 
+const QUESTION = 'get_scramjet_user_input';
+
+// As the full screen: a question's message, which `scramjet acp` sends as a reply just after its
+// call, under the call's heading.
+function askedInCard(s, text) {
+  const card = s.view.lastElementChild;
+  if (!card || !card.matches('.item.tool') || card.asked !== undefined) return false;
+  const message = card.firstChild.firstChild.textContent === QUESTION && (card.rawInput || {}).message;
+  if (typeof message !== 'string' || text !== message) return false;
+  const shown = Object.assign(el('div', 'asked md'), {raw: message});
+  card.asked = message;
+  card.insertBefore(shown, card.querySelector(':scope > pre.output'));
+  later(shown);
+  return true;
+}
+
+// Scramjet's `question::shown`: what an answered question's card says, from its input and result.
+function answered(input, output) {
+  let answer;
+  try {
+    answer = JSON.parse(output);
+  } catch {
+    return null;
+  }
+  if (!answer || typeof answer !== 'object' || typeof input.message !== 'string' || !input.message.trim()) return null;
+  const options = input.type === 'select' && Array.isArray(input.options) ? input.options : [];
+  const option = (o) => o.description ? o.label + ' \u2014 ' + o.description : o.label;
+  if (!['select', 'confirm', 'freetext'].includes(input.type) || input.type === 'select' && !options.length) return null;
+  if ('parked' in answer) return answer.parked === true ? 'Waiting for your reply' : 'Reply at the prompt';
+  if (input.type === 'freetext') return null;
+  if (answer.cancelled === true && input.type === 'select') {
+    return ['Options:', ...options.map((o) => '- ' + option(o)), 'Cancelled'].join('\n');
+  }
+  if (answer.cancelled === true) return 'Cancelled';
+  if (typeof answer.typed === 'string') {
+    return [...options.map((o) => '  ' + option(o)), 'Answer: ' + answer.typed].join('\n');
+  }
+  if (input.type === 'confirm') return typeof answer.confirmed === 'boolean' ? 'Answer: ' + (answer.confirmed ? 'Yes' : 'No') : null;
+  if (typeof answer.selected !== 'string') return null;
+  return options.map((o) => (o.value === answer.selected ? '\u2192 ' : '  ') + option(o)).join('\n');
+}
+
 // As many lines as the full screen shows of a result before Ctrl+O: a command's last, others' first.
 const PREVIEW = {read: 10, write: 10, grep: 15, find: 20, ls: 20, summary: 10};
 // The full screen's Ctrl+O: every preview shown whole, until pressed again.
@@ -1025,6 +1068,13 @@ let wholeOutput = false;
 
 function showOutput(node, output, content) {
   node.redraw = () => showOutput(node, output, content);
+  const answer = node.firstChild.firstChild.textContent === QUESTION && node.rawInput
+    && answered(node.rawInput, content.map((part) => part.type === 'content' ? chunkText(part.content) : '').join(''));
+  output.classList.toggle('answer', !!answer);
+  if (answer) {
+    output.replaceChildren(answer);
+    return;
+  }
   const file = fileText(node, content);
   const source = display && display.markdown && display.markdown.toolDisplay === 'source';
   if (file && file.read && !source && MARKDOWN_FILE.test(file.path)) {
@@ -3157,7 +3207,7 @@ function show(key, request, s) {
     return node;
   };
   if (request.method === 'session/request_permission') permission(request.params, s, body, button);
-  else if (request.method === 'elicitation/create') elicitation(request.params, body, button, request.methodId);
+  else if (request.method === 'elicitation/create') elicitation(request.params, s, body, button, request.methodId);
   else if (request.method === EXT + 'next_step') nextStep(request.params, s, body, button, answer);
   else {
     $('ask-title').textContent = 'The agent asks: ' + request.method;
@@ -3337,14 +3387,18 @@ function signInPage(params, body, button, methodId) {
   button('Stop signing in', {result: {action: 'decline'}}, false, true);
 }
 
-function elicitation(params, body, button, methodId) {
+function elicitation(params, s, body, button, methodId) {
   if (params.mode === 'url') return signInPage(params, body, button, methodId);
   const properties = (params.requestedSchema || {}).properties || {};
   const property = properties.answer || {};
-  const message = el('div', 'md');
-  message.append(markdown.render(params.message || ''));
-  colorBlocks(message);
-  body.append(message);
+  // The full screen's dialog leaves out the message its call's card shows.
+  const card = s && params.toolCallId && s.items.get('c' + params.toolCallId);
+  if (!card || card.asked !== params.message) {
+    const message = el('div', 'md');
+    message.append(markdown.render(params.message || ''));
+    colorBlocks(message);
+    body.append(message);
+  }
   const choice = (text, description, answer, primary) => {
     const node = button(text, {result: {action: 'accept', content: {answer}}}, primary);
     node.classList.add('step');

@@ -4,6 +4,16 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.109.0 — A question in its call's card
+
+### Changed
+
+- A question the agent asks (`get_scramjet_user_input`) shows its message in its call's card, as the full screen does, rather than as a reply after it and again above its options; once answered the card lists the options with `→` at the one chosen (or `Answer: …`, `Cancelled`, `Reply at the prompt`), where it showed the tool's raw result such as `{"selected":"b"}`.
+
+### Fixed
+
+- The rail's outcome of a session that asked a question is the reply after the answer, where it ran the question and that reply together (`Which file should I change?Ok.`).
+
 ## 0.108.1 — Claude Code's commands under `[Commands]`
 
 ### Fixed
