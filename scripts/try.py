@@ -1372,6 +1372,21 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         }""")
         other.keyboard.press('Control+c')
         other.wait_for_function(copied, arg='docs')
+        # With `copyMarkdown` off, the browser's own copy: the text as shown.
+        def copies(text):
+            answer.locator('li').first.evaluate(select)
+            for _ in range(50):
+                other.keyboard.press('Control+c')
+                if clipboard() == text:
+                    return
+                time.sleep(0.2)
+            assert False, clipboard()
+        with open(settings_path, 'w') as file:
+            json.dump(dict(settings, copyMarkdown=False), file)
+        copies('bold and code')
+        with open(settings_path, 'w') as file:
+            json.dump(settings, file)
+        copies('- **bold** and `code`')
         other.evaluate('getSelection().removeAllRanges()')
         failed = markdown_cases(other)
         assert not failed, '\n'.join(failed)

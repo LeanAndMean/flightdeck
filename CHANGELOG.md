@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.125.0 — Copying as shown when the settings say so
+
+### Changed
+
+- A selection in a reply copies as shown, the browser's own copy, when the machine's settings have `copyMarkdown: false` (Scramjet 2.450.0's display settings); as its markdown otherwise, as before.
+
 ## 0.124.0 — Saved sessions shown named only
 
 ### Added

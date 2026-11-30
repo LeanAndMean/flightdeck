@@ -18,7 +18,7 @@ let project = '';
 // The agent's name and version, as it told the shown machine.
 let agentInfo = null;
 // The shown machine's display settings (`look`, `bottom`, `banner`, `hideThinkingBlock`,
-// `markdown.toolDisplay`) as its agent last told them, and its home directory.
+// `copyMarkdown`, `markdown.toolDisplay`) as its agent last told them, and its home directory.
 let display = null;
 let homeDir = null;
 // The machine shown: '' for this one, else a peer's name, whose API home relays under base.
@@ -6906,8 +6906,9 @@ document.addEventListener('keydown', (event) => {
 });
 
 // Copying a selection in the conversation as the full screen's (Scramjet 2.432.0): a reply's part
-// as the markdown it was written in, everything else as shown.
+// as the markdown it was written in, everything else as shown; all as shown with `copyMarkdown` off.
 document.addEventListener('copy', (event) => {
+  if (display && display.copyMarkdown === false) return;
   const s = sessions.get(current);
   const selection = getSelection();
   if (!s || $('view').hidden || !selection.rangeCount || selection.isCollapsed) return;
