@@ -886,6 +886,12 @@ function message(s, m, at) {
     node.append(output);
     commandOutput(node, output, (r.output || '').replace(/\n+$/, ''), ended && el('span', 'ended ' + how, ended));
   }
+  if (m.method === EXT + 'status' && m.params.state === 'retrying' && s.retried && m.params.delayMs) {
+    // `retrying`'s rounding: up under a second, else to the nearest.
+    const delay = m.params.delayMs / 1000;
+    s.retried.retry(delay < 1 ? Math.ceil(delay) : Math.round(delay));
+    s.retried = null;
+  }
   if (m.method === EXT + 'context_files' && Array.isArray(m.params.contextFiles)) {
     s.contextFiles = m.params.contextFiles;
     renderBanner(s);
@@ -1013,9 +1019,18 @@ function update(s, u, at) {
       if (u.status === 'completed' && typeof meta.tokensBefore === 'number' && s.usage) s.usage.used = null;
       break;
     }
-    case 'notice':
-      s.view.append(el('div', 'item notice ' + (u.severity || ''), u.title || ''));
+    case 'notice': {
+      const node = el('div', 'item notice ' + (u.severity || ''), u.title || '');
+      // As the full screen's: the error, then the attempt and its wait, timed by the status after it.
+      const retry = /^Retrying \((\d+\/\d+)\) in (\d+) s: ([\s\S]*)$/.exec(u.title || '');
+      if (retry) {
+        node.retry = (seconds) => { node.textContent = retry[3] + '\nRetrying (' + retry[1] + ') in ' + seconds + 's (Esc to cancel)'; };
+        node.retry(retry[2]);
+        s.retried = node;
+      }
+      s.view.append(node);
       break;
+    }
     case 'usage_update': {
       s.usage = {used: u.used, size: u.size, cost: u.cost && typeof u.cost.amount === 'number' ? u.cost.amount : 0};
       const meta = (u._meta || {})['io.github.leanandmean.scramjet'] || {};

@@ -1,6 +1,6 @@
 [package]
 name = "flightdeck"
-version = "0.116.4"
+version = "0.116.5"
 edition = "2024"
 license = "Apache-2.0"
 description = "A browser dashboard for Scramjet agents, over ACP"

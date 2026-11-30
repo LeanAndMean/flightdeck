@@ -72,6 +72,7 @@ REVIEWER = '---\nname: reviewer\ndescription: Reviews for the journey\ntools: ls
 MIDTURN = [{'text': 'Counting.'}, {'call': 'bash', 'arguments': {'command': 'seq 1 1500'}}]
 KEYED = [
     # A turn its provider refuses.
+    (('PROVIDER-BUSY-JOURNEY',), [[{'status': 503, 'error': 'The server is busy.'}], [{'text': 'Retried.'}]]),
     (('PROVIDER-REFUSES-JOURNEY',), [[{'status': 400, 'error': 'This model is not on your plan.'}]]),
     # The first branch summary asked, slow, for the journey to cancel; the next is the script's.
     (('structured summary of this conversation branch',), [[{'text': 'A branch summary that streams slowly, ' * 8, 'pace': 0.3}]]),
@@ -2633,6 +2634,16 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('.item.agent')).to_have_count(0)
         expect(other.locator('#usage')).to_contain_text('?')
         other.eval_on_selector('#saved-filter', "(box) => { box.value = ''; box.dispatchEvent(new Event('input')); }")
+        other.locator('#rail li.session.current .action').click()
+        # A provider busy: the full screen's retry notice, the error and then the attempt and its wait.
+        other.locator('#rail-machines > section').first.locator('h2 button.new').click()
+        other.click('#new-form button')
+        other.fill('#prompt', 'Ask it (PROVIDER-BUSY-JOURNEY)')
+        other.click('#send')
+        expect(other.locator('.item.agent').last).to_contain_text('Retried.')
+        expect(other.locator('.item.notice.warning').last).to_have_text(re.compile(
+            r'^HTTP 503 Service Unavailable: \{"error": \{"message": "The server is busy\.", "type": '
+            r'"invalid_request_error"\}\}\nRetrying \(1/\d+\) in [123]s \(Esc to cancel\)$'))
         other.locator('#rail li.session.current .action').click()
         other.evaluate('to => { location.hash = to; }', holder.split('#', 1)[1])
         expect(other.locator('#prompt')).to_be_visible()

@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.116.5 — A provider's retry notice as the full screen's
+
+### Fixed
+
+- A provider's busy answer being retried shows as the full screen's notice: the error, then `Retrying (N/M) in Ns (Esc to cancel)` on a row of its own, the seconds rounded as the full screen rounds them. Before, it was `scramjet acp`'s one line, `Retrying (N/M) in N s: …`, the seconds rounded up.
+
 ## 0.116.4 — A prompt in the message box's place framed as the bottom frames the box
 
 ### Fixed
