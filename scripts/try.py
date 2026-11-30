@@ -1772,6 +1772,29 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.fill('#prompt', '/sandbox open')
         other.click('#send')
         expect(other.locator('.item.failed-turn').last).to_contain_text('Usage: /sandbox')
+        # A session whose profile sets its reach: its rows shown, none of them able to change it.
+        profiled = other.evaluate('''([cwd, extra]) => rpc('session/new', {cwd, mcpServers: [],
+            _meta: {[META]: {profile: {writable: true, allowWrite: [extra], network: false}}}})''',
+                                  [os.path.join(work, 'home', 'project'), extra])['sessionId']
+        before = other.url
+        other.evaluate('id => { location.hash = location.hash.replace(/[^/]+$/, id); }', profiled)
+        expect(other).to_have_url(re.compile(r'/s/%s$' % re.escape(profiled)))
+        other.fill('#prompt', '/sandbox')
+        other.click('#send')
+        expect(other.locator('#panel-sandbox')).to_be_in_viewport()
+        expect(sandbox.locator('p.reason').first).to_have_text(
+            "This session's profile sets its sandbox: shown here, changed by none of these rows.")
+        expect(mode).to_have_value('workspace-write')
+        expect(mode).to_be_disabled()
+        expect(network).not_to_be_checked()
+        expect(network).to_be_disabled()
+        expect(listed.filter(has_text=extra).get_by_role('button')).to_be_disabled()
+        expect(listed.filter(has_text=extra).get_by_role('button')).to_have_attribute('title', "This session's profile grants it.")
+        expect(sandbox.locator('input[type=text]').first).to_be_disabled()
+        shot(other, 'sandbox-profile')
+        other.evaluate("id => rpc('session/close', {sessionId: id})", profiled)
+        other.goto(before)
+        expect(other).to_have_url(before)
         # The saved list: a second page, a filter, a session deleted on a second press.
         first = min(glob.glob(os.path.join(work, 'home', 'state', 'scramjet', 'sessions', '*', '*.jsonl')),
                     key=os.path.getmtime)
