@@ -3448,6 +3448,23 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         far_row.click()
         expect(other).to_have_url(FAR_SESSION)
         assert other.url == far_url, other.url
+        # `/sandbox` there in its machine's words: on Windows the full screen's, which has no sandbox.
+        other.fill('#prompt', '/sandbox')
+        other.click('#send')
+        far_rows = other.locator('#pick-list li')
+        if far['acme']:
+            expect(far_rows.first).to_have_text('\u203a Can change     anything, no sandbox')
+        else:
+            expect(far_rows.first).to_have_text('\u203a Can change     anything (Windows has no sandbox)')
+            expect(far_rows.nth(2)).to_have_text('Network        on (nothing confines it on Windows)')
+            other.keyboard.press('ArrowDown')
+            other.keyboard.press('ArrowDown')
+            expect(other.locator('#pick-note')).to_have_text('Commands reach the network as you can.')
+            other.keyboard.press('Enter')
+            expect(other.locator('.item.notice').last).to_have_text('Nothing confines commands on Windows: they reach the network')
+            expect(other.locator('#pick-list li.chosen')).to_contain_text('Network')
+        other.keyboard.press('Escape')
+        expect(other.locator('#pick-pane')).to_be_hidden()
         # From `#/`, a session starts on another machine than the one shown, in its project.
         other.click('#brand')
         expect(other.locator('#start-machine')).to_have_value('far')

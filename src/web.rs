@@ -272,6 +272,7 @@ async fn state(State(app): State<Arc<App>>) -> Json<Value> {
     let home = std::env::home_dir().filter(|home| home.parent().is_some());
     state["home"] = json!(home.map(|home| home.display().to_string()));
     state["project"] = json!(app.project);
+    state["system"] = json!(std::env::consts::OS);
     state["version"] = json!(env!("CARGO_PKG_VERSION"));
     state["update"] = json!(crate::update::newer(&app.latest, env!("CARGO_PKG_VERSION")));
     let peers = app.peers.list.iter().map(|peer| json!({"name": peer.name}));

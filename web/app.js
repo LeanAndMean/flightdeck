@@ -6623,6 +6623,10 @@ const SANDBOX_LISTS = {
 };
 // Subagents' rows are open until closed, across the changes made in them.
 const sandboxShown = {subagents: false};
+// The shown machine is Windows, where Scramjet has no sandbox for the main agent (`sandbox_menu.rs`'s `cfg!(windows)`).
+const onWindows = () => !!machineState && machineState.system === 'windows';
+const WINDOWS_READ = 'Windows cannot hide files from commands: only read, grep and find keep to it.';
+const WINDOWS_NETWORK = 'on (nothing confines it on Windows)';
 
 // `/sandbox …` and `/add-dir DIR` as the change the agent's `sandbox` takes, as Scramjet's screen reads them.
 function sandboxChange(text) {
@@ -6716,7 +6720,8 @@ function sandboxRows(shown, subagents) {
   if (subagents) {
     const theirs = shown.subagents;
     const set = theirs.setHere || {};
-    row('Can change', here(theirs.mode === 'workspace-write' ? 'where they work' : 'nothing',
+    const mode = onWindows() ? 'nothing (on Windows they only read)' : theirs.mode === 'workspace-write' ? 'where they work' : 'nothing';
+    row('Can change', here(mode,
       'Where they work: those whose agent files list write or edit change their working directory or worktree. Enter switches.', set.mode),
     {params: {subagents: {mode: theirs.mode === 'workspace-write' ? 'read-only' : 'workspace-write'}}});
     const [, read, note] = theirs.reach === 'same' ? [, 'same as the main agent', 'They read what the main agent can. Enter chooses.']
@@ -6729,15 +6734,21 @@ function sandboxRows(shown, subagents) {
   }
   const set = shown.setHere || {};
   const confines = shown.mode !== 'danger-full-access';
-  row('Can change', here(named(SANDBOX_MODES, shown.mode)[1], confines ?
+  const windows = onWindows();
+  row('Can change', here(windows ? 'anything (Windows has no sandbox)' : named(SANDBOX_MODES, shown.mode)[1], confines ?
     "What commands, write and edit may change; Git's hooks and config, .scramjet and .agents stay read-only. Enter chooses." :
     "No sandbox: the agent's tools run with your access. Enter chooses.", set.mode), {modes: true});
   if (shown.reach) {
     const [, read, note] = named(SANDBOX_REACHES, shown.reach);
-    row('Can read', here(read, note + ' Enter chooses.', set.reach), {reaches: true});
+    const kept = windows && shown.reach !== 'everything';
+    row('Can read', here(kept ? read + ' (read, grep and find only)' : read, kept ? WINDOWS_READ : note + ' Enter chooses.', set.reach),
+      {reaches: true});
   }
-  // The network applies with no sandbox too (Scramjet 2.326.0).
-  if (typeof shown.network === 'boolean') {
+  if (windows && !confines) {
+    row('Network', [WINDOWS_NETWORK, 'Commands reach the network as you can.'],
+      {say: 'Nothing confines commands on Windows: they reach the network'});
+  } else if (typeof shown.network === 'boolean') {
+    // The network applies with no sandbox too (Scramjet 2.326.0).
     row('Network', here(shown.network ? 'on' : 'off', networkNote(shown.network, false), set.network),
       {params: {network: !shown.network}});
   }
@@ -6801,6 +6812,10 @@ async function sandboxScreen(sessionId, subagents = false, at = 0, shown = null,
       choose: (name) => name === value ? again(index, shown) : change(params(name), index)});
   };
   const enter = ({index, act}) => {
+    if (act.say) {
+      say(sessionId, act.say);
+      return again(index, shown);
+    }
     if (act.subagents) return sandboxScreen(sessionId, true, 0, shown, index);
     if (act.modes) return choose('Can change', SANDBOX_MODES, shown.mode, index, (mode) => ({mode}));
     if (act.reaches && subagents) {
@@ -6975,8 +6990,11 @@ function renderSandbox(shown, run) {
   const confines = shown.mode !== 'danger-full-access';
   choice('Can change', SANDBOX_MODES, shown.mode, setHere.mode, (mode) => ({mode}));
   if (shown.reach) choice('Can read', SANDBOX_REACHES, shown.reach, setHere.reach, (reach) => ({reach}));
-  // The network applies with no sandbox too (Scramjet 2.326.0).
-  if (typeof shown.network === 'boolean') {
+  if (shown.reach && shown.reach !== 'everything' && onWindows()) note(WINDOWS_READ);
+  if (onWindows() && !confines) {
+    line('Network', el('span', 'value', WINDOWS_NETWORK));
+  } else if (typeof shown.network === 'boolean') {
+    // The network applies with no sandbox too (Scramjet 2.326.0).
     toggle('Network', 'Commands reach the network', shown.network, setHere.network, (network) => ({network}));
   }
   // The writable directories only where something confines writes: a sandbox, or a reach kept to the project.

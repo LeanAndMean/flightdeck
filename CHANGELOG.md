@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.138.0 — `/sandbox` in Windows' words
+
+### Changed
+
+- `/sandbox`'s screen on a Windows machine says what the full screen says there, which has no sandbox for the main agent: `Can change` is `anything (Windows has no sandbox)`, a reach kept to the project `(read, grep and find only)` with why, `Network` `on (nothing confines it on Windows)`, Enter on it saying `Nothing confines commands on Windows: they reach the network` rather than turning it off, and subagents' `Can change` `nothing (on Windows they only read)`. The panel's sandbox shows the network and the reach so too. Each machine's `/api/state` now says its system (`system`).
+
 ## 0.137.0 — `/mcp`'s MCP Servers
 
 ### Changed
