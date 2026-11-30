@@ -4,6 +4,11 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.135.0 — `/sandbox`'s screen
+
+### Changed
+
+- `/sandbox` alone draws the full screen's sandbox screen in the message box's place: Can change, Can read, Network, the writable, hidden and readable paths, Subagents, the selected row's note under them. Enter changes a row, at once or through its choices or a path typed, and the screen comes back at that row; Subagents opens their screen, Escape going back; Ctrl+S saves it for every project and Ctrl+R resets the project once confirmed. Each change says what it did in the conversation. `/sandbox MODE`, `/sandbox network on|off`, `/sandbox add|remove DIR` and `/add-dir DIR` make the change and say so, as the full screen's, where they opened the session's panel; the panel keeps its form and follows the changes.
 ## 0.134.1 — a picker's blank row above its note
 
 ### Fixed

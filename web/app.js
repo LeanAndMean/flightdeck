@@ -4706,7 +4706,8 @@ function typedAction(text) {
   const sandbox = sandboxChange(text);
   if (sandbox) {
     if (sandbox.usage) return {what: sandbox.what, run: () => Promise.reject(new Error(sandbox.usage))};
-    return {what: sandbox.what, run: (sessionId) => showPanel(sessionId, 'panel-sandbox', {}, sandbox.change)};
+    if (!Object.keys(sandbox.change).length) return {what: sandbox.what, run: (sessionId) => sandboxScreen(sessionId)};
+    return {what: sandbox.what, run: (sessionId) => sandboxChanged(sessionId, sandbox.change)};
   }
   if (/^\s*\/login\s*$/.test(text)) return {what: '/login', run: loginPicker};
   if (/^\s*\/logout\s*$/.test(text)) return {what: '/logout', run: logoutPicker};
@@ -4820,7 +4821,7 @@ function viewRows() {
 // A picker's rows shown at once, as `select.rs`'s `VISIBLE`.
 const PICKED = 10;
 
-// The full screen's lists for `/model`, `/effort`, `/fork`, `/login`, `/logout` and `/hotkeys` (`select.rs`'s `Picker`),
+// The full screen's lists for `/model`, `/effort`, `/fork`, `/login`, `/logout`, `/hotkeys` and `/sandbox` (`select.rs`'s `Picker`),
 // and its text dialogs (an `entry`: the field alone), in the message box's place: the title and keys, a query's line where it searches, the rows around the
 // selected one (`›`, the current one `✓`) with headings the selection passes over, the
 // position when some are hidden, and the selected row's note.
@@ -4930,6 +4931,7 @@ function drawPicker() {
   position.textContent = '(' + selectable(picker.selected + 1) + '/' + selectable(picker.shown.length) + ')';
 }
 
+// A `stay` picker stays shown while what was chosen runs (`select.rs`'s `held`), until its choice opens the next.
 function pickChoose(at) {
   const {sessionId, rows, shown, choose} = picker;
   const row = rows[shown[at]];
@@ -4938,7 +4940,12 @@ function pickChoose(at) {
     picker.selected = at;
     return drawPicker();
   }
-  closePicker();
+  if (picker.stay) {
+    if (picker.busy) return;
+    picker.busy = true;
+  } else {
+    closePicker();
+  }
   if (sessions.get(sessionId)) Promise.resolve(choose(row.value)).catch(report);
 }
 
@@ -4947,17 +4954,38 @@ function pickEnter() {
   const {sessionId, choose, entry} = picker;
   const typed = $('pick-search').value;
   if (!typed.trim() && !entry.optional) return;
-  closePicker();
+  if (picker.stay) {
+    if (picker.busy) return;
+    picker.busy = true;
+  } else {
+    closePicker();
+  }
   if (sessions.get(sessionId)) Promise.resolve(choose(typed)).catch(report);
+}
+
+// Escape, and the page's Cancel: back to the list a picker came from (`back`), else closed.
+function pickBack() {
+  if (picker && picker.back) picker.back();
+  else closePicker();
 }
 
 new ResizeObserver(() => picker && headerLines($('pick-head'), picker.title, picker.keys)).observe($('pick-head'));
 $('pick-pane').home = $('pick-dock');
-$('pick-pane').escape = closePicker;
-$('pick-close').onclick = closePicker;
+$('pick-pane').escape = pickBack;
+$('pick-close').onclick = pickBack;
 $('pick-search').oninput = () => picker && !picker.entry && pickFilter();
 $('pick-pane').onkeydown = (event) => {
-  if (!picker || event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return;
+  if (!picker || event.isComposing) return;
+  // A picker's own Ctrl keys (`acts`, `select.rs`'s `keyed`), on the selected row.
+  const act = event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey && picker.acts &&
+    picker.acts[event.key.toLowerCase()];
+  if (act) {
+    event.preventDefault();
+    if (picker.busy || !picker.shown.length) return;
+    if (picker.stay) picker.busy = true;
+    return Promise.resolve(act(picker.rows[picker.shown[picker.selected]].value)).catch(report);
+  }
+  if (event.ctrlKey || event.altKey || event.metaKey) return;
   const count = picker.shown.length;
   if (picker.entry) {
     if (event.key !== 'Enter' || event.target !== $('pick-search')) return;
@@ -6343,7 +6371,7 @@ const SANDBOX_USAGE = 'Usage: /sandbox [read-only|workspace-write|off | network 
 // The full screen's `/sandbox` rows (Scramjet's `sandbox_menu.rs`): what each choice is called and says.
 const SANDBOX_MODES = [
   ['read-only', 'nothing', 'Commands read but change no file, and write and edit are refused.'],
-  ['workspace-write', 'this project', "The project and Also writable's directories, but their .git, .scramjet and .agents."],
+  ['workspace-write', 'this project', "The project and Also writable's directories, but Git's hooks and config, .scramjet, .agents."],
   ['danger-full-access', 'anything, no sandbox', "The agent's tools run with your access, the credential stores hidden as /settings says."],
 ];
 const SANDBOX_REACHES = [
@@ -6385,6 +6413,202 @@ function sandboxChange(text) {
   if (word === 'network' && (rest === 'on' || rest === 'off')) return {what, change: {network: rest === 'on'}};
   if ((word === 'add' || word === 'remove') && rest) return {what, change: {[word]: rest}};
   return {what, usage: SANDBOX_USAGE};
+}
+
+// A change made as the full screen's `change_sandbox`: its warnings, then what it did muted, or why
+// it was refused; the panel's rows read again if shown. The sandbox then, or null if refused.
+async function sandboxChanged(sessionId, params) {
+  let shown;
+  try {
+    shown = await rpc(EXT + 'sandbox', {sessionId, ...params});
+  } catch (error) {
+    say(sessionId, error.code === -32601 ? 'This needs Scramjet 2.239.0 or later on that machine.' : error.message);
+    return null;
+  }
+  sandboxed(sessionId, shown.mode);
+  for (const warning of shown.warnings || []) say(sessionId, 'Warning: ' + warning);
+  if (shown.message) say(sessionId, shown.message, true);
+  if (panel.open && panel.for === sessionId) openSandbox(sessionId, {});
+  return shown;
+}
+
+// The Network row's note, the main agent's or with `their` subagents'.
+function networkNote(on, their) {
+  return (their ? 'Their commands' : 'Commands') + (on ? " reach the internet, the local network and this machine's servers."
+    : " reach neither the internet, the local network nor this machine's servers.");
+}
+const SANDBOX_READS = {same: 'reads as the main agent', everything: 'reads everything',
+  project: 'reads the project and your tools', minimal: 'reads the project and the system'};
+const SANDBOX_ADD = {
+  writable: ['Directory the agent may change', 'Another directory the agent may change in this project.'],
+  hidden: ['Path to hide', 'A file or directory to hide from the tools.'],
+  readable: ['Path to make readable', 'A path to make readable inside what is hidden or out of reach; never a credential store.'],
+};
+const SANDBOX_EACH = {
+  writable: 'Writable to subagents that change where they work. Enter takes it out.',
+  hidden: 'Hidden from commands, read, grep and find, as the credential stores are. Enter shows it again.',
+  readable: 'Readable again inside what is hidden or out of reach. Enter takes it out.',
+};
+const SANDBOX_TAKEN = {
+  writable: "In every project's default, read-only here. Enter puts it back.",
+  hidden: 'Hidden by default, shown in this project. Enter hides it again.',
+  readable: "In every project's default, taken out here. Enter puts it back.",
+};
+
+// The rows of `/sandbox`'s screen (`sandbox_menu.rs`'s `main_rows`, or with `subagents` its
+// `subagent_rows`), each `[label, value, note, what Enter does]`, from the `sandbox` extension's answer.
+function sandboxRows(shown, subagents) {
+  const rows = [];
+  const row = (label, [value, note], act) => rows.push({label, value, note, act});
+  const here = (value, note, set) => set ? [value + ' (set here)', note + ' Set for this project.'] : [value, note];
+  const named = (choices, value) => choices.find(([name]) => name === value) || [value, value, ''];
+  // A list's paths, those of the default taken out here, Add…, and for subagents' own hidden or
+  // readable list the way back to the main agent's (`list_rows`).
+  const list = (name, paths) => {
+    const label = SANDBOX_LISTS[name].label;
+    const sub = subagents ? {subagents: true} : {};
+    if (paths === null) {
+      return row(label, ["same as the main agent", "Subagents take the main agent's list. Enter gives them one of their own."],
+        {params: {ownList: {list: name, own: true}}});
+    }
+    for (const listed of paths) {
+      const params = {listed: {list: name, path: listed.path, add: !!listed.takenOut, ...sub}};
+      if (listed.takenOut) row(label, [homeShortened(listed.path) + ' (taken out here)', SANDBOX_TAKEN[name]], {params});
+      else row(label, here(homeShortened(listed.path), SANDBOX_EACH[name], listed.setHere), {params});
+    }
+    const [title, note] = subagents && name === 'writable' ?
+      ['Directory subagents may change', 'Another directory subagents that write may change.'] : SANDBOX_ADD[name];
+    row(label, ['Add\u2026', note], {add: title, params: (path) => ({listed: {list: name, path, add: true, ...sub}})});
+    if (subagents && name !== 'writable') {
+      row(label, ['Same as the main agent\u2026', "Enter makes subagents take the main agent's list again."],
+        {params: {ownList: {list: name, own: false}}});
+    }
+  };
+  if (subagents) {
+    const theirs = shown.subagents;
+    const set = theirs.setHere || {};
+    row('Can change', here(theirs.mode === 'workspace-write' ? 'where they work' : 'nothing',
+      'Where they work: those whose agent files list write or edit change their working directory or worktree. Enter switches.', set.mode),
+    {params: {subagents: {mode: theirs.mode === 'workspace-write' ? 'read-only' : 'workspace-write'}}});
+    const [, read, note] = theirs.reach === 'same' ? [, 'same as the main agent', 'They read what the main agent can. Enter chooses.']
+      : named(SANDBOX_REACHES, theirs.reach);
+    row('Can read', here(read, note, set.reach), {reaches: true});
+    row('Network', here(theirs.network ? 'on' : 'off', networkNote(theirs.network, true), set.network),
+      {params: {subagents: {network: !theirs.network}}});
+    for (const name of ['writable', 'hidden', 'readable']) list(name, theirs[name] === undefined ? [] : theirs[name]);
+    return rows;
+  }
+  const set = shown.setHere || {};
+  const confines = shown.mode !== 'danger-full-access';
+  row('Can change', here(named(SANDBOX_MODES, shown.mode)[1], confines ?
+    "What commands, write and edit may change; Git's hooks and config, .scramjet and .agents stay read-only. Enter chooses." :
+    "No sandbox: the agent's tools run with your access. Enter chooses.", set.mode), {modes: true});
+  if (shown.reach) {
+    const [, read, note] = named(SANDBOX_REACHES, shown.reach);
+    row('Can read', here(read, note + ' Enter chooses.', set.reach), {reaches: true});
+  }
+  // The network applies with no sandbox too (Scramjet 2.326.0).
+  if (typeof shown.network === 'boolean') {
+    row('Network', here(shown.network ? 'on' : 'off', networkNote(shown.network, false), set.network),
+      {params: {network: !shown.network}});
+  }
+  // The writable directories only where something confines writes: a sandbox, or a reach kept to the project.
+  if (confines || (shown.reach && shown.reach !== 'everything')) {
+    const back = confines ? 'read-only' : 'hidden';
+    for (const granted of shown.granted || []) {
+      if (granted.takenOut) {
+        row('Also writable', [homeShortened(granted.path) + ' (taken out here)', SANDBOX_TAKEN.writable],
+          {params: {listed: {list: 'writable', path: granted.path, add: true}}});
+        continue;
+      }
+      const [mark, note] = {
+        project: [' (set here)', 'Writable in this project. Enter makes it ' + back + ' and forgets it.'],
+        default: [' (every project)', "In every project's default. Enter makes it " + back + ' in this one.'],
+      }[granted.from] || ['', 'For this session. Enter makes it ' + back + ' again.'];
+      row('Also writable', [homeShortened(granted.path) + mark, note], {params: {remove: granted.path}});
+    }
+    // Before Scramjet 2.332.0 there were no lists: Add… was the session's `/add-dir`.
+    row('Also writable', ['Add\u2026', SANDBOX_ADD.writable[1]], {add: SANDBOX_ADD.writable[0],
+      params: (path) => Array.isArray(shown.hidden) ? {listed: {list: 'writable', path, add: true}} : {add: path}});
+  }
+  for (const name of ['hidden', 'readable']) if (Array.isArray(shown[name])) list(name, shown[name]);
+  const theirs = shown.subagents;
+  if (theirs) {
+    const value = [theirs.mode === 'workspace-write' ? 'can change where they work' : 'change nothing',
+      SANDBOX_READS[theirs.reach] || '', theirs.network ? 'network on' : 'network off'].join(' \u00b7 ');
+    const setThere = Object.values(theirs.setHere || {}).some(Boolean) ||
+      ['writable', 'hidden', 'readable'].some((name) => (theirs[name] || []).some((listed) => listed.setHere));
+    row('Subagents', here(value, 'What subagents can change and read, and their network. Enter opens them.', setThere), {subagents: true});
+  }
+  return rows;
+}
+
+// `/sandbox` alone as the full screen's screen in the message box's place: a row changed with
+// Enter, at once or through its choices or a path typed, and the screen drawn again at that row;
+// Ctrl+S saves it for every project, Ctrl+R resets the project once confirmed. `from` is the
+// main screen's Subagents row, which the subagents' screen goes back to.
+async function sandboxScreen(sessionId, subagents = false, at = 0, shown = null, from = 0) {
+  if (!shown) {
+    try {
+      shown = await rpc(EXT + 'sandbox', {sessionId});
+    } catch (error) {
+      return say(sessionId, error.code === -32601 ? 'This needs Scramjet 2.239.0 or later on that machine.' : error.message);
+    }
+    if (!sessions.get(sessionId) || sessionId !== current) return;
+  }
+  const rows = sandboxRows(shown, subagents);
+  const again = (index, next) => sandboxScreen(sessionId, subagents, index, next, from);
+  // A change, then the screen again where it was, unless it was closed or another took its place meanwhile.
+  const change = async (params, index) => {
+    const mine = picker;
+    const next = await sandboxChanged(sessionId, params);
+    if (picker === mine && sessionId === current) again(index, next || shown);
+  };
+  const choose = (title, choices, value, index, params) => {
+    const marked = choices.findIndex(([name]) => name === value);
+    openPicker(sessionId, {title, keys: '\u2191\u2193 move \u00b7 Enter select \u00b7 Esc back', visible: PICKED, stay: true,
+      rows: choices.map(([name, label, note], at) => ({label, note, value: name, current: at === marked})),
+      back: () => again(index, shown),
+      choose: (name) => name === value ? again(index, shown) : change(params(name), index)});
+  };
+  const enter = ({index, act}) => {
+    if (act.subagents) return sandboxScreen(sessionId, true, 0, shown, index);
+    if (act.modes) return choose('Can change', SANDBOX_MODES, shown.mode, index, (mode) => ({mode}));
+    if (act.reaches && subagents) {
+      return choose('Can read', [['same', 'same as the main agent', 'What the main agent can read.'], ...SANDBOX_REACHES],
+        shown.subagents.reach, index, (reach) => ({subagents: {reach}}));
+    }
+    if (act.reaches) return choose('Can read', SANDBOX_REACHES, shown.reach, index, (reach) => ({reach}));
+    if (act.add) {
+      return openPicker(sessionId, {title: act.add, keys: 'Enter submit \u00b7 Esc cancel', entry: {}, stay: true,
+        back: () => again(index, shown), choose: (typed) => change(act.params(typed.trim()), index)});
+    }
+    return change(act.params, index);
+  };
+  const reset = (index) => {
+    if (!shown.projectSets) {
+      say(sessionId, 'This project sets nothing of its own: it follows the defaults');
+      return again(index, shown);
+    }
+    openPicker(sessionId, {title: 'Reset this project', keys: '\u2191\u2193 move \u00b7 Enter select \u00b7 Esc back',
+      visible: PICKED, stay: true, back: () => again(index, shown), rows: [
+        {label: 'Reset this project to the defaults', value: true,
+          note: 'Forgets what was set here, the directories made writable here included.'},
+        {label: 'Keep it', value: false, note: 'Changes nothing.'}],
+      choose: (yes) => yes ? change({reset: true}, index) : again(index, shown)});
+  };
+  // Save and Reset only where the rows are the settings' (2.332.0's `projectSets`).
+  const saving = typeof shown.projectSets === 'boolean';
+  const keys = ['\u2191\u2193 move', 'Enter change', ...(saving ? ['Ctrl+S save for every project'] : []),
+    ...(shown.projectSets ? ['Ctrl+R reset this project'] : []), subagents ? 'Esc back' : 'Esc close'];
+  const labelled = rows.map((row, index) => {
+    const label = index && rows[index - 1].label === row.label ? '' : row.label;
+    return {label: label.padEnd(13) + '  ' + row.value, note: row.note, value: {index, act: row.act}};
+  });
+  openPicker(sessionId, {title: subagents ? "Subagents' sandbox" : 'Sandbox', keys: keys.join(' \u00b7 '), rows: labelled,
+    initial: Math.min(at, rows.length - 1), visible: Math.max(PICKED, rows.length), stay: true, choose: enter,
+    back: subagents ? () => sandboxScreen(sessionId, false, from, shown) : undefined,
+    acts: saving ? {s: ({index}) => change({save: true}, index), r: ({index}) => reset(index)} : undefined});
 }
 
 // `/sandbox`: the session's sandbox, its mode, network and the directories granted, each changed

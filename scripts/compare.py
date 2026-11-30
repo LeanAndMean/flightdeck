@@ -196,6 +196,7 @@ CASES = {
         'type': 'freetext', 'message': 'Which change do you mean?'}}], [{'text': 'Ok.'}]],
     'notices': [[{'text': 'Ready.'}]],
     'sandbox': [[{'text': 'Ready.'}]],
+    'sandboxes': [[{'text': 'Ready.'}]],
     'login': [[{'text': 'Ready.'}]],
 }
 
@@ -206,7 +207,9 @@ PROMPT = {'command': '/scramjet:troubleshoot %s'}
 ALLOW = {'errors', 'running', 'image', 'previews', 'hanging', 'quoted'}
 
 # What each case adds to the sandbox's settings.
-SANDBOX = {'grant': {'mode': 'workspace-write'}}
+SANDBOX = {'grant': {'mode': 'workspace-write'},
+           'sandboxes': {'mode': 'workspace-write', 'network': False, 'filesystem': {
+               'allowWrite': ['/tmp'], 'denyRead': ['~/drafts'], 'allowRead': ['/opt']}, 'subagents': {'mode': 'workspace-write'}}}
 
 # The files each case writes into the project, by path.
 FILES = {'hunks': {'long.txt': ''.join('line %d\n' % n for n in range(1, 31))},
@@ -222,10 +225,12 @@ FILES = {'hunks': {'long.txt': ''.join('line %d\n' % n for n in range(1, 31))},
 
 # What each side sends after the case's prompt, each `--wait` seconds after the last: a key as `(KEY,)`,
 # or `(TMUX, PLAYWRIGHT)` where their names differ.
-THEN = {'notices': ['/name Notes', '/model scripted/scripted', '/reload', '/export', '/copy', '/nothing'], 'compact': ['/compact'], 'status': ['/status'], 'usage': ['/usage'], 'servers': ['/mcp'], 'hotkeys': ['/hotkeys'], 'sandbox': ['/sandbox'], 'login': ['/login'], 'system': ['/system-prompt'], 'models': ['/model'], 'levels': ['/model scripted/thinker', '/effort'], 'cancel': [('Escape',)], 'takeback': [('Escape',)], 'queue': ['Also count the words.'], 'tree': ['Which is last?', '/tree'], 'fork': ['Which is last?', '/fork'], 'forked': ['Which is last?', '/fork', ('Up', 'ArrowUp'), ('Enter',)], 'forkless': ['/fork 0', '/fork 9', '/fork x'], 'command': ['!echo seen', '!!echo unseen'],
+THEN = {'notices': ['/name Notes', '/model scripted/scripted', '/reload', '/export', '/copy', '/nothing'], 'compact': ['/compact'], 'status': ['/status'], 'usage': ['/usage'], 'servers': ['/mcp'], 'hotkeys': ['/hotkeys'], 'sandbox': ['/sandbox'], 'sandboxes': ['/sandbox'], 'theirs': ['/sandbox', ('Up', 'ArrowUp'), ('Enter',)], 'login': ['/login'], 'system': ['/system-prompt'], 'models': ['/model'], 'levels': ['/model scripted/thinker', '/effort'], 'cancel': [('Escape',)], 'takeback': [('Escape',)], 'queue': ['Also count the words.'], 'tree': ['Which is last?', '/tree'], 'fork': ['Which is last?', '/fork'], 'forked': ['Which is last?', '/fork', ('Up', 'ArrowUp'), ('Enter',)], 'forkless': ['/fork 0', '/fork 9', '/fork x'], 'command': ['!echo seen', '!!echo unseen'],
         'bang': ["!printf '%s\\n    %s\\n\\t%s\\nshort\\n' \"$(seq -s ' ' 1 60)\" \"an indented line $(seq -s ' ' 1 40)\" 'a tabbed line that goes on and on past the edge of the screen'; exit 2"]}
 THEN['bangall'] = THEN['bang'] + [('C-o', 'Control+o')]
 CASES['forked'] = CASES['fork']
+CASES['theirs'] = CASES['sandboxes']
+SANDBOX['theirs'] = SANDBOX['sandboxes']
 CASES['forkless'] = [[{'text': 'Ready.'}]]
 CASES['commentall'] = CASES['comment']
 THEN['commentall'] = [('C-o', 'Control+o')]
