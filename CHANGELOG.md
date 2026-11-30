@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.140.0 — What's new after an update
+
+### Added
+
+- What's new, as the full screen's after an update: the first session a browser starts after Flightdeck's version changed opens with the versions newer than the one it last showed there, as `/release-notes` shows them (`d` their titles alone). A browser's very first start only records the version.
+
 ## 0.139.0 — `/release-notes`
 
 ### Added

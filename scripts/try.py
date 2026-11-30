@@ -695,6 +695,11 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         page.click('#new-form button')
         expect(page.locator('#prompt')).to_be_visible()
         expect(page.locator('#options select').first).to_have_value('scripted/scripted')
+        # A browser's first start records Flightdeck's version for What's new, showing nothing.
+        page.wait_for_function("localStorage.getItem('changelogVersion') !== null")
+        assert page.evaluate("localStorage.getItem('changelogVersion')") == \
+            page.evaluate('fetch("/api/state").then((r) => r.json()).then((s) => s.version)')
+        expect(page.locator('#report')).to_be_hidden()
         # The full screen's header banner opens the session: the version, the keys, the context
         # files (outermost first, the project's relative to it), the sets, Claude Code's commands
         # (not a set named `claude`, as the full screen lists them) and the skills.
@@ -2677,10 +2682,22 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.fill('#saved-filter', '')
         expect(saved).to_have_count(52)
         home_rail.click()
+        # What's new, as the full screen's after an update: the first session started after the
+        # version this browser recorded changed shows the newer ones.
+        before = other.evaluate('api("/api/changelog").then((r) => r.versions[1].heading.split(" ")[0])')
+        other.evaluate("v => localStorage.setItem('changelogVersion', v)", before)
         # /new in this project, named; /resume shows the saved list filtered.
         other.fill('#prompt', '/new fresh one')
         other.click('#send')
         expect(other.locator('#title')).to_have_text('fresh one')
+        expect(other.locator('#report-title')).to_have_text("What's new")
+        expect(other.locator('#report-keys')).to_have_text('d titles \u00b7 Up/Down/PgUp/PgDn scroll \u00b7 Esc close')
+        expect(other.locator('#report > .item.agent.md h2')).to_have_text([re.compile(r'^' + re.escape(version) + ' \u2014 ')])
+        expect(other.locator('#report')).to_be_focused()
+        assert other.evaluate("localStorage.getItem('changelogVersion')") == version
+        shot(other, 'whats-new')
+        other.keyboard.press('Escape')
+        expect(other.locator('#report')).to_be_hidden()
         expect(home_rail).to_have_count(2)
         other.fill('#prompt', '/resume renamed')
         other.click('#send')
@@ -2695,8 +2712,13 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         second = os.path.join(os.path.dirname(home_project), 'second')
         os.makedirs(second, exist_ok=True)
         other.fill('#cwd', second)
+        # Not again, nor after going back to an older version: the newer one recorded stays.
+        other.evaluate("localStorage.setItem('changelogVersion', '99.0.0')")
         other.click('#new-form button')
         expect(other.locator('#title')).to_have_text('second')
+        other.wait_for_timeout(500)
+        expect(other.locator('#report')).to_be_hidden()
+        assert other.evaluate("localStorage.getItem('changelogVersion')") == '99.0.0'
         other.evaluate('showList()')
         home_rail.filter(has_text='second').locator('button').click()
         expect(home_rail).to_have_count(1)
@@ -3498,8 +3520,11 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('#start-projects button', has_text='second')).to_be_visible()
         other.locator('#start-projects button[title="%s"]' % home_project).click()
         expect(other.locator('#start-cwd')).to_have_value(home_project)
+        other.evaluate("v => localStorage.setItem('changelogVersion', v)", before)
         other.click('#start-form button')
         expect(other).to_have_url(HOME_SESSION)
+        expect(other.locator('#report-title')).to_have_text("What's new")
+        other.keyboard.press('Escape')
         expect(other.locator('#prompt')).to_be_visible()
         assert re.search(r'#/m/[^/]+/s/[^/]+$', other.url) and '#/m/far/' not in other.url, other.url
         expect(home_rail).to_have_count(2)

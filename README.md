@@ -98,7 +98,7 @@ The rail also lists the sessions running in Scramjet's terminals and in other AC
 
 ## Updating, uninstalling and troubleshooting
 
-**Updating:** run `flightdeck update` on each machine, then restart Flightdeck there. A running Flightdeck keeps its version until restarted, and restarting ends its `scramjet acp`: its sessions stay saved, listed with Reopen.
+**Updating:** run `flightdeck update` on each machine, then restart Flightdeck there. A running Flightdeck keeps its version until restarted, and restarting ends its `scramjet acp`: its sessions stay saved, listed with Reopen. The first session a browser starts after home's update opens with What's new, the changes since the version it last showed.
 
 **Uninstalling:** delete the program (and on Windows its directory's entry in your user Path, if the installer put it there), `~/.config/flightdeck` (its token and `peers.json`) and `~/.local/state/flightdeck` (the update check's note). Sessions are Scramjet's and stay in Scramjet's own directories.
 

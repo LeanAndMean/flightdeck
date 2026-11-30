@@ -2273,11 +2273,14 @@ function onMachine(on, run) {
   go(address(on));
 }
 
-// A session started in a project on any machine, then shown.
+// A session started in a project on any machine, then shown, What's new over it once shown.
+let started = null;
+
 async function startIn(on, cwd) {
   if (on === machine) return newSession(cwd);
   const reply = await api(baseOf(on) + '/rpc', {method: 'session/new', params: {cwd, mcpServers: []}});
   if (reply.error) throw new Error(reply.error.message || JSON.stringify(reply.error));
+  started = reply.result.sessionId;
   go(address(on, reply.result.sessionId));
 }
 
@@ -3399,6 +3402,10 @@ async function select(id, keepList) {
   scrollDown();
   readFiled(s);
   readEarlier(s);
+  if (started === id) {
+    started = null;
+    whatsNew(id).catch(report);
+  }
 }
 
 // The session's view from the relay's history of it, once per page.
@@ -4560,13 +4567,7 @@ $('start-form').onsubmit = async (event) => {
   const cwd = $('start-cwd').value.trim() || (state && state.project) || '';
   localStorage.setItem(on ? 'cwd@' + on : 'cwd', cwd);
   try {
-    if (on === machine) {
-      await newSession(cwd);
-    } else {
-      const reply = await api(baseOf(on) + '/rpc', {method: 'session/new', params: {cwd, mcpServers: []}});
-      if (reply.error) throw new Error(reply.error.message || JSON.stringify(reply.error));
-      go(address(on, reply.result.sessionId));
-    }
+    await startIn(on, cwd);
     $('start-note').replaceChildren();
   } catch (error) {
     $('start-note').replaceChildren(failure(error));
@@ -5473,8 +5474,35 @@ async function showChangelog(sessionId) {
     if (reportOf === sessionId) closeReport();
     throw error;
   }
-  if (reportOf !== sessionId) return;
-  const versions = result.versions || [];
+  if (reportOf === sessionId) showVersions(result.versions || []);
+}
+
+const versionNumber = (version) => {
+  const parts = version.split('.').map((part) => parseInt(part, 10) || 0);
+  return [0, 1, 2].map((at) => parts[at] || 0);
+};
+
+const newerVersion = (a, b) => {
+  const [x, y] = [versionNumber(a), versionNumber(b)];
+  const at = x.findIndex((part, n) => part !== y[n]);
+  return at >= 0 && x[at] > y[at];
+};
+
+// What's new, as the full screen's at its first start after an update (`interactive.rs`'s
+// `whats_new`): over the first session this browser starts after this Flightdeck's version
+// changed, the versions newer than the one it last showed; the very first records it alone.
+async function whatsNew(sessionId) {
+  const result = await api('/api/changelog');
+  const last = localStorage.getItem('changelogVersion');
+  const versions = (result.versions || []).filter(({heading}) => last !== null && newerVersion(heading.split(' ')[0], last));
+  if (last !== null && !versions.length) return;
+  localStorage.setItem('changelogVersion', result.version);
+  if (!versions.length || current !== sessionId || reportOf !== null) return;
+  openReport(sessionId, "What's new", '');
+  showVersions(versions);
+}
+
+function showVersions(versions) {
   const titles = versions.map(({heading}) => {
     const at = heading.indexOf(' ');
     return at < 0 ? '- **' + heading + '**' : '- **' + heading.slice(0, at) + '** ' + heading.slice(at + 1).trim();
@@ -5679,6 +5707,7 @@ async function newSession(cwd, title) {
   session(result.sessionId).cwd = cwd;
   gatherSoon();
   if (title) await rpc(EXT + 'rename', {sessionId: result.sessionId, name: title});
+  started = result.sessionId;
   await select(result.sessionId);
 }
 
