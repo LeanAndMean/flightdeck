@@ -122,6 +122,8 @@ struct Reply {
     text: String,
     /// Whether the last of its updates that ends a reply or goes on with one was its text.
     open: bool,
+    /// The reply before the last prompt, for when Scramjet takes that prompt back.
+    earlier: Option<String>,
 }
 
 /// At most this many bytes of a reply are kept, which its first line hardly passes.
@@ -609,10 +611,25 @@ impl Agent {
         }
     }
 
-    /// Forgets `id`'s last reply, as the prompt just sent has none yet.
+    /// Sets `id`'s last reply aside, as the prompt just sent has none yet.
     pub fn prompted(&self, id: &str) {
         let id = self.current_id(id);
-        self.lock().replies.remove(&id);
+        let mut inner = self.lock();
+        let reply = inner.replies.entry(id).or_default();
+        reply.earlier = Some(std::mem::take(&mut reply.text));
+        reply.open = false;
+    }
+
+    /// `id`'s last prompt left the conversation (`takenBack`): its last reply is again the one
+    /// before it.
+    pub fn taken_back(&self, id: &str) {
+        let id = self.current_id(id);
+        if let Some(reply) = self.lock().replies.get_mut(&id)
+            && let Some(earlier) = reply.earlier.take()
+        {
+            reply.text = earlier;
+            reply.open = false;
+        }
     }
 
     fn exited(&self, status: Option<i32>) {
@@ -989,6 +1006,10 @@ mod tests {
         assert_eq!(outcome(), "ls -la");
         agent.prompted("a");
         assert_eq!(outcome(), Value::Null);
+        said(text("Stopped be"));
+        agent.taken_back("a");
+        assert_eq!(outcome(), "ls -la");
+        agent.prompted("a");
         said(text(&"x".repeat(500)));
         assert_eq!(outcome().as_str().unwrap().len(), OUTCOME);
         agent.received(r#"{"jsonrpc":"2.0","method":"_io.github.leanandmean.scramjet/session_changed","params":{"sessionId":"a","newSessionId":"b"}}"#);

@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.128.1 — A prompt taken back leaves the rail's line as before it
+
+### Fixed
+
+- A prompt Scramjet takes back (stopped before its reply ends) no longer leaves the rail saying the stopped reply's first words: the session's line is again its last reply's before that prompt.
+
 ## 0.128.0 — A publication's result shows what it publishes
 
 ### Changed

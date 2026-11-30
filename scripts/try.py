@@ -108,8 +108,8 @@ KEYED = [
     (('TERMINAL-JOURNEY',), [[{'text': 'Typed in a terminal.'}]]),
     (('LEVEL-JOURNEY',), [[{'text': 'Answered at the level it had, word by word, slowly, so that the journey presses twice meanwhile.', 'pace': 0.3}]]),
     (('USAGE-JOURNEY',), [[{'text': 'Counted once more.'}]]),
-    # Its first word slow: cancelled before any reply, the prompt is taken back.
-    (('TAKEBACK-JOURNEY',), [[{'text': 'Too late.', 'pace': 60}]]),
+    # Its second word slow: cancelled before the reply ends, the prompt is taken back.
+    (('TAKEBACK-JOURNEY',), [[{'text': 'Too '}, {'text': 'late.', 'pace': 60}]]),
     (('STAMP-JOURNEY',), [[{'text': 'Stamped.'}]]),
     (('ZED-JOURNEY',), [[{'text': 'Typed in Zed.'}]]),
     (('PICK-JOURNEY',), [[{'call': 'get_scramjet_user_input', 'arguments': {
@@ -1503,11 +1503,13 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         bang_lines_colored()
         expect(shells.nth(2).locator('.ended.cancelled')).to_have_text('(cancelled)')
         expect(other.locator('.item.agent').last).to_contain_text('Counted once more.')
-        # Cancelled before any reply, a prompt leaves the conversation and goes back before the
-        # box's text, as the full screen's (Scramjet 2.452.0); a reload leaves it out too.
+        # Cancelled before its reply ends, a prompt leaves the conversation and goes back before the
+        # box's text, as the full screen's (Scramjet 2.452.0); a reload leaves it out too, and the
+        # rail says the reply before it again.
         other.fill('#prompt', 'TAKEBACK-JOURNEY say it')
         other.click('#send')
         expect(other.locator('.item.user').last).to_have_text('TAKEBACK-JOURNEY say it')
+        expect(other.locator('.item.agent').last).to_contain_text('Too')
         expect(other.locator('#cancel')).to_be_visible()
         other.fill('#prompt', 'kept draft')
         other.keyboard.press('Escape')
@@ -1516,6 +1518,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('#transcript')).not_to_contain_text('TAKEBACK-JOURNEY')
         expect(other.locator('#transcript')).not_to_contain_text('Stopped')
         expect(other.locator('.item.agent').last).to_contain_text('Counted once more.')
+        expect(other.locator('#rail-machines li.session.current .outcome')).to_have_text('Counted once more.')
         other.reload()
         expect(other.locator('.item.agent').last).to_contain_text('Counted once more.')
         expect(other.locator('#transcript')).not_to_contain_text('TAKEBACK-JOURNEY')

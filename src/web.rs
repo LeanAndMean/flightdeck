@@ -500,7 +500,8 @@ async fn rpc(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
             }
             agent.started(&session);
             // A prompt queued behind a running turn leaves that turn's reply as it is.
-            if method != COMPACT && known.running == 0 {
+            let starts = method != COMPACT && known.running == 0;
+            if starts {
                 agent.prompted(&session);
             }
             // The agent names a prompt it queues by its request's id.
@@ -518,6 +519,12 @@ async fn rpc(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
                     Ok(result) => result["stopReason"].as_str().unwrap_or("end_turn"),
                     Err(_) => "failed",
                 };
+                if let Ok(result) = &ended
+                    && starts
+                    && result["_meta"][META]["takenBack"].is_string()
+                {
+                    agent.taken_back(&session);
+                }
                 let running = agent.ended(&session, how);
                 // A fresh-session step moved the thread on under a new id, which the pages now use.
                 let session = agent.current_id(&session);
