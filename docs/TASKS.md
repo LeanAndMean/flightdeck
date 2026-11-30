@@ -71,6 +71,8 @@ What `scramjet acp` lacks, for the author to take to Scramjet; Flightdeck builds
 - **A. The user's display settings.** Left: the looks but `tinted` and `panels` (`classic`, `rails`, `margin`, `cards`, `ribbons`, `outline`, `timeline`, `mono`), drawn as `tinted`: which stay is the author's pick of Scramjet's gallery (its TASKS item 83), so build those kept.
 - **C. Small fields the full screen shows:** all built (0.87.0, 0.88.0) but a next-step record's muting: the full screen draws it muted at the first column, but it comes as `info` as Scramjet's other messages do (`acp.rs`, `fn next_step`), so the page shows it as those.
 
+**Taken (2026-11-30, the author's ask):** posted against Scramjet 2.449.0 as `LeanAndMean/scramjet` #12 (the session lists: outcome, item count, fork parent, a chain's summary, name given, prompts' text), #13 (taking back queued and cancelled prompts), #14 (small fields: unpriced cost, auto compaction and `compaction.enabled`, a reopened session's window, label times, option descriptions, `/status`'s counts, `copyMarkdown`, the next-step record, sign-in state), #15 (`/context`, `/system-prompt`, `/goal`, `/loop`) and #16 (ChatGPT's browser sign-in). **At each steer:** check whether any is closed and a Scramjet newer than 2.449.0 is out (`gh issue list -R LeanAndMean/scramjet`, its `docs/RPC.md`); if so, raise building on it, and drop each item below once built.
+
 **Left until a need:**
 
 - Driving a session a terminal holds, and a watched reply's text and a call's output before they are saved: both need a way into the terminal's process (Scramjet's `docs/RPC.md`, section 12); out of scope in `docs/DESIGN.md`.
