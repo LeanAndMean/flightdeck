@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.110.8 — A hyphenated word kept whole at a row's end
+
+### Fixed
+
+- The conversation breaks a long line only at spaces, as the full screen does: a word with a hyphen inside (`command-set-explorer`, `--no-session`, a path) moves whole to the next row rather than breaking after a hyphen, and is cut at the row's edge only when longer than a row. The text, its copy and the page's search are unchanged.
+
 ## 0.110.7 — A failed command's output as the full screen shows it
 
 ### Fixed

@@ -51,7 +51,7 @@ SCRIPT = [
      {'call': 'read', 'arguments': {'path': 'docs/readme.md', 'limit': 12}}],
     [{'text': 'Second answer.\n\n- **bold** and `code`\n- [the docs](https://example.com/docs)\n\n'
                '| Name | Note |\n|:--|--:|\n| **a** | x |\n| b \\| c | `y` |\n\n'
-               '```html\n<b>not markup</b>\n  <i>' + 'a line too wide ' * 12 + '</i>\n```\n\n![leak](https://evil.example/pixel.png)', 'pace': 0.02}],
+               '```html\n<b>not markup</b>\n  <i>' + 'a line-too-wide ' * 12 + '</i>\n```\n\n![leak](https://evil.example/pixel.png)', 'pace': 0.02}],
     [{'text': 'I see two images.'}],
     [{'text': 'Summary of the conversation so far.', 'pace': 0.3}],
     [{'call': 'get_scramjet_user_input', 'arguments': {'type': 'freetext', 'message': 'Which change do you mean?'}}],
@@ -147,7 +147,7 @@ ServiceWorkerRegistration.prototype.showNotification = function (title, options)
 '''
 
 # Markdown and the HTML it renders to; what must never become markup is in the last ones.
-CODE = '<b>not markup</b>\n  <i>' + 'a line too wide ' * 12 + '</i>'
+CODE = '<b>not markup</b>\n  <i>' + 'a line-too-wide ' * 12 + '</i>'
 
 MARKDOWN = [
     ('Plain *em* **strong** ***both*** ~~gone~~ `code`',
@@ -1092,6 +1092,13 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
                     rows: lefts.length, under: Math.round(lefts.at(-1) - lefts[0])}
         }''')
         assert not wrapped['scrolls'] and wrapped['hang'] == '2ch' and wrapped['rows'] > 1 and wrapped['under'] > 0, wrapped
+        # Broken only at spaces, as the full screen's: a hyphenated word kept whole on one row.
+        rows = answer.locator('pre code .word').evaluate_all('''(words) => words.map((word) => {
+            const range = document.createRange();
+            range.selectNodeContents(word);
+            return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size;
+        })''')
+        assert len(rows) == 12 and set(rows) == {1}, rows
         expect(answer.locator('th')).to_have_text(['Name', 'Note'])
         expect(answer.locator('td')).to_have_text(['a', 'x', 'b | c', 'y'])
         # Its fences as the full screen shows them, its tags colored as text, never markup.

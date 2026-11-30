@@ -172,6 +172,10 @@ main[hidden] { display: none; }
    they hold, a call's rule above carrying its heading. `--rule` draws one across a row, as `─`. */
 .item { margin: 0 0 1.35em; padding: 0 0 0 2ch; white-space: pre-wrap; overflow-wrap: anywhere; position: relative;
   --rule-y: .62em; --edge: var(--accent); }
+/* A hyphenated word moved whole to the next row, and cut at its edge only when longer than a row,
+   as the full screen breaks; inline where a row is cut rather than wrapped. */
+.word { display: inline-block; max-width: 100%; text-indent: 0; word-break: break-all; }
+.clip .word, .listed .word { display: inline; word-break: normal; }
 /* A long session's items out of sight are not laid out, which keeps a phone's typing quick. */
 #transcript > div > .item { content-visibility: auto; contain-intrinsic-size: auto 8em; }
 .item.banner { padding-left: 0; }
@@ -202,7 +206,7 @@ details > summary::-webkit-details-marker { display: none; }
 .tool pre { margin-block: 0; max-height: 24em; overflow: auto; color: var(--muted); }
 .tool pre.output:empty { display: none; }
 .tool pre.output code { color: inherit; }
-.tool pre.output code:has(> span) { color: var(--fg); }
+.tool pre.output code:has(> span:not(.word)) { color: var(--fg); }
 .tool pre.output .md { color: var(--fg); font-family: inherit; }
 /* A question's message and its answer, the user's, are not dimmed as output is. */
 .tool > .asked, .tool pre.output.answer { color: var(--fg); }
@@ -590,7 +594,7 @@ dialog h2, #held h2 { color: var(--accent); font-weight: bold; margin: 0 0 .8em;
 .md pre .line { display: block; min-height: 1lh; padding-left: var(--hang, 0); text-indent: calc(-1 * var(--hang, 0)); }
 .md pre .fence { display: block; color: var(--fence); }
 .md pre code { display: block; padding-left: 2ch; color: var(--code); }
-.md pre code:has(> .line > span) { color: var(--fg); }
+.md pre code:has(> .line > span:not(.word)) { color: var(--fg); }
 .syntax-comment { color: var(--s-comment); } .syntax-keyword { color: var(--s-keyword); }
 .syntax-function { color: var(--s-function); } .syntax-variable { color: var(--s-variable); }
 .syntax-string { color: var(--s-string); } .syntax-number { color: var(--s-number); } .syntax-type { color: var(--s-type); }

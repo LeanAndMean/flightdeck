@@ -44,6 +44,46 @@ function el(tag, className, text) {
   return node;
 }
 
+// The full screen breaks a row only at spaces (`Wrap` in Scramjet's `text.rs`), where a browser
+// breaks after a hyphen too: a word with one inside is kept whole in a `.word`, which the page's
+// CSS moves to the next row when it does not fit. The text itself is unchanged.
+const HYPHENATED = /\S*[-?\u2010-\u2014]\S+/g;
+
+function keepWords(text) {
+  const parent = text.parentElement;
+  if (!parent || parent.closest('.word, textarea, input, [contenteditable]')) return;
+  const matches = [...text.data.matchAll(HYPHENATED)];
+  if (!matches.length) return;
+  const parts = [];
+  let at = 0;
+  for (const match of matches) {
+    if (match.index > at) parts.push(text.data.slice(at, match.index));
+    parts.push(el('span', 'word', match[0]));
+    at = match.index + match[0].length;
+  }
+  if (at < text.data.length) parts.push(text.data.slice(at));
+  text.replaceWith(...parts);
+}
+
+const wording = new MutationObserver((records) => {
+  for (const record of records) {
+    if (record.type === 'characterData') keepWords(record.target);
+    for (const added of record.addedNodes) {
+      if (added.nodeType === Node.TEXT_NODE) keepWords(added);
+      else if (added.nodeType === Node.ELEMENT_NODE && !added.classList.contains('word')) {
+        const walker = document.createTreeWalker(added, NodeFilter.SHOW_TEXT);
+        const texts = [];
+        while (walker.nextNode()) texts.push(walker.currentNode);
+        texts.forEach(keepWords);
+      }
+    }
+  }
+});
+
+function keepingWords(node) {
+  wording.observe(node, {childList: true, subtree: true, characterData: true});
+}
+
 // A path starting with '/' is home's own; others are the shown machine's API.
 async function api(path, body) {
   if (!path.startsWith('/')) path = base + '/' + path;
@@ -336,6 +376,7 @@ function session(id) {
       bash: false, question: null, tokens: null, rate: null, queue: el('div', 'queue'), prompts: new Map(),
       watched: null, watchEnded: null, handed: null, banner: null, filed: null};
     viewGrown.observe(s.view);
+    keepingWords(s.view);
     sessions.set(id, s);
   }
   return s;
@@ -6181,4 +6222,5 @@ document.addEventListener('visibilitychange', seen);
 document.addEventListener('visibilitychange', gatherSoon);
 window.addEventListener('focus', seen);
 
+keepingWords($('held'));
 boot();
