@@ -77,6 +77,7 @@ KEYED = [
                                                            [{'text': '## Goal\nCount once before.'}]]),
     (('MIDTURN-MADE',), [MIDTURN, [{'text': 'Counted, compacted.'}]]),
     (('MIDTURN-FAIL',), [MIDTURN, [{'text': 'Counted, uncompacted.'}]]),
+    (('WRAP-JOURNEY',), [[{'call': 'bash', 'arguments': {'command': "echo one; printf 'word %.0s' $(seq 120); echo; echo x; echo y"}}], [{'text': 'Echoed.'}]]),
     (('PREVIEW-JOURNEY',), [[{'call': 'bash', 'arguments': {'command': 'seq 1 12'}}], [{'text': 'Counted.'}]]),
     (('JOURNEY-REVIEWER', 'TASK-A'), [[{'call': 'ls', 'arguments': {'path': '.'}}],
                                       [{'text': 'Two files: **notes.txt** and docs.'}]]),
@@ -2088,13 +2089,20 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(rows.locator('.md')).to_have_count(0)
         card.scroll_into_view_if_needed()
         shot(other, 'subagents')
+        # Its last five rows as wrapped, as the full screen's: a long line that does not fit with the two after it left out.
+        other.fill('#prompt', 'Echo a long line (WRAP-JOURNEY)')
+        other.click('#send')
+        expect(other.locator('#ask-pane')).to_be_visible()
+        other.click('#ask-buttons button.primary')
+        expect(other.locator('.item.agent').last).to_have_text('Echoed.')
+        expect(other.locator('.item.tool').last.locator('.output')).to_have_text('\u2026 (2 earlier lines, show all)\nx\ny')
         # A long output previewed as the full screen does, a command's last five lines, then whole.
         other.fill('#prompt', 'Count to twelve (PREVIEW-JOURNEY)')
         other.click('#send')
         expect(other.locator('#ask-pane')).to_be_visible()
         other.click('#ask-buttons button.primary')
         counted = other.locator('.item.tool').last
-        expect(counted.locator('.output')).to_have_text('\u2026 7 earlier lines, show all\n8\n9\n10\n11\n12')
+        expect(counted.locator('.output')).to_have_text('\u2026 (7 earlier lines, show all)\n8\n9\n10\n11\n12')
         expect(other.locator('.item.agent').last).to_have_text('Counted.')
         shot(other, 'preview')
         counted.locator('.more').click()
@@ -2104,7 +2112,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.keyboard.press('Control+o')
         expect(counted.locator('.output')).to_have_text('\n'.join(str(n) for n in range(1, 13)))
         other.keyboard.press('Control+o')
-        expect(counted.locator('.output')).to_have_text('\u2026 7 earlier lines, show all\n8\n9\n10\n11\n12')
+        expect(counted.locator('.output')).to_have_text('\u2026 (7 earlier lines, show all)\n8\n9\n10\n11\n12')
         expect(counted.locator('.more')).to_have_attribute('title', 'Ctrl+O shows every output whole')
         other.keyboard.press('Control+o')
         expect(counted.locator('.output')).to_have_text('\n'.join(str(n) for n in range(1, 13)))

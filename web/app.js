@@ -1183,14 +1183,19 @@ function showOutput(node, output, content) {
   let text = nodes.every((part) => typeof part === 'string') && nodes.join('').replace(/\n+$/, '');
   if (shell && text) nodes = [text = shellShown(text, node.classList.contains('failed'))];
   const lines = text ? text.split('\n') : [];
+  if (shell && lines.length && !node.measured) {
+    node.measured = true;
+    outputColumns.observe(node.firstChild);
+  }
   const most = shell ? 5 : PREVIEW[node.firstChild.firstChild.textContent] || 6;
-  if (node.dataset.whole || wholeOutput || lines.length <= most) {
+  const last = shell && lastRows(lines, most, node.columns);
+  if (node.dataset.whole || wholeOutput || (shell ? !last.more : lines.length <= most)) {
     output.replaceChildren(...(file ? show(lines) : nodes));
     return;
   }
-  const more = lines.length - most;
-  const kept = shell ? lines.slice(more) : lines.slice(0, most);
-  const note = el('button', 'link more', shell ? '\u2026 ' + more + ' earlier lines, show all'
+  const more = shell ? last.more : lines.length - most;
+  const kept = shell ? last.kept : lines.slice(0, most);
+  const note = el('button', 'link more', shell ? '\u2026 (' + more + ' earlier lines, show all)'
     : '\u2026 (' + more + ' more lines, ' + lines.length + ' total, show all)');
   note.type = 'button';
   note.title = 'Ctrl+O shows every output whole';
@@ -1199,6 +1204,104 @@ function showOutput(node, output, content) {
     output.replaceChildren(...(file ? show(lines) : nodes));
   };
   output.replaceChildren(...(shell ? [note, '\n', ...show(kept)] : [...show(kept), '\n', note]));
+}
+
+// The columns a command's output has as laid out, for its preview's rows: its heading's, but the
+// output's margins (1ch a side). The heading is watched, as the output's height changes with it.
+const outputColumns = new ResizeObserver((entries) => {
+  const changed = [];
+  for (const {target, contentRect} of entries) {
+    const node = target.parentNode;
+    const columns = Math.floor(contentRect.width / cellWidth(target)) - 2;
+    if (columns > 0 && columns !== node.columns) changed.push([node, columns]);
+  }
+  for (const [node, columns] of changed) {
+    node.columns = columns;
+    if (node.redraw) node.redraw();
+  }
+});
+
+const cellWidths = new Map();
+function cellWidth(node) {
+  const font = getComputedStyle(node).font;
+  if (!cellWidths.has(font)) {
+    const context = document.createElement('canvas').getContext('2d');
+    context.font = font;
+    cellWidths.set(font, context.measureText('0'.repeat(100)).width / 100);
+  }
+  return cellWidths.get(font);
+}
+
+// As the full screen's `preview_shown` keeps a command's last `rows` rows at `columns` (unknown:
+// a line a row): the whole lines that fit in them, or the last rows of one that does not.
+function lastRows(lines, rows, columns) {
+  let kept = [];
+  let used = 0;
+  let from = lines.length;
+  for (const line of lines.slice(Math.max(0, lines.length - rows)).reverse()) {
+    const wrapped = wrapRows(line, columns);
+    if (used + wrapped.length > rows) {
+      if (!kept.length) {
+        kept = wrapped.slice(wrapped.length - rows);
+        from -= 1;
+      }
+      break;
+    }
+    kept.unshift(line);
+    used += wrapped.length;
+    from -= 1;
+  }
+  return {kept, more: from};
+}
+
+// One line's rows as Scramjet's `Wrap` breaks it at `width` columns: between words, a word wider
+// than a row cut at the edge, later rows under the line's indentation or a list item's text when
+// that is within the first half.
+function wrapRows(line, width) {
+  if (!(width > 0) || !isFinite(width)) return [line];
+  const rows = [];
+  let row = '';
+  let column = 0;
+  let indent = 0;
+  let start = true;
+  const breakRow = () => {
+    rows.push(row);
+    row = ' '.repeat(indent);
+    column = indent;
+  };
+  const parts = line.replace(/\t/g, '    ').split(/( +)/);
+  for (let i = 0; i < parts.length; i += 2) {
+    const spaces = i ? parts[i - 1].length : 0;
+    const word = parts[i];
+    if (!word) continue;
+    const wide = [...word].reduce((sum, c) => sum + cells(c), 0);
+    if (start) {
+      const marker = /^([-*+\u2022\u25cf]|\d+[.)])$/.test(word);
+      const at = column + spaces + (marker ? wide + 1 : 0);
+      indent = at < width / 2 ? at : 0;
+      start = false;
+    }
+    if (column > indent && column + spaces + wide > width) breakRow();
+    else {
+      row += ' '.repeat(spaces);
+      column += spaces;
+    }
+    for (const c of word) {
+      if (column > indent && column + cells(c) > width) breakRow();
+      row += c;
+      column += cells(c);
+    }
+  }
+  rows.push(row);
+  return rows;
+}
+
+function cells(c) {
+  const code = c.codePointAt(0);
+  if (/[\u0300-\u036f\u200b-\u200f\ufe00-\ufe0f]/.test(c)) return 0;
+  return (code >= 0x1100 && code <= 0x115f) || (code >= 0x2e80 && code <= 0xa4cf) || (code >= 0xac00 && code <= 0xd7a3)
+    || (code >= 0xf900 && code <= 0xfaff) || (code >= 0xfe30 && code <= 0xfe4f) || (code >= 0xff00 && code <= 0xff60)
+    || (code >= 0xffe0 && code <= 0xffe6) || (code >= 0x1f300 && code <= 0x1faff) || (code >= 0x20000 && code <= 0x3fffd) ? 2 : 1;
 }
 
 // A command's output as the full screen's `bash_shown`: no blank lines at its start or end, and a

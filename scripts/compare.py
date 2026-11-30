@@ -137,6 +137,11 @@ CASES = {
     # An image made and read.
     'image': [[{'call': 'bash', 'arguments': {'command': 'echo iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nGM4YWMzIIhh1OJRi0ctHrV41OJRi0ctHrV45FgMAGQL6C7l1KfNAAAAAElFTkSuQmCC | base64 -d > red.png'}},
                {'call': 'read', 'arguments': {'path': 'red.png'}}], [{'text': 'A red box.'}]],
+    # Previews longer than a card shows: a long write and read, a command wrapping its heading.
+    'previews': [[{'call': 'write', 'arguments': {'path': 'big.py', 'content': ''.join('x%d = %d\n' % (n, n) for n in range(40))}},
+                  {'call': 'read', 'arguments': {'path': 'long.txt'}},
+                  {'call': 'bash', 'arguments': {'command': 'echo ' + 'a fairly long argument list ' * 6 + '&& seq 1 3'}}],
+                 [{'text': 'Done.'}]],
     'refused': [[{'status': 400, 'error': 'This model does not take that many tokens: 250000 asked, 200000 allowed.'}]],
     'command': [[{'text': 'Nothing looks wrong.'}, {'call': 'handoff', 'arguments': {
         'status': 'completed', 'summary': 'Looked.'}}]],
@@ -146,7 +151,7 @@ CASES = {
 PROMPT = {'command': '/scramjet:troubleshoot %s'}
 
 # The cases whose first approval each side answers with allowing all until the session ends.
-ALLOW = {'errors', 'running', 'image'}
+ALLOW = {'errors', 'running', 'image', 'previews'}
 
 # What each case adds to the sandbox's settings.
 SANDBOX = {'grant': {'mode': 'workspace-write'}}
@@ -154,6 +159,7 @@ SANDBOX = {'grant': {'mode': 'workspace-write'}}
 # The files each case writes into the project, by path.
 FILES = {'hunks': {'long.txt': ''.join('line %d\n' % n for n in range(1, 31))},
          'found': {'long.txt': ''.join('line %d\n' % n for n in range(1, 31)), 'docs/a.txt': 'line 1 of a, ' + 'long enough to go past the edge of the screen ' * 3 + '\n'},
+         'previews': {'long.txt': ''.join('line %d\n' % n for n in range(1, 31))},
          'tools': {'long.txt': ''.join('line %d\n' % n for n in range(1, 31))},
          'local': {'.scramjet/agents/local.md': trying.REVIEWER.replace('name: reviewer', 'name: local')}}
 

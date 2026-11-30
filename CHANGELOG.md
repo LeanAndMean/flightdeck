@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.111.6 — A command's preview keeps its last rows, as the full screen's
+
+### Fixed
+
+- A command's preview keeps the whole lines that fit in its last five rows as they wrap, or the last rows of one too long for them, as the full screen's: it kept the last five lines however long, so a few long lines filled a phone's screen; its note says `… (N earlier lines, show all)` in parentheses, as there.
+
 ## 0.111.5 — A failed turn as the full screen shows it
 
 ### Fixed
