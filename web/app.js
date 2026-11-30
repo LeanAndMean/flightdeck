@@ -3420,8 +3420,9 @@ function separate(box) {
   trimBetweens();
 }
 
-// As the full screen's, ` \u00b7 ` only between segments on one row: unseen where a row breaks,
-// and taking no room at the start of a row.
+// As the full screen's, ` \u00b7 ` only between segments on one row: taking no room at the start
+// of a row, nor at its end (so a row at the right ends at the edge) unless the next segment
+// would then fit beside it.
 function trimBetweens() {
   for (const node of $('bar').querySelectorAll('.between')) {
     node.style.visibility = '';
@@ -3431,7 +3432,13 @@ function trimBetweens() {
     if (!shown[0] || !shown[1]) continue;
     const [before, after] = shown.map((segment) => segment.getBoundingClientRect());
     if (Math.abs(before.bottom - at.bottom) > 1) node.style.display = 'none';
-    else if (Math.abs(after.top - at.top) > 1) node.style.visibility = 'hidden';
+    else if (Math.abs(after.top - at.top) > 1) {
+      node.style.display = 'none';
+      if (Math.abs(shown[1].getBoundingClientRect().top - at.top) <= 1) {
+        node.style.display = '';
+        node.style.visibility = 'hidden';
+      }
+    }
   }
 }
 new ResizeObserver(trimBetweens).observe($('bar'));

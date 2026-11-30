@@ -909,6 +909,13 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         assert place < name == modes, (place, name, modes)
         left = page.locator('#place-name').evaluate("(node) => node.getBoundingClientRect().left - node.parentNode.parentNode.getBoundingClientRect().left")
         assert abs(left) < 1, left
+        # Its right as the full screen's: a row of figures ending at the edge, no ` \u00b7 ` left after
+        # it, each row one line high.
+        box = "(node) => { const r = node.getBoundingClientRect(); return [r.top, r.right, r.height]; }"
+        usage, options, bar = (page.locator(id).evaluate(box) for id in ('#usage', '#options', '#bar'))
+        if usage[0] != options[0]:
+            assert abs(usage[1] - bar[1]) < 1, (usage, bar)
+        assert abs(usage[2] - page.locator('#place-text').evaluate(box)[2]) < 1, usage
         shot(page, 'turn-done')
         # Closed, a long title takes two lines, its state beside it.
         page.click('.tool summary')

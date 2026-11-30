@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.116.8 — The bar's figures end at the row's edge on a phone
+
+### Fixed
+
+- Under `bar`, a row of figures that does not fit beside the model ends at the screen's right edge, as the full screen's: an unseen ` · ` no longer holds three columns after it. Every footer row is one line high; the usage button stood taller than the rest.
+
 ## 0.116.7 — A new session's context stays 0 while its first turn runs
 
 ### Fixed

@@ -417,6 +417,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); 
 #prompt-form[data-bottom=bar] :is(#place, #modes):not([hidden]) { display: contents; }
 #place > *, #modes > *, #usage > *, #options { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 #bar [hidden] { display: none; }
+#bar button.link { min-height: 0; }
 #bar .between { white-space: pre; color: var(--dim); }
 #usage .figure, #options .pick { color: var(--fg); }
 #usage .nearly-full { color: var(--warn); }
