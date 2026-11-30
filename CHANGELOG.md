@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.123.0 — A chain's earlier sessions with their summaries
+
+### Changed
+
+- A reopened chain's earlier sessions, above its conversation, each show their latest completed report's summary under their heading, its first 10 lines until Ctrl+O or `show all`, as the full screen's `session` blocks; with a Scramjet older than 2.450.0 they are as before.
+
 ## 0.122.0 — Saved sessions as `/resume` lists them
 
 ### Changed

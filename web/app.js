@@ -1666,7 +1666,7 @@ function summaryView(node, summary) {
 // Rows are counted from the drawn height, every block's margin being a row.
 function summaryRows(node) {
   const doc = node.querySelector(':scope > .md');
-  node.querySelector(':scope > .more')?.remove();
+  node.querySelector(':scope > .md + .more')?.remove();
   doc.classList.remove('cut');
   doc.style.maxHeight = '';
   const row = parseFloat(getComputedStyle(doc).lineHeight);
@@ -4721,7 +4721,7 @@ function firstPrompt(s) {
 
 // A next steps' chain's earlier sessions, the first first, as the full screen shows them above
 // the conversation: each a `[session]` block headed by its first prompt, when it began and how
-// long it ran. `session/list` sends no summary, so the block has none; pressed, it opens there.
+// long it ran, then its summary (`session/list`'s, Scramjet 2.450.0's); pressed, it opens there.
 async function readEarlier(s) {
   const box = s.earlier;
   if (!box || box.dataset.read) return;
@@ -4756,6 +4756,10 @@ async function readEarlier(s) {
   }
   const follow = s.id === current && nearBottom();
   box.replaceChildren(...s.chain.map((row) => earlierView(row)));
+  s.chain.forEach((row, n) => {
+    const summary = ((row._meta || {})[META] || {}).summary;
+    if (typeof summary === 'string' && summary.trim()) summaryView(box.children[n], summary);
+  });
   if (follow) scrollDown();
 }
 
@@ -4774,7 +4778,7 @@ function earlierView(row) {
   const open = el('button', 'link more', 'Open this session');
   open.type = 'button';
   open.onclick = () => reopen({sessionId: row.sessionId, cwd: row.cwd, title: row.title || null});
-  node.append(top, el('div', 'heading', heading), open);
+  node.append(top, el('div', 'heading', heading), open, el('div', 'md'));
   return node;
 }
 

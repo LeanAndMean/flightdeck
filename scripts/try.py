@@ -2281,6 +2281,9 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(earlier.locator('.label')).to_have_text(['session', 'session'])
         expect(earlier.locator('.heading')).to_have_text([re.compile(r'^\S.* · 01/9/\d+ \d\d:\d\d, \d+m \d\ds$')] * 2)
         assert other.locator('#transcript .item.banner + .earlier-sessions').count() == 1
+        # Each with its step's summary under it, as the full screen's block; the first has none.
+        expect(earlier.nth(1).locator('.md')).to_have_text(re.compile(r'^Step two done\s+and more$'))
+        expect(earlier.first.locator('.md')).to_be_empty()
         earlier.first.evaluate('n => n.scrollIntoView()')
         # Items scrolled into sight are painted a frame later (`content-visibility: auto`).
         other.evaluate('() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))')
