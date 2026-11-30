@@ -115,6 +115,19 @@ CASES = {
     # Blocks inside a list item and a quote.
     'nested': [[{'text': 'Steps:\n\n1. Build it:\n\n   ```sh\n   cargo build\n   ```\n\n2. Then check:\n   > a quote in the item\n3. Test:\n   ```sh\n   cargo test\n   ```\n\n'
                           '> Outer quote\n>\n> > inner quote\n>\n> - a list in it\n\nDone.'}]],
+    # The tools no other case calls, a read of part of a file, and searches that find nothing (`FILES` writes it).
+    'tools': [[{'call': 'read', 'arguments': {'path': 'long.txt', 'offset': 10, 'limit': 5}},
+               {'call': 'grep', 'arguments': {'pattern': 'nowhere', 'path': '.'}},
+               {'call': 'find', 'arguments': {'pattern': '*.nothing'}},
+               {'call': 'get_command', 'arguments': {'command': 'scramjet:troubleshoot', 'args': 'the cookie'}},
+               {'call': 'switch_scramjet_model', 'arguments': {'provider': 'scripted', 'model': 'scripted'}}],
+              [{'text': 'Done.'}]],
+    # A command caught while it runs, with `--wait 3`.
+    'running': [[{'text': 'I will count.'}, {'call': 'bash', 'arguments': {'command': 'for i in 1 2 3 4 5 6 7 8; do echo "step $i"; sleep 1; done'}}],
+                [{'text': 'Counted.'}]],
+    # An image made and read.
+    'image': [[{'call': 'bash', 'arguments': {'command': 'echo iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nGM4YWMzIIhh1OJRi0ctHrV41OJRi0ctHrV45FgMAGQL6C7l1KfNAAAAAElFTkSuQmCC | base64 -d > red.png'}},
+               {'call': 'read', 'arguments': {'path': 'red.png'}}], [{'text': 'A red box.'}]],
     'command': [[{'text': 'Nothing looks wrong.'}, {'call': 'handoff', 'arguments': {
         'status': 'completed', 'summary': 'Looked.'}}]],
 }
@@ -123,13 +136,14 @@ CASES = {
 PROMPT = {'command': '/scramjet:troubleshoot %s'}
 
 # The cases whose first approval each side answers with allowing all until the session ends.
-ALLOW = {'errors'}
+ALLOW = {'errors', 'running', 'image'}
 
 # What each case adds to the sandbox's settings.
 SANDBOX = {'grant': {'mode': 'workspace-write'}}
 
 # The files each case writes into the project, by path.
 FILES = {'hunks': {'long.txt': ''.join('line %d\n' % n for n in range(1, 31))},
+         'tools': {'long.txt': ''.join('line %d\n' % n for n in range(1, 31))},
          'local': {'.scramjet/agents/local.md': trying.REVIEWER.replace('name: reviewer', 'name: local')}}
 
 # What each side sends after the case's prompt, each `--wait` seconds after the last: a key as `(KEY,)`.

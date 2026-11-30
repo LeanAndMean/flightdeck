@@ -199,9 +199,9 @@ details > summary { list-style: none; }
 details > summary::-webkit-details-marker { display: none; }
 .input-box > summary::before { content: '\25B8\00A0'; }
 .input-box[open] > summary::before { content: '\25BE\00A0'; }
-.tool, .compaction, .sent { padding: 0 1ch; background: var(--tool); --edge: var(--warn); }
-.tool.completed { background: var(--tool-ok); --edge: var(--good); }
-.tool.failed { background: var(--tool-bad); --edge: var(--bad); }
+.tool, .compaction, .sent { padding: 0 1ch; --card: var(--tool); background: var(--card); --edge: var(--warn); }
+.tool.completed { --card: var(--tool-ok); --edge: var(--good); }
+.tool.failed { --card: var(--tool-bad); --edge: var(--bad); }
 .tool > :not(summary), .compaction > :not(.top), .sent > :not(.top) { margin: 0 1ch; }
 .tool::after, .compaction::after, .sent::after, .tool > summary::before, .tool > summary::after,
   .compaction .top::before, .compaction .top::after, .sent .top::before, .sent .top::after { content: ''; height: 1.35em; background: linear-gradient(var(--edge), var(--edge)) 0 var(--rule-y) / 100% 1px no-repeat; }
@@ -222,7 +222,7 @@ details > summary::-webkit-details-marker { display: none; }
   --lead: calc(var(--name, -1ch) + 5ch); }
 .tool > summary::before { width: 1ch; flex: none; order: -2; }
 .tool:not([open]) > summary::before { content: '\25B8'; background: none; color: var(--edge); }
-.tool > summary::after { flex: 1 0 1ch; }
+.tool > summary::after { flex: 1 0 0; }
 .tool > summary .tool-name { font-weight: bold; flex: none; }
 .tool > summary .path { color: var(--accent); }
 .tool > summary .range { color: var(--warn); }
@@ -237,8 +237,12 @@ details > summary::-webkit-details-marker { display: none; }
    later rows back under the output, its first still after the name. */
 .tool > summary .name { --back: clamp(0ch, (var(--lead) - 50cqw) * 1000, var(--lead) - 1ch);
   margin-left: calc(0ch - var(--back)); }
-/* The heading wraps for `.rest`: kept within the first row's room, a long title wraps there. */
-.tool > summary .name { max-width: calc(100cqw - var(--lead) + var(--back) - 2ch - var(--took, 0ch) - var(--tail, 0ch)); }
+/* The heading wraps for `.rest`: kept within the first row's room, a long title wraps there,
+   the rule going on from its first row's end (the title's text drawn over it) through the gap after it. */
+.tool > summary .name { max-width: calc(100cqw - var(--lead) + var(--back) - 1ch - var(--took, 0ch) - var(--tail, 0ch));
+  padding-right: 1ch; margin-right: -1ch;
+  background: linear-gradient(var(--edge), var(--edge)) var(--back) var(--rule-y) / 100% 1px no-repeat; }
+.tool > summary .words { padding-right: 1ch; background: var(--card); }
 .tool > summary .name::before { content: ''; display: inline-block; width: var(--back); }
 .tool[open] > summary .name { display: block; -webkit-line-clamp: none; line-clamp: none; }
 .tool > summary .name:empty { display: none; }
@@ -335,7 +339,8 @@ details > summary::-webkit-details-marker { display: none; }
 [data-look=panels] .tool > summary .took::after { content: none; }
 [data-look=panels] .tool > .asked, [data-look=panels] .tool > pre.output:not(:empty), [data-look=panels] .tool > .children:not([hidden]) { margin-top: 1.35em; }
 [data-look=panels] .tool::after, [data-look=panels] .compaction::after, [data-look=panels] .sent::after,
-  [data-look=panels] .tool > summary::before, [data-look=panels] .tool > summary::after { background: none; }
+  [data-look=panels] .tool > summary::before, [data-look=panels] .tool > summary::after,
+  [data-look=panels] .tool > summary .name { background: none; }
 [data-look=panels] .compaction, [data-look=panels] .sent { padding: 1.35em 0 0; }
 [data-look=panels] .compaction .top, [data-look=panels] .sent .top { display: block; float: left; margin: 0 1ch 0 1ch; }
 [data-look=panels] .compaction .top::before, [data-look=panels] .compaction .top::after,

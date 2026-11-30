@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.111.1 — A wrapped call title's rule from its first row's end
+
+### Fixed
+
+- A call's heading whose title wraps (a command with a long unbroken word, an MCP call's arguments) draws its rule from where the title's first row ends, as the full screen's `─ ✓ bash echo ───`, where the page left that row's room blank and drew a single `─` at its right edge.
+
 ## 0.111.0 — Queued messages under the status line, as the full screen's
 
 ### Changed

@@ -1078,7 +1078,9 @@ function titleView(node, tool, title) {
   const cut = before.indexOf('\n');
   node.parentNode.querySelector('.rest').textContent = cut < 0 ? '' : before.slice(cut + 1);
   if (cut >= 0) before = before.slice(0, cut);
-  node.replaceChildren(...(before ? [before] : []), ...(path ? [el('span', 'path', path)] : []), ...(lines ? [el('span', 'range', lines)] : []));
+  const words = el('span', 'words');
+  words.append(...(before ? [before] : []), ...(path ? [el('span', 'path', path)] : []), ...(lines ? [el('span', 'range', lines)] : []));
+  node.replaceChildren(...(words.childNodes.length ? [words] : []));
 }
 
 // The full screen's glyphs for how a call and a subagent go; the word stays the accessible name.

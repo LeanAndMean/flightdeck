@@ -784,6 +784,12 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         tops = page.locator('.tool > summary').first.evaluate(
             "(s) => ['.tool-name', '.name'].map((part) => Math.round(s.querySelector(part).getBoundingClientRect().top))")
         assert tops[0] == tops[1], tops
+        # The rule goes on from the first row's end, under the title, whose text covers it in the card's color.
+        drawn = page.locator('.tool > summary').first.evaluate(
+            "(s) => { const [name, words] = [s.querySelector('.name'), s.querySelector('.name > .words')];"
+            " return [getComputedStyle(name).backgroundImage.startsWith('linear-gradient'),"
+            " getComputedStyle(words).backgroundColor === getComputedStyle(s.parentNode).backgroundColor]; }")
+        assert drawn == [True, True], drawn
         expect(page.locator('.tool summary .tool-name').first).to_have_text('bash')
         expect(page.locator('.tool summary .state').first).to_have_text('\u2713')
         expect(page.locator('.tool summary .state').first).to_have_attribute('aria-label', 'done')
