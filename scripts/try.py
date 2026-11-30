@@ -2214,6 +2214,20 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         (source, fork), apart = fork_rows()
         assert source[1] == '' and fork[1] == '' and apart == 1, (source, fork, apart)
         sort.get_by_role('button', name='threaded').click()
+        # `/resume`'s Ctrl+N: the named ones alone, 044 among them without its unnamed fork under it.
+        show = other.locator('#saved-named')
+        expect(show.locator('button.chosen')).to_have_text('all')
+        show.get_by_role('button', name='named').click()
+        expect(saved.filter(has_text='the fork source')).to_have_count(1)
+        assert 1 < saved.count() < 50, saved.count()
+        assert saved.count() == other.locator('#saved li.session.named').count()
+        expect(saved.locator('.tree')).to_have_count(0)
+        shot(other, 'saved-named')
+        other.fill('#saved-filter', '"1000000000045"')
+        expect(other.locator('#saved')).to_contain_text('None matches.')
+        other.fill('#saved-filter', '')
+        show.get_by_role('button', name='all').click()
+        expect(saved).to_have_count(50)
         # The chain threaded where its newest step is, each step under the one before, then folded.
         rows_js = '''() => [...document.querySelectorAll('#saved li.session')].map((li) => [
             li.querySelector('.mark').textContent, li.querySelector('.where').textContent.split(' · ')[1] || '',

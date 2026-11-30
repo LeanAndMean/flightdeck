@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.124.0 — Saved sessions shown named only
+
+### Added
+
+- The machine place's saved list has `Show all · named` while any session read is named: `named` lists only the sessions given a name, their chains and forks linked among them alone, as `/resume`'s Ctrl+N; `No named sessions.` when none is.
+
 ## 0.123.0 — A chain's earlier sessions with their summaries
 
 ### Changed

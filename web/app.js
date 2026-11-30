@@ -2712,6 +2712,8 @@ const openChains = new Set();
 // query's matches best first.
 const SORTS = ['threaded', 'recent', 'relevance'];
 let savedSort = 'threaded';
+// `/resume`'s Ctrl+N: only the sessions given a name (`named`), chains and forks linked among them.
+let savedNamed = false;
 
 // The saved rows (newest first) as `/resume` lists them in `form`, as Scramjet's `listed`: each
 // `{row, label, tree, head}`, `label` `chain N/M` for a step, `chain of M` for a chain's row
@@ -2821,7 +2823,9 @@ function chainForm() {
 function renderSaved() {
   const list = $('saved');
   const form = chainForm();
-  const rows = listed(saved.rows, form, openChains, savedSort);
+  const isNamed = (row) => ((row._meta || {})[META] || {}).named === true;
+  const kept = savedNamed ? saved.rows.filter(isNamed) : saved.rows;
+  const rows = listed(kept, form, openChains, savedSort);
   const chained = rows.some((item) => item.label);
   const forms = $('saved-chains');
   forms.hidden = !chained;
@@ -2848,6 +2852,18 @@ function renderSaved() {
       renderSaved();
     };
     sorts.append(button);
+  }
+  const show = $('saved-named');
+  show.hidden = !savedNamed && !saved.rows.some(isNamed);
+  show.replaceChildren(el('span', '', 'Show'));
+  for (const [label, only] of [['all', false], ['named', true]]) {
+    const button = el('button', 'small' + (only === savedNamed ? ' chosen' : ''), label);
+    button.type = 'button';
+    button.onclick = () => {
+      savedNamed = only;
+      renderSaved();
+    };
+    show.append(button);
   }
   // As `/resume` searches a session: its id and name (here the name or first prompt), a chain's
   // row by all its steps'; a query's matches best first, the newest first among equals (`recent`:
@@ -2896,7 +2912,8 @@ function renderSaved() {
     }
     list.append(entry);
   }
-  if (!shown.length) list.append(el('li', 'empty', saved.rows.length ? 'None matches.' : 'None.'));
+  const none = !saved.rows.length ? 'None.' : savedNamed && !kept.length ? 'No named sessions.' : 'None matches.';
+  if (!shown.length) list.append(el('li', 'empty', none));
   $('saved-more').hidden = !saved.cursor;
   renderProjects();
 }
