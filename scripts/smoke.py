@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Checks a release archive as `scripts/package.sh` makes it: it holds only the program, which
-says the archive's version, serves its page, finds a newer release in a local release list, and
-relays one turn of a real `scramjet acp` against a local scripted model: a bash call, whose output
+"""Checks a release archive as `scripts/package.sh` makes it: it holds the program and the
+licenses, and the program says the archive's version, serves its page, finds a newer release in
+a local release list, and relays one turn of a real `scramjet acp` against a local scripted model: a bash call, whose output
 must come back in the next request, then a reply that must reach the session's history.
 
     python3 scripts/smoke.py --scramjet PATH dist/flightdeck-VERSION-ARCH-OS.tar.gz
@@ -90,8 +90,10 @@ def main():
 
     with tempfile.TemporaryDirectory(prefix='flightdeck-smoke-') as scratch:
         with tarfile.open(archive) as tar:
-            members = tar.getnames()
-            if not check('the archive holds only %s' % name, members == [name], repr(members)):
+            members = sorted(tar.getnames())
+            expected = sorted([name, 'flightdeck-licenses', 'flightdeck-licenses/LICENSE',
+                               'flightdeck-licenses/THIRD_PARTY_NOTICES'])
+            if not check('the archive holds %s and the licenses' % name, members == expected, repr(members)):
                 sys.exit(1)
             tar.extractall(scratch, **({'filter': 'data'} if hasattr(tarfile, 'data_filter') else {}))
         binary = os.path.join(scratch, name)

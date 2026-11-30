@@ -1,6 +1,8 @@
 # Flightdeck
 
-A browser dashboard for [Scramjet](https://github.com/LeanAndMean/scramjet) agents, from a phone or a desktop. It starts `scramjet acp` on the machine it runs on and lets you start sessions in any of its projects (those it knows offered as buttons), reopen, find and delete them, send prompts, images and commands, complete `@` file references, run `!` commands in the project, compact a conversation, go back to an earlier message, fork from it or branch the whole conversation, see a session's tokens, cost and context in its panel (`Session ▸`, `/usage`), compact, rename or export it there, switch the model or autopilot by typing (`/model`, `/autopilot`, `/new`, `/resume`), see its file, tokens and provider's quota (`/status`), set the thinking level (`/effort`) or cycle it with Shift+Tab and open the model list with Ctrl+L, list the page's keys (`/hotkeys`), download it as a web page (`/export`), reload the agent's settings, see and reconnect its MCP servers (`/mcp`), change its sandbox (`/sandbox`, `/add-dir`), sign in to its providers or save their API keys (`/login`), follow the stream and each subagent a call starts, copy a reply or a code block (`/copy`), a selection in a reply as its markdown, queue messages while the agent works (Alt+Enter for when it would stop), recall earlier ones with Up, be notified when an agent finishes or waits for you, sign a browser out, and answer the agent's approvals, questions and next steps.
+A browser dashboard for [Scramjet](https://github.com/LeanAndMean/scramjet) agents on one machine or several, from a phone or a desktop. Flightdeck runs on each machine beside Scramjet, which it starts as `scramjet acp`, and one page lists every machine's sessions and what waits for you on any of them, and shows each session's conversation as Scramjet's own screen draws it, to follow, answer and prompt from wherever you are.
+
+On each machine it lets you start sessions in any of its projects (those it knows offered as buttons), reopen, find and delete them, send prompts, images and commands, complete `@` file references, run `!` commands in the project, compact a conversation, go back to an earlier message, fork from it or branch the whole conversation, see a session's tokens, cost and context in its panel (`Session ▸`, `/usage`), compact, rename or export it there, switch the model or autopilot by typing (`/model`, `/autopilot`, `/new`, `/resume`), see its file, tokens and provider's quota (`/status`), set the thinking level (`/effort`) or cycle it with Shift+Tab and open the model list with Ctrl+L, list the page's keys (`/hotkeys`), download it as a web page (`/export`), reload the agent's settings, see and reconnect its MCP servers (`/mcp`), change its sandbox (`/sandbox`, `/add-dir`), sign in to its providers or save their API keys (`/login`), follow the stream and each subagent a call starts, copy a reply or a code block (`/copy`), a selection in a reply as its markdown, queue messages while the agent works (Alt+Enter for when it would stop), recall earlier ones with Up, be notified when an agent finishes or waits for you, sign a browser out, and answer the agent's approvals, questions and next steps.
 
 ## Status
 
@@ -12,10 +14,10 @@ Flightdeck runs beside [Scramjet](https://github.com/LeanAndMean/scramjet), whic
 
 ```sh
 sha256sum --ignore-missing -c SHA256SUMS    # macOS: shasum -a 256 --ignore-missing -c SHA256SUMS
-tar -xzf flightdeck-*-x86_64-linux.tar.gz -C ~/.local/bin
+tar -xzf flightdeck-*-x86_64-linux.tar.gz -C ~/.local/bin flightdeck
 ```
 
-On Windows, `tar` in a terminal unpacks it too, as `flightdeck.exe`. From source instead: `cargo build --release`, the program in `target/release/flightdeck`.
+On Windows, `tar` in a terminal unpacks it too, naming `flightdeck.exe`. Beside the program each archive holds `flightdeck-licenses/`, with Flightdeck's license and its dependencies' notices. From source instead: `cargo build --release`, the program in `target/release/flightdeck`.
 
 `flightdeck update` replaces the program with the newest release, prereleases included, after checking it against the release's `SHA256SUMS` and its version; it replaces nothing when a check fails. A running Flightdeck keeps its version until restarted, and restarting ends its `scramjet acp`: its sessions stay saved, listed with Reopen. Once a day each Flightdeck looks for a newer release and the page shows it beside the machine.
 
@@ -55,4 +57,4 @@ Under WSL, `--windows-peer PATH/scramjet.exe` runs the journey's other machine o
 
 ## License
 
-Apache License 2.0.
+Apache License 2.0. The licenses of the crates Flightdeck is built from are in `THIRD_PARTY_NOTICES`, and in each release archive.

@@ -9,7 +9,7 @@ Flightdeck is a browser dashboard for Scramjet agents on several machines, in tw
 
 ## Checks
 
-Before committing: `cargo fmt --check`, `cargo clippy --offline --all-targets -- -D warnings`, `cargo test --offline`, `cargo deny --offline check licenses` when a dependency changes, and for a change to the page or the relay, the browser journey on a release build of Scramjet:
+Before committing: `cargo fmt --check`, `cargo clippy --offline --all-targets -- -D warnings`, `cargo test --offline`, `cargo deny --offline check licenses` and `python3 scripts/third-party-notices.py --check` when a dependency or `Cargo.lock` changes (without `--check` it rewrites `THIRD_PARTY_NOTICES` and names each newly locked package: read its entry for embedded notices), and for a change to the page or the relay, the browser journey on a release build of Scramjet:
 
 ```sh
 cargo build --offline

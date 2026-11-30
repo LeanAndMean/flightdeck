@@ -4,6 +4,17 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.103.3 — The first release
+
+### Added
+
+- Each release archive holds, beside the program, `flightdeck-licenses/` with Flightdeck's `LICENSE` and `THIRD_PARTY_NOTICES`, the licenses and notices of the 111 crates `Cargo.lock` locks, kept true to it by `scripts/third-party-notices.py` (copied from Scramjet's). `flightdeck update` takes only the program, as before; to unpack by hand, name it: `tar -xzf flightdeck-VERSION-ARCH-OS.tar.gz -C ~/.local/bin flightdeck`.
+
+### Changed
+
+- A version's changelog heading is its title, `## X.Y.Z — <title>`, which the release's title takes, where it was the date.
+- The first release's notes open with the README's account of what Flightdeck is, now its own first paragraph, before the Status and the version's changes.
+
 ## 0.103.2 — 2026-11-30
 
 ### Fixed

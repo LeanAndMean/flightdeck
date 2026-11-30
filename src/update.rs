@@ -445,6 +445,14 @@ mod tests {
         let staged = stage.join(PROGRAM);
         fs::write(&staged, format!("#!/bin/sh\necho {says}\n")).unwrap();
         fs::set_permissions(&staged, fs::Permissions::from_mode(0o755)).unwrap();
+        let licenses = stage.join("flightdeck-licenses");
+        fs::create_dir_all(&licenses).unwrap();
+        fs::write(licenses.join("LICENSE"), "Apache License\n").unwrap();
+        fs::write(
+            licenses.join("THIRD_PARTY_NOTICES"),
+            "THIRD-PARTY NOTICES\n",
+        )
+        .unwrap();
         let name = archive_name(tag.trim_start_matches('v'), "x86_64");
         let made = Command::new("tar")
             .arg("-czf")
@@ -452,6 +460,7 @@ mod tests {
             .arg("-C")
             .arg(&stage)
             .arg(PROGRAM)
+            .arg("flightdeck-licenses")
             .status()
             .unwrap();
         assert!(made.success());
