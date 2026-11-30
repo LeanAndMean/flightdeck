@@ -4048,9 +4048,15 @@ function permission(params, s, body, button) {
   if (!shown && !asked && input !== undefined && !ASKED_WHOLE.includes(toolName)) {
     body.append(el('pre', '', JSON.stringify(input, null, 2)));
   }
+  // Options with notes are a list, each note under its choice, as the full screen draws them.
+  const noted = (option) => option._meta && option._meta[META] && option._meta[META].description;
+  const listed = params.options.some(noted);
   for (const option of params.options) {
-    button(option.name, {result: {outcome: {outcome: 'selected', optionId: option.optionId}}},
+    const node = button(option.name, {result: {outcome: {outcome: 'selected', optionId: option.optionId}}},
       option.kind === 'allow_once', option.kind === 'reject_once');
+    if (!listed) continue;
+    node.classList.add('step');
+    if (typeof noted(option) === 'string') node.append(el('span', 'reason', noted(option)));
   }
 }
 

@@ -87,6 +87,8 @@ KEYED = [
     (('MIDTURN-MADE',), [MIDTURN, [{'text': 'Counted, compacted.'}]]),
     (('MIDTURN-FAIL',), [MIDTURN, [{'text': 'Counted, uncompacted.'}]]),
     (('WRAP-JOURNEY',), [[{'call': 'bash', 'arguments': {'command': "echo one; printf '  - word %.0s' $(seq 120); echo; printf '\u2502 word %.0s' $(seq 60); echo; echo x; echo y"}}], [{'text': 'Echoed.'}]]),
+    (('GRANT-JOURNEY',), [[{'call': 'request_permissions', 'arguments': {'write': ['/opt'], 'reason': 'The build writes there.'}}],
+                          [{'text': 'Left alone.'}]]),
     (('PREVIEW-JOURNEY',), [[{'call': 'bash', 'arguments': {'command': 'seq 1 12'}}], [{'text': 'Counted.'}]]),
     (('JOURNEY-REVIEWER', 'TASK-A'), [[{'call': 'ls', 'arguments': {'path': '.'}}],
                                       [{'text': 'Two files: **notes.txt** and docs.'}]]),
@@ -1979,6 +1981,16 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('#place-sandbox')).to_have_text('sandbox workspace-write')
         expect(mode).to_have_value('workspace-write')
         expect(sandbox.locator('.sandbox-row', has=other.get_by_label('Can change', exact=True))).to_contain_text('(set here)')
+        # A write grant's choices with the notes the full screen draws under them (Scramjet 2.450.0's).
+        other.fill('#prompt', 'Write outside (GRANT-JOURNEY)')
+        other.click('#send')
+        granting = other.locator('#ask-buttons button.step')
+        expect(granting.first).to_have_text('Allow for this session/sandbox remove DIR takes it back')
+        expect(granting.last).to_have_text('Denythey stay read-only')
+        expect(granting.last.locator('.reason')).to_have_text('they stay read-only')
+        shot(other, 'grant')
+        granting.last.click()
+        expect(other.locator('.item.agent').last).to_have_text('Left alone.')
         other.fill('#prompt', '/add-dir ' + extra)
         other.click('#send')
         expect(note).to_have_text(extra + ' is writable for this session')

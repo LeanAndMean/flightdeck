@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.119.0 — A grant's choices with their notes
+
+### Added
+
+- When the agent asks to write outside its sandbox, each choice shows the note the full screen draws under it (`/sandbox remove DIR takes it back`, `they stay read-only`), as a list moved with Up and Down. It needs Scramjet 2.450.0 or later; with an older one the choices are buttons as before.
+
 ## 0.118.0 — A cost partly unknown says so
 
 ### Added
