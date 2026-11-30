@@ -192,6 +192,9 @@ main[hidden] { display: none; }
 #held[data-bottom=composer] #pick-list { background: var(--user); }
 #pick-list li { white-space: pre; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 #pick-list li.chosen .label { font-weight: bold; }
+/* `/hotkeys`' keys, as wide as the widest, at most half the row after its mark and indentation. */
+#pick-list .column { display: inline-block; vertical-align: top; width: min(var(--column), calc((100% - 4ch) / 2));
+  overflow: hidden; text-overflow: ellipsis; }
 #pick-list .mark { color: var(--accent); }
 #pick-list .current { color: var(--good); }
 #pick-list .from { color: var(--dim); }
@@ -316,13 +319,8 @@ details > summary::-webkit-details-marker { display: none; }
 .diff .del .changed { color: var(--card, var(--tool)); background: var(--bad); }
 .diff .add .changed { color: var(--card, var(--tool)); background: var(--good); }
 .notice { color: var(--dim); }
-/* `/hotkeys`, `/status` and the page's `say` are the full screen's `say`, in the text's color where a notice is dim. */
-.hotkeys, .session-info, .notice.said { color: var(--fg); }
-/* `/hotkeys` as the full screen prints it: bold headings, each section's keys in a column. */
-.hotkeys .heading { font-weight: bold; margin-top: 1.35em; }
-.hotkeys .heading:first-child { margin-top: 0; }
-.hotkeys .keys { display: grid; grid-template-columns: max-content 1fr; column-gap: 2ch; margin-left: 2ch; }
-.hotkeys .heading-note { margin-top: 1.35em; }
+/* `/status` and the page's `say` are the full screen's `say`, in the text's color where a notice is dim. */
+.session-info, .notice.said { color: var(--fg); }
 /* `/status` as the full screen's Session Info: bold headings, muted labels, the quota's bar. */
 .session-info .heading { font-weight: bold; }
 .session-info .heading:first-child { margin-bottom: 1.35em; }

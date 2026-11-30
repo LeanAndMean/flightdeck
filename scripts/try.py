@@ -1917,21 +1917,35 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.fill('#prompt', '/model scripted/scripted')
         other.click('#send')
         expect(other.locator('.item.notice').last).to_have_text('\u2713 Model set to scripted')
-        # /hotkeys (and /help) list the page's own keys, as the full screen prints its list; an
-        # alias typed in full lists its command first, and Enter on the list sends it.
+        # /hotkeys (and /help) as the full screen's picker in the message box's place, with the
+        # page's own keys; an alias typed in full lists its command first, and Enter on the list sends it.
         other.fill('#prompt', '')
         other.type('#prompt', '/help')
         expect(other.locator('#commands li').first).to_contain_text('/hotkeys')
         other.keyboard.press('Enter')
-        expect(other.locator('#prompt')).to_have_value('')
-        keys = other.locator('.item.notice.hotkeys').last
-        expect(keys.locator('.heading').first).to_have_text('Keyboard Shortcuts')
-        expect(keys.locator('.heading')).to_contain_text(['Editing', 'Other', 'Lists', 'In next steps and questions', 'In /tree'])
-        expect(keys.locator('code', has_text='Ctrl+O').first).to_be_visible()
-        expect(keys.locator('code', has_text='Ctrl+Y')).to_be_visible()
-        row = keys.locator('.keys').first.evaluate('g => getComputedStyle(g).display')
-        assert row == 'grid', row
+        expect(other.locator('#pick-pane')).to_be_visible()
+        expect(other.locator('#prompt')).to_be_hidden()
+        expect(other.locator('#pick-head')).to_contain_text('Keyboard shortcuts')
+        expect(other.locator('#pick-head')).to_contain_text('\u2191\u2193 move \u00b7 Esc close')
+        headings = other.locator('#pick-list li.heading')
+        expect(headings).to_have_text(['  Editing', '  Other', '  Lists', '  In next steps and questions', '  In approvals', '  In /tree'])
+        expect(other.locator('#pick-list li.chosen .column')).to_have_text('Enter')
+        expect(other.locator('#pick-note')).to_contain_text("Send message (during a turn: steer)\nFlightdeck's key: Scramjet's keybindings do not change it.")
+        # Its keys in one column, as wide as the widest.
+        lefts = other.evaluate("[...document.querySelectorAll('#pick-list li:not(.heading) .column')].map(c => c.getBoundingClientRect().right)")
+        assert len(set(round(x) for x in lefts)) == 1, lefts
+        other.keyboard.type('redo')
+        expect(other.locator('#pick-list li.chosen')).to_have_text('\u203a   Ctrl+Y  Redo what undo took back')
+        expect(other.locator('#pick-list li').first).to_have_text('  Editing')
+        # Enter changes no key: the picker stays, Escape closes it.
+        other.keyboard.press('Enter')
+        expect(other.locator('#pick-pane')).to_be_visible()
+        other.fill('#pick-search', 'ctrl+o')
+        expect(other.locator('#pick-list li.chosen .column')).to_have_text(re.compile('Ctrl\\+O'))
         shot(other, 'hotkeys')
+        other.keyboard.press('Escape')
+        expect(other.locator('#pick-pane')).to_be_hidden()
+        expect(other.locator('#prompt')).to_be_visible()
         # /system-prompt as the full screen's: the instructions part by part, then the tools, in the
         # conversation's place until Escape, its title and keys in the message box's.
         other.fill('#prompt', '')
@@ -1970,7 +1984,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('#report')).to_be_hidden()
         expect(other.locator('#transcript')).to_be_visible()
         expect(other.locator('#prompt')).to_be_focused()
-        expect(other.locator('.item.notice.hotkeys').last).to_be_in_viewport()
+        expect(other.locator('.item').last).to_be_in_viewport()
         other.fill('#prompt', '/system-prompt')
         other.click('#send')
         expect(report).to_be_visible()

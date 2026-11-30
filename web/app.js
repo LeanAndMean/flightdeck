@@ -4818,7 +4818,7 @@ function viewRows() {
 // A picker's rows shown at once, as `select.rs`'s `VISIBLE`.
 const PICKED = 10;
 
-// The full screen's lists for `/model`, `/effort`, `/login` and `/logout` (`select.rs`'s `Picker`),
+// The full screen's lists for `/model`, `/effort`, `/login`, `/logout` and `/hotkeys` (`select.rs`'s `Picker`),
 // and its text dialogs (an `entry`: the field alone), in the message box's place: the title and keys, a query's line where it searches, the rows around the
 // selected one (`›`, the current one `✓`) with headings the selection passes over, the
 // position when some are hidden, and the selected row's note.
@@ -4835,6 +4835,7 @@ function openPicker(sessionId, spec) {
   $('pick-none').textContent = spec.none || '';
   $('pick-list').setAttribute('aria-label', spec.title);
   $('pick-list').style.maxHeight = spec.visible + 'lh';
+  $('pick-list').style.setProperty('--column', (spec.column || 0) + 'ch');
   hold($('pick-pane'), true);
   headerLines($('pick-head'), spec.title, spec.keys);
   if (spec.entry) {
@@ -4897,7 +4898,14 @@ function drawPicker() {
     const item = el('li', chosen ? 'chosen' : '');
     item.setAttribute('role', 'option');
     item.setAttribute('aria-selected', String(chosen));
-    item.append(el('span', 'mark', chosen ? '\u203a ' : '  '), el('span', 'label', row.label));
+    item.append(el('span', 'mark', chosen ? '\u203a ' : '  '));
+    if (row.column !== undefined) {
+      const label = el('span', 'label', '  ');
+      label.append(el('span', 'column', row.column), '  ' + row.label);
+      item.append(label);
+    } else {
+      item.append(el('span', 'label', row.label));
+    }
     if (row.current) item.append(el('span', 'current', ' \u2713'));
     if (row.mark) item.append(el('span', 'from', ' \u2713 ' + row.mark));
     item.onmousedown = (event) => event.preventDefault();
@@ -4923,6 +4931,10 @@ function pickChoose(at) {
   const {sessionId, rows, shown, choose} = picker;
   const row = rows[shown[at]];
   if (!row || row.heading) return;
+  if (!choose) {
+    picker.selected = at;
+    return drawPicker();
+  }
   closePicker();
   if (sessions.get(sessionId)) Promise.resolve(choose(row.value)).catch(report);
 }
@@ -5278,8 +5290,8 @@ function until(at, now) {
   return shortDate(at, now);
 }
 
-// `/hotkeys` as the full screen prints it, with the page's own keys: a browser keeps some of
-// Scramjet's (Ctrl+T, Ctrl+P, Ctrl+D), and Scramjet's keybindings file does not reach the page.
+// `/hotkeys`' sections, the page's own keys: a browser keeps some of Scramjet's (Ctrl+T, Ctrl+P,
+// Ctrl+D), and Scramjet's keybindings file does not reach the page.
 function hotkeySections() {
   const enter = touchKeyboard.matches
     ? [['Ctrl+Enter', 'Send message (during a turn: steer)'], ['Enter', 'New line']]
@@ -5324,21 +5336,23 @@ function hotkeySections() {
       ['Escape', 'Cancel']]]];
 }
 
+// `/hotkeys` as the full screen's picker (`hotkeys.rs`): every key under its heading, searched,
+// its keys in a column; Enter changes none, as the page's keys are its own.
 function showHotkeys(sessionId) {
-  const s = sessions.get(sessionId);
-  if (!s) return;
-  const node = el('div', 'item notice hotkeys');
-  node.append(el('div', 'heading', 'Keyboard Shortcuts'));
-  for (const [heading, rows] of hotkeySections()) {
-    node.append(el('div', 'heading', heading));
-    const grid = el('div', 'keys');
-    for (const [keys, what] of rows) grid.append(el('code', '', keys), el('span', '', what));
-    node.append(grid);
+  if (!sessions.get(sessionId)) return;
+  const rows = [];
+  let widest = 0;
+  for (const [heading, shortcuts] of hotkeySections()) {
+    rows.push({heading: true, label: '  ' + heading});
+    for (const [keys, what] of shortcuts) {
+      widest = Math.max(widest, [...keys].length);
+      const text = keys + ' ' + what;
+      rows.push({column: keys, label: what, text: haystack(text, [...text].length),
+        note: what + "\nFlightdeck's key: Scramjet's keybindings do not change it."});
+    }
   }
-  node.append(el('div', 'heading-note', "These are Flightdeck's keys; Scramjet's keybindings file does not change them. " +
-    "For Ctrl+T, check Hide the model's thinking under This browser."));
-  s.view.append(node);
-  if (sessionId === current) scrollDown();
+  openPicker(sessionId, {title: 'Keyboard shortcuts', keys: '\u2191\u2193 move \u00b7 Esc close', rows, query: '',
+    none: 'No matching shortcut', column: widest, visible: Math.max(Math.floor(viewRows() / 2), PICKED)});
 }
 
 // A report in the conversation's place until closed, its title and keys in the message box's, as

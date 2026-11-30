@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.132.0 — `/hotkeys`' picker
+
+### Changed
+
+- `/hotkeys` (and `/help`) opens the full screen's `Keyboard shortcuts` picker in the message box's place, where it printed a list into the conversation: the page's keys under their headings, searched as you type, in a column as wide as the widest, the selected one's note under the list. Enter changes no key, as the page's keys are its own; Escape closes it.
+
 ## 0.131.0 — `/login`'s and `/logout`'s pickers
 
 ### Changed
