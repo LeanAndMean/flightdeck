@@ -4,6 +4,16 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.139.0 — `/release-notes`
+
+### Added
+
+- `/release-notes` (and `/changelog`) shows Flightdeck's changelog as the full screen shows Scramjet's: `Changelog` in the conversation's place, every released version whole as a reply is drawn, `d` (or Titles and Details) switching to their titles alone and back. `scramjet acp` leaves Scramjet's own release notes to its screen.
+
+### Fixed
+
+- A report's keys (`/usage`, `/system-prompt`) say `Up/Down/PgUp/PgDn scroll`, as the full screen's, where they said `↑↓ PgUp/PgDn scroll`.
+
 ## 0.138.0 — `/sandbox` in Windows' words
 
 ### Changed

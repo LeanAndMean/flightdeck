@@ -73,6 +73,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/answer", post(answer))
         .route("/api/highlight", post(highlight))
         .route("/api/paths", post(paths))
+        .route("/api/changelog", get(changelog))
         .route("/m/{name}/api/{*rest}", get(relay).post(relay))
         .layer(middleware::from_fn_with_state(app.clone(), guard))
         .with_state(app)
@@ -769,6 +770,31 @@ async fn paths(Json(body): Json<Value>) -> Response {
     }
 }
 
+/// `/release-notes`: this Flightdeck's version and its built-in changelog's released versions,
+/// newest first, as `{"version", "versions": [{"heading", "text"}]}`.
+async fn changelog() -> Json<Value> {
+    let versions: Vec<Value> = (released(include_str!("../CHANGELOG.md")).into_iter())
+        .map(|(heading, text)| json!({"heading": heading, "text": text}))
+        .collect();
+    Json(json!({"version": env!("CARGO_PKG_VERSION"), "versions": versions}))
+}
+
+/// Each `## ` section whose heading starts with a version number: the heading without `## `,
+/// and the whole section.
+fn released(changelog: &str) -> Vec<(&str, &str)> {
+    let starts: Vec<usize> = (changelog.match_indices("\n## ").map(|(at, _)| at + 1)).collect();
+    let ends = starts.iter().skip(1).copied().chain([changelog.len()]);
+    (starts.iter().zip(ends))
+        .map(|(&start, end)| changelog[start..end].trim_end())
+        .filter_map(|text| {
+            let heading = text.lines().next()?.strip_prefix("## ")?;
+            heading
+                .starts_with(|c: char| c.is_ascii_digit())
+                .then_some((heading, text))
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1085,6 +1111,25 @@ mod tests {
         assert_eq!(said.len(), 1);
         assert_eq!(said[0]["params"]["update"], forked);
         assert!(said[0].get("seq").is_none());
+    }
+
+    #[test]
+    fn release_notes_are_the_released_versions() {
+        let changelog = "# Changelog\n\nNewest first.\n\n## Unreleased\n\n- c\n\n\
+                         ## 0.2.0 — Two\n\n### Added\n\n- b\n\n## 0.1.0 — One\n\n- a\n";
+        assert_eq!(
+            released(changelog),
+            [
+                ("0.2.0 — Two", "## 0.2.0 — Two\n\n### Added\n\n- b"),
+                ("0.1.0 — One", "## 0.1.0 — One\n\n- a"),
+            ]
+        );
+        let built = released(include_str!("../CHANGELOG.md"));
+        assert!(
+            built[0].0.starts_with(env!("CARGO_PKG_VERSION")),
+            "{}",
+            built[0].0
+        );
     }
 
     #[test]

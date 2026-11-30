@@ -98,6 +98,7 @@ CASES = {
     'serving': [[{'text': 'Ready.'}]],
     'hotkeys': [[{'text': 'Ready.'}]],
     'system': [[{'text': 'Ready.'}]],
+    'changelog': [[{'text': 'Ready.'}]],
     # The pickers `/model` and `/effort` open.
     'models': [[{'text': 'Ready.'}]],
     'levels': [[{'text': 'Ready.'}]],
@@ -226,10 +227,12 @@ FILES = {'hunks': {'long.txt': ''.join('line %d\n' % n for n in range(1, 31))},
 
 # What each side sends after the case's prompt, each `--wait` seconds after the last: a key as `(KEY,)`,
 # or `(TMUX, PLAYWRIGHT)` where their names differ.
-THEN = {'notices': ['/name Notes', '/model scripted/scripted', '/reload', '/export', '/copy', '/nothing'], 'compact': ['/compact'], 'status': ['/status'], 'usage': ['/usage'], 'servers': ['/mcp'], 'serving': ['/mcp disable notes', '/mcp disable notes', '/mcp reconnect notes', '/mcp enable nothing', '/mcp enable', '/mcp reconnect notes', '/mcp reconnect', '/mcp restart'], 'hotkeys': ['/hotkeys'], 'sandbox': ['/sandbox'], 'sandboxes': ['/sandbox'], 'theirs': ['/sandbox', ('Up', 'ArrowUp'), ('Enter',)], 'login': ['/login'], 'system': ['/system-prompt'], 'models': ['/model'], 'levels': ['/model scripted/thinker', '/effort'], 'cancel': [('Escape',)], 'takeback': [('Escape',)], 'queue': ['Also count the words.'], 'tree': ['Which is last?', '/tree'], 'fork': ['Which is last?', '/fork'], 'forked': ['Which is last?', '/fork', ('Up', 'ArrowUp'), ('Enter',)], 'forkless': ['/fork 0', '/fork 9', '/fork x'], 'command': ['!echo seen', '!!echo unseen'],
+THEN = {'notices': ['/name Notes', '/model scripted/scripted', '/reload', '/export', '/copy', '/nothing'], 'compact': ['/compact'], 'status': ['/status'], 'usage': ['/usage'], 'servers': ['/mcp'], 'serving': ['/mcp disable notes', '/mcp disable notes', '/mcp reconnect notes', '/mcp enable nothing', '/mcp enable', '/mcp reconnect notes', '/mcp reconnect', '/mcp restart'], 'hotkeys': ['/hotkeys'], 'sandbox': ['/sandbox'], 'sandboxes': ['/sandbox'], 'theirs': ['/sandbox', ('Up', 'ArrowUp'), ('Enter',)], 'login': ['/login'], 'system': ['/system-prompt'], 'changelog': ['/release-notes'], 'models': ['/model'], 'levels': ['/model scripted/thinker', '/effort'], 'cancel': [('Escape',)], 'takeback': [('Escape',)], 'queue': ['Also count the words.'], 'tree': ['Which is last?', '/tree'], 'fork': ['Which is last?', '/fork'], 'forked': ['Which is last?', '/fork', ('Up', 'ArrowUp'), ('Enter',)], 'forkless': ['/fork 0', '/fork 9', '/fork x'], 'command': ['!echo seen', '!!echo unseen'],
         'bang': ["!printf '%s\\n    %s\\n\\t%s\\nshort\\n' \"$(seq -s ' ' 1 60)\" \"an indented line $(seq -s ' ' 1 40)\" 'a tabbed line that goes on and on past the edge of the screen'; exit 2"]}
 THEN['bangall'] = THEN['bang'] + [('C-o', 'Control+o')]
 CASES['forked'] = CASES['fork']
+CASES['titles'] = CASES['changelog']
+THEN['titles'] = THEN['changelog'] + [('d',)]
 CASES['theirs'] = CASES['sandboxes']
 SANDBOX['theirs'] = SANDBOX['sandboxes']
 CASES['forkless'] = [[{'text': 'Ready.'}]]

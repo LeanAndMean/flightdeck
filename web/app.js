@@ -4627,6 +4627,7 @@ const BUILTINS = [['model', 'Select model (opens selector UI)'],
   ['status', 'Show session info and stats'],
   ['usage', 'Show quota left and what was spent'],
   ['system-prompt', 'Show the instructions and tools the last request sent'],
+  ['release-notes', 'View release notes'],
   ['hotkeys', 'Show all keyboard shortcuts'],
   ['fork', 'Create a new fork from a previous user message'],
   ['branch', 'Duplicate the current session at the current position'],
@@ -4739,6 +4740,7 @@ function typedAction(text) {
   if (/^\s*\/(?:status|session)\s*$/.test(text)) return {what: '/status', run: showStatus};
   if (/^\s*\/(?:hotkeys|help|keymap)\s*$/.test(text)) return {what: '/hotkeys', run: showHotkeys};
   if (/^\s*\/system-prompt\s*$/.test(text)) return {what: '/system-prompt', run: showSystemPrompt};
+  if (/^\s*\/(?:release-notes|changelog)\s*$/.test(text)) return {what: '/release-notes', run: showChangelog};
   return null;
 }
 
@@ -5392,12 +5394,17 @@ let reportOf = null;
 let reportScroll = 0;
 
 let reportTabs = [];
+// A report's short form and details, `d` showing the other, as `ReportView`'s: what the key calls
+// the short form, whether the details are shown and what draws each.
+let reportDetails = null;
 
 function openReport(sessionId, title, note) {
   if (reportOf === null) reportScroll = $('transcript').scrollTop;
   reportOf = sessionId;
   reportTabs = [];
+  reportDetails = null;
   $('report-tabs').hidden = true;
+  $('report-details').hidden = true;
   $('report-keys').textContent = REPORT_KEYS;
   $('report-title').textContent = title;
   $('report').replaceChildren(el('div', 'item notice', note));
@@ -5423,8 +5430,16 @@ function closeReport() {
 
 $('report-pane').escape = closeReport;
 $('report-close').onclick = closeReport;
+$('report-details').onclick = () => {
+  showDetails(!reportDetails.details);
+  $('report').focus();
+};
 $('report').addEventListener('keydown', (event) => {
   if (event.key === 'Enter' && !event.isComposing) closeReport();
+  if (reportDetails && event.key === 'd' && !event.altKey && !event.ctrlKey && !event.metaKey) {
+    event.preventDefault();
+    return showDetails(!reportDetails.details);
+  }
   const count = reportTabs.length;
   if (count < 2 || event.altKey || event.ctrlKey || event.metaKey) return;
   const at = reportTabs.findIndex((tab) => tab.chosen);
@@ -5434,7 +5449,48 @@ $('report').addEventListener('keydown', (event) => {
   event.preventDefault();
 });
 
-const REPORT_KEYS = '\u2191\u2193 PgUp/PgDn scroll \u00b7 Esc close';
+// `keymap.rs`'s `hinted`: four keys of which one has no arrow are named each.
+const REPORT_KEYS = 'Up/Down/PgUp/PgDn scroll \u00b7 Esc close';
+
+function showDetails(details) {
+  reportDetails.details = details;
+  $('report').replaceChildren(details ? reportDetails.whole() : reportDetails.brief());
+  $('report').scrollTop = 0;
+  $('report-keys').textContent = 'd ' + (details ? reportDetails.short : 'details') + ' \u00b7 ' + REPORT_KEYS;
+  $('report-details').textContent = details ? 'Titles' : 'Details';
+  $('report-details').hidden = false;
+}
+
+// `/release-notes` (and `/changelog`) as the full screen's (`changelog.rs`'s `whole`), of this
+// Flightdeck: `scramjet acp` leaves Scramjet's own to its screen. Every version whole, as a reply
+// is drawn, `d` their titles alone.
+async function showChangelog(sessionId) {
+  openReport(sessionId, 'Changelog', 'Reading\u2026');
+  let result;
+  try {
+    result = await api('/api/changelog');
+  } catch (error) {
+    if (reportOf === sessionId) closeReport();
+    throw error;
+  }
+  if (reportOf !== sessionId) return;
+  const versions = result.versions || [];
+  const titles = versions.map(({heading}) => {
+    const at = heading.indexOf(' ');
+    return at < 0 ? '- **' + heading + '**' : '- **' + heading.slice(0, at) + '** ' + heading.slice(at + 1).trim();
+  });
+  const drawn = (text) => () => {
+    const node = el('div', 'item agent md');
+    const made = markdown.render(text);
+    node.source = {text, spans: made.spans};
+    node.append(made);
+    colorBlocks(node);
+    return node;
+  };
+  reportDetails = {short: 'titles', whole: drawn(versions.map((version) => version.text).join('\n\n')),
+    brief: drawn(titles.join('\n'))};
+  showDetails(true);
+}
 
 // A report of several tabs, as `ReportView`'s: one shown at a time, the tabs under the title.
 function showReportTab(at) {
