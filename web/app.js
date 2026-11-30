@@ -4102,36 +4102,35 @@ const touchKeyboard = matchMedia('(pointer: coarse)');
 if (touchKeyboard.matches) $('prompt').placeholder = 'Message, / for commands, ! to run one';
 const PLACEHOLDER = $('prompt').placeholder;
 
-// What the box sends other than a prompt: `!command` runs it in the project and the model sees
-// its output with the next prompt, `!!command` keeps it from the model; `/compact [focus]`.
-const BUILTINS = [{name: 'branch', description: 'Go on in a new session with the whole conversation',
-  input: {hint: '[name]'}},
-{name: 'usage', description: "This session's tokens, cost and context, in its panel"},
-{name: 'compact', description: 'Compact the conversation, keeping its recent messages',
-  input: {hint: '[what the summary should keep]'}},
-{name: 'tree', description: 'Go back to an earlier message, or fork the conversation from it'},
-{name: 'rename', description: 'Rename the session', input: {hint: '<name>'}},
-{name: 'export', description: 'Download the conversation as a web page, or write it on the machine',
-  input: {hint: '[path on the machine]'}},
-{name: 'reload', description: 'Read the settings, command sets and models again'},
-{name: 'model', description: 'Choose the model', input: {hint: '[name]'}},
-{name: 'effort', description: 'Set the thinking level, or pick it from a list', input: {hint: '[level]'}},
-{name: 'autopilot', description: 'Run the next step a command recommends after a countdown',
-  input: {hint: 'on|off'}},
-{name: 'new', description: 'Start a new session in this project', input: {hint: '[name]'}},
-{name: 'resume', description: 'Reopen a saved session', input: {hint: '[filter]'}},
-{name: 'fork', description: 'Go on in a new session from an earlier message of yours'},
-{name: 'status', description: "The session's file, sandbox, tokens, cost and quota"},
-{name: 'copy', description: "Copy the agent's last message"},
-{name: 'mcp', description: 'The MCP servers and their tools; reconnect, enable or disable them',
-  input: {hint: '[reconnect|enable|disable [server|all]]'}},
-{name: 'sandbox', description: "How the agent's tools are confined: mode, network, directories it may change",
-  input: {hint: '[read-only|workspace-write|off | network on|off | add DIR | remove DIR]'}},
-{name: 'add-dir', description: 'Let the agent change another directory too, for this session',
-  input: {hint: '<directory>'}},
-{name: 'login', description: 'Sign in to a provider'},
-{name: 'logout', description: 'Sign out of a provider'},
-{name: 'hotkeys', description: 'Show all keyboard shortcuts'}];
+// The full screen's built-in commands that the page runs, in its `/` list's order and words
+// (`completion.rs`'s `SLASH_COMMANDS`); `typedAction` and the agent take the rest of the box.
+const BUILTINS = [['model', 'Select model (opens selector UI)'],
+  ['effort', 'Set the thinking level, or pick it from a list: /effort [LEVEL]'],
+  ['export', 'Export session (HTML default, or specify path: .html/.jsonl)'],
+  ['copy', 'Copy last agent message to clipboard'],
+  ['rename', 'Set session display name'],
+  ['status', 'Show session info and stats'],
+  ['usage', 'Show quota left and what was spent'],
+  ['hotkeys', 'Show all keyboard shortcuts'],
+  ['fork', 'Create a new fork from a previous user message'],
+  ['branch', 'Duplicate the current session at the current position'],
+  ['tree', 'Navigate session tree (switch branches)'],
+  ['login', 'Log in to a provider (GitHub Copilot)'],
+  ['logout', "Remove a provider's saved login"],
+  ['clear', 'Start a new session'],
+  ['compact', 'Manually compact the session context'],
+  ['resume', 'Resume a different session'],
+  ['reload', 'Reload settings, themes, command sets, agents, skills and context files'],
+  ['autopilot', 'Toggle command auto-continuation: /autopilot on|off|status'],
+  ['mcp', 'Show the MCP servers and their tools: /mcp [reconnect|enable|disable [SERVER|all]]'],
+  ['sandbox', 'Show or change the sandbox in a list, or at once: /sandbox [MODE|network on|off|add DIR|remove DIR]'],
+  ['add-dir', 'Let the sandboxed agent change another directory: /add-dir DIR']]
+  .map(([name, description]) => ({name, description}));
+
+// The full screen's other names (`completion.rs`'s `ALIASES`): one typed in full lists its command first.
+const ALIASES = {new: 'clear', reset: 'clear', quit: 'exit', name: 'rename', session: 'status', cost: 'usage',
+  stats: 'usage', config: 'settings', clone: 'branch', continue: 'resume', help: 'hotkeys', keymap: 'hotkeys',
+  changelog: 'release-notes', permissions: 'sandbox', proactive: 'loop', feedback: 'bug', 'report-issue': 'bug'};
 
 function typedAction(text) {
   const bang = /^\s*(!!?)([\s\S]*)$/.exec(text);
@@ -5812,22 +5811,31 @@ $('prompt-form').ondrop = (event) => {
   attach([...event.dataTransfer.files]);
 };
 
-// The session's commands matching what is typed while it is `/` and a name: names starting
-// with it first, then those containing it.
+// As the full screen's `/` list: while the box starts with `/` and a name before the cursor, the
+// built-in commands and then the session's whose names match it fuzzily, best first; a loaded
+// command's argument hint before its description.
 let chosen = 0;
 
 function matching() {
   const s = sessions.get(current);
-  const typed = /^\/(\S*)$/.exec($('prompt').value);
+  const area = $('prompt');
+  const typed = /^\/(\S*)$/.exec(area.value.slice(0, area.selectionEnd));
   if (!s || !typed) return [];
-  const word = typed[1].toLowerCase();
-  const starts = [], contains = [];
-  for (const command of BUILTINS.concat(s.commands)) {
-    const name = command.name.toLowerCase();
-    if (name.startsWith(word) || name.split(':').pop().startsWith(word)) starts.push(command);
-    else if (name.includes(word)) contains.push(command);
+  const commands = BUILTINS.concat(s.commands.map((command) => {
+    const hint = command.input && command.input.hint;
+    const description = hint ? (command.description ? hint + ' \u2014 ' + command.description : hint) : command.description;
+    return {name: command.name, description: description || ''};
+  }));
+  const found = searchRows(searchTokens(typed[1]), commands.map((command) => haystack(command.name, [...command.name].length)))
+    .map((index) => commands[index]);
+  const aliased = ALIASES[typed[1]];
+  const at = aliased ? found.findIndex((command) => command.name === aliased) : -1;
+  if (at > 0) found.unshift(...found.splice(at, 1));
+  else if (at < 0 && aliased) {
+    const command = commands.find((entry) => entry.name === aliased);
+    if (command) found.unshift(command);
   }
-  return starts.concat(contains);
+  return found;
 }
 
 // The `@` word ending at the cursor, as Scramjet's editor offers files for it: its `@` starts a
@@ -5871,6 +5879,11 @@ function lookFiles() {
     rpc(EXT + 'files', {sessionId: s.id, query: m.query, quoted: m.quoted}).then((result) => {
       if (asked !== files.asked) return;
       files.entries = result.entries || [];
+      // As the full screen's, the entry that is what is typed, else the first starting with it.
+      const typed = $('prompt').value.slice(m.start, m.end);
+      const best = (test) => files.entries.findIndex((entry) => test(entry.value));
+      const exact = best((value) => value === typed);
+      chosen = exact >= 0 ? exact : Math.max(best((value) => value.startsWith(typed)), 0);
       renderCommands();
     }, () => {});
   }, 120);
@@ -5886,36 +5899,62 @@ function offered() {
   return {kind: 'file', items: files.entries, mention: m};
 }
 
+// As the full screen draws the list under the prompt (`completion.rs`'s `rows`): at most five
+// entries around the chosen one, `→ ` before it, names in a column that fits the commands' (a
+// file's 32), each description on its name's row while more than 10 columns are left for it, and
+// the position when some are hidden.
+const LISTED = 5;
+
 function renderCommands() {
   $('prompt-form').classList.toggle('command', $('prompt').value.trimStart().startsWith('!'));
   const list = $('commands');
   const found = offered();
-  list.hidden = !found.items.length;
-  chosen = Math.min(chosen, Math.max(found.items.length - 1, 0));
-  list.replaceChildren(...found.items.map((entry, index) => {
+  const items = found.items;
+  list.hidden = !items.length;
+  chosen = Math.min(chosen, Math.max(items.length - 1, 0));
+  if (list.hidden) return list.replaceChildren();
+  const label = (entry) => found.kind === 'command' ? '/' + entry.name : entry.label;
+  const description = (entry) => found.kind === 'command' ? entry.description : entry.path;
+  const column = found.kind === 'command'
+    ? Math.min(32, Math.max(12, Math.max(...items.map((entry) => [...label(entry)].length)) + 2)) : 32;
+  const width = Math.floor(list.clientWidth / cellWidth(list)) - 1;
+  const visible = Math.min(items.length, LISTED);
+  const top = Math.min(Math.max(chosen - Math.floor(visible / 2), 0), items.length - visible);
+  const rows = items.slice(top, top + visible).map((entry, shown) => {
+    const index = top + shown;
     const row = el('li', index === chosen ? 'chosen' : '');
     row.setAttribute('role', 'option');
     row.setAttribute('aria-selected', String(index === chosen));
-    if (found.kind === 'command') {
-      row.append(el('span', 'name', '/' + entry.name));
-      if (entry.input && entry.input.hint) row.append(el('span', 'hint', entry.input.hint));
-      if (entry.description) row.append(el('span', 'description', entry.description));
-    } else {
-      row.append(el('span', 'name', entry.label), el('span', 'description', entry.path));
-    }
+    const said = description(entry);
+    const described = Boolean(said) && width - 2 - column > 10;
+    const name = el('span', described ? 'name columned' : 'name', label(entry));
+    if (described) name.style.width = (column - 2) + 'ch';
+    row.append(el('span', 'mark', index === chosen ? '\u2192 ' : '  '), name);
+    if (described) row.append(el('span', 'description', said));
     row.onmousedown = (event) => event.preventDefault();
-    row.onclick = () => pick(found, entry);
+    row.onclick = () => pick(found, entry, false);
     return row;
-  }));
-  if (!list.hidden) list.children[chosen].scrollIntoView({block: 'nearest'});
+  });
+  if (visible < items.length) rows.push(el('li', 'position', '  (' + (chosen + 1) + '/' + items.length + ')'));
+  list.replaceChildren(...rows);
 }
 
-// A command replaces the message box; a file its `@` word and is followed by a space, a
-// directory not, so that its entries come next, inside its quotes when quoted.
-function pick(found, entry) {
+// A command replaces the box up to the cursor, followed by a space, and is sent with `send` (the
+// full screen's Enter, its Tab not); a file its `@` word, followed by a space, a directory not, so
+// that its entries come next, inside its quotes when quoted.
+function pick(found, entry, send) {
   const area = $('prompt');
   if (found.kind === 'command') {
-    putPrompt('/' + entry.name + ' ');
+    const rest = area.value.slice(area.selectionEnd);
+    if (send) {
+      putPrompt(('/' + entry.name + ' ' + rest).trim());
+      chosen = 0;
+      $('commands').hidden = true;
+      $('prompt-form').requestSubmit();
+      return;
+    }
+    putPrompt('/' + entry.name + ' ', 0, area.selectionEnd);
+    area.setSelectionRange(entry.name.length + 2, entry.name.length + 2);
   } else {
     const m = found.mention, text = area.value;
     const directory = entry.label.endsWith('/');
@@ -6150,7 +6189,7 @@ $('prompt').onkeydown = (event) => {
     chosen = (chosen + (event.key === 'ArrowDown' ? 1 : found.items.length - 1)) % found.items.length;
     renderCommands();
   } else if (event.key === 'Tab' || (event.key === 'Enter' && !event.shiftKey)) {
-    pick(found, found.items[chosen]);
+    pick(found, found.items[chosen], event.key === 'Enter' && found.kind === 'command' && !touchKeyboard.matches);
   } else if (event.key === 'Escape') {
     $('commands').hidden = true;
   } else {

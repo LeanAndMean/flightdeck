@@ -151,6 +151,8 @@ CASES = {
     # A `!` command's lines too long for a row: cut at the edge, wrapped under their indentation whole.
     'bang': [[{'text': 'Ready.'}]],
     'bangall': [[{'text': 'Ready.'}]],
+    # The `/` menu, typed and not sent (`TYPED`).
+    'menu': [[{'text': 'Ready.'}]],
     'command': [[{'text': 'Nothing looks wrong.'}, {'call': 'handoff', 'arguments': {
         'status': 'completed', 'summary': 'Looked.'}}]],
 }
@@ -177,6 +179,9 @@ FILES = {'hunks': {'long.txt': ''.join('line %d\n' % n for n in range(1, 31))},
 THEN = {'compact': ['/compact'], 'status': ['/status'], 'usage': ['/usage'], 'servers': ['/mcp'], 'cancel': [('Escape',)], 'queue': ['Also count the words.'], 'tree': ['Which is last?', '/tree'], 'command': ['!echo seen', '!!echo unseen'],
         'bang': ["!printf '%s\\n    %s\\n\\t%s\\nshort\\n' \"$(seq -s ' ' 1 60)\" \"an indented line $(seq -s ' ' 1 40)\" 'a tabbed line that goes on and on past the edge of the screen'; exit 2"]}
 THEN['bangall'] = THEN['bang'] + [('C-o', 'Control+o')]
+
+# What each side types last, after `THEN`, without sending it.
+TYPED = {'menu': '/m'}
 
 
 def term_html(text, light):
@@ -284,6 +289,9 @@ def main():
                 time.sleep(0.3)
                 subprocess.run(['tmux', 'send-keys', '-t', tmux, 'Enter'], check=True)
             time.sleep(arguments.wait)
+        if arguments.case in TYPED:
+            subprocess.run(['tmux', 'send-keys', '-t', tmux, '-l', TYPED[arguments.case]], check=True)
+            time.sleep(1)
         capture = ['tmux', 'capture-pane', '-t', tmux, '-p']
         with open(os.path.join(work, 'term.ansi'), 'w') as file:
             file.write(subprocess.run(capture + ['-e'], capture_output=True, text=True, check=True).stdout)
@@ -318,6 +326,10 @@ def main():
                     page.fill('#prompt', text)
                     page.click('#send')
                 time.sleep(arguments.wait)
+            if arguments.case in TYPED:
+                page.focus('#prompt')
+                page.keyboard.type(TYPED[arguments.case])
+                time.sleep(1)
             page.screenshot(path=os.path.join(work, 'page.png'))
             print('shot:', os.path.join(work, 'page.png'))
             with open(os.path.join(work, 'term.ansi')) as file:

@@ -370,12 +370,14 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); 
 #prompt-form.level-medium { --level: var(--think-medium); }
 #prompt-form.level-high { --level: var(--think-high); }
 #prompt-form.level-xhigh { --level: var(--think-xhigh); }
-#prompt-line { display: flex; align-items: flex-start; border-top: 1px solid var(--level); border-bottom: 1px solid var(--level); }
+#prompt-line { display: flex; flex-wrap: wrap; align-items: flex-start; border-top: 1px solid var(--level); border-bottom: 1px solid var(--level); }
 #prompt-form.command #prompt-line { border-color: var(--bash); }
 #prompt-line::before { content: '>'; padding: .3em 1ch 0 0; color: var(--accent); font-weight: bold; }
 #prompt { flex: 1; min-width: 0; resize: vertical; border: 0; background: transparent; padding: .3em 0; outline: none; }
 @supports (field-sizing: content) {
   #prompt { field-sizing: content; resize: none; min-height: calc(2lh + .6em); max-height: 40dvh; }
+  /* As the full screen's, the list follows the prompt's last row. */
+  #prompt-line:has(#commands:not([hidden])) #prompt { min-height: calc(1lh + .6em); }
 }
 /* The full screen's `bar`: where the session is and its modes at the left; at the right the output rate,
    the context's gauge and fill, the cost and the model after a mark in the level's color, ` · ` between,
@@ -421,14 +423,12 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); 
 .pick select { position: absolute; inset: 0; width: 100%; min-height: 0; padding: 0; opacity: 0; cursor: pointer; }
 .pick:hover { color: var(--accent); }
 .pick:focus-within { outline: 1px solid var(--accent); }
-#commands { border: 1px solid var(--line); max-height: 40dvh; overflow-y: auto; }
-#commands li { padding: .15em 1ch; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#commands li.chosen { background: var(--selected); }
-#commands li.chosen .name { color: var(--accent); }
-#commands .name { font-weight: bold; }
-#commands .hint, #commands .description { color: var(--dim); }
-#commands .hint { margin-left: 1ch; }
-#commands .description { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#commands { flex-basis: 100%; min-width: 0; }
+#commands li { cursor: pointer; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+#commands li.chosen, #commands li.chosen .description { color: var(--accent); }
+#commands .columned { display: inline-block; vertical-align: top; overflow: hidden; text-overflow: ellipsis; margin-right: 2ch; }
+#commands .description, #commands .position { color: var(--dim); }
+#commands .position { cursor: default; }
 .row { display: flex; gap: 1ch; align-items: center; justify-content: flex-end; }
 #attached { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .3em 1ch; }
 #attached li { display: flex; align-items: center; gap: 1ch; border: 1px solid var(--line); padding: .15em .15em .15em .5ch; max-width: 100%; }

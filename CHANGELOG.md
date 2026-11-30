@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.112.0 — The `/` list as the full screen's
+
+### Changed
+
+- The `/` list matches names fuzzily and ranks them as the full screen's (`/mdl` finds `/model`, `/m` lists `/mcp` first), its built-in commands in the full screen's order and words, another name typed in full (`/help`, `/new`) listing its command first. It is drawn as the full screen's, under the prompt inside its rules: a row per entry, `→ ` before the chosen one, names in a column, each description on its name's row while there is room, at most five rows around the choice and `(N/M)` under them. Enter on a command sends it at once, as there; Tab puts it in. It completes the name before the cursor, keeping what follows. An `@` list starts on the entry matching what is typed.
+
 ## 0.111.8 — A `!` command's long lines cut at the edge, as the full screen's
 
 ### Fixed

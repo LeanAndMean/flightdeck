@@ -193,7 +193,7 @@ dependencies = [
 
 [[package]]
 name = "flightdeck"
-version = "0.111.8"
+version = "0.112.0"
 dependencies = [
  "axum",
  "flate2",

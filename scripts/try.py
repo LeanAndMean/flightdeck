@@ -710,18 +710,35 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
                 && item.getBoundingClientRect().right <= edge + 0.5;
         }'''), 'the context path is not cut with an ellipsis at the row\'s edge'
         shot(page, 'banner')
-        # The session's commands, offered as `/` and a name is typed.
+        # The session's commands, offered as `/` and a name is typed, matched fuzzily as the
+        # full screen's: Tab puts the chosen one in (Enter would send it, as below for /help).
         page.type('#prompt', '/troub')
         expect(page.locator('#commands li').first).to_contain_text('/scramjet:troubleshoot')
-        shot(page, 'commands')
-        page.keyboard.press('Enter')
+        page.keyboard.press('Tab')
         expect(page.locator('#prompt')).to_have_value('/scramjet:troubleshoot ')
         expect(page.locator('#commands')).to_be_hidden()
+        page.fill('#prompt', '')
+        page.type('#prompt', '/mdl')
+        expect(page.locator('#commands li').first).to_contain_text('\u2192 /model')
+        # As the full screen's rows: five around the chosen one, its `→`, the position below.
+        page.fill('#prompt', '')
+        page.type('#prompt', '/m')
+        rows = page.locator('#commands li[role=option]')
+        expect(rows).to_have_count(5)
+        expect(rows.nth(0)).to_contain_text('\u2192 /mcp')
+        expect(rows.nth(1)).to_contain_text('  /model')
+        expect(page.locator('#commands .position')).to_have_text(re.compile(r'^  \(1/\d+\)$'))
+        page.keyboard.press('ArrowDown')
+        expect(rows.nth(1)).to_contain_text('\u2192 /model')
+        expect(page.locator('#commands .position')).to_have_text(re.compile(r'^  \(2/\d+\)$'))
+        shot(page, 'commands')
+        page.fill('#prompt', '')
         # The project's files, offered as an `@` word is typed: a file is followed by a space, a
         # directory's entries come next.
         page.fill('#prompt', '')
         page.type('#prompt', 'see @note')
         expect(page.locator('#commands li').first).to_contain_text('notes.txt')
+        expect(page.locator('#commands li.chosen')).to_contain_text('notes.txt')
         page.keyboard.press('Enter')
         expect(page.locator('#prompt')).to_have_value('see @notes.txt ')
         page.type('#prompt', 'and @do')
@@ -1624,9 +1641,13 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.fill('#prompt', '/model Scripted model')
         other.click('#send')
         expect(other.locator('.item.notice').last).to_have_text('Model: scripted/scripted')
-        # /hotkeys (and /help) list the page's own keys, as the full screen prints its list.
-        other.fill('#prompt', '/help')
-        other.click('#send')
+        # /hotkeys (and /help) list the page's own keys, as the full screen prints its list; an
+        # alias typed in full lists its command first, and Enter on the list sends it.
+        other.fill('#prompt', '')
+        other.type('#prompt', '/help')
+        expect(other.locator('#commands li').first).to_contain_text('/hotkeys')
+        other.keyboard.press('Enter')
+        expect(other.locator('#prompt')).to_have_value('')
         keys = other.locator('.item.notice.hotkeys').last
         expect(keys.locator('.heading').first).to_have_text('Keyboard Shortcuts')
         expect(keys.locator('.heading')).to_contain_text(['Editing', 'Other', 'Lists', 'In next steps and questions', 'In /tree'])
