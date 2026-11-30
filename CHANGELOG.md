@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.134.1 — a picker's blank row above its note
+
+### Fixed
+
+- `/login`'s and `/logout`'s pickers keep the full screen's blank row under the list when the selected row says nothing more (a provider not signed in, every `/logout` row), where the page drew none.
+
 ## 0.134.0 — what a fork or a move in the tree did
 
 ### Changed

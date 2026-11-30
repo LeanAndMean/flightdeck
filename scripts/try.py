@@ -3034,7 +3034,9 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
                                        '    Acme \u2713 logged in', '  API keys', '    scripted \u2713 key in models.json',
                                        '    Anthropic', '    Google Gemini', '    OpenAI', '    OpenRouter',
                                        '  Local models', '    Ollama, llama.cpp, vLLM\u2026'])
-            expect(other.locator('#pick-note')).to_be_hidden()
+            # An empty note still leaves its blank row, as `Picker::lines`.
+            expect(other.locator('#pick-note')).to_be_visible()
+            expect(other.locator('#pick-note')).to_have_text('')
             for _ in range(2):
                 other.keyboard.press('ArrowDown')
             expect(other.locator('#pick-list li.chosen')).to_have_text('\u203a   Acme \u2713 logged in')
@@ -3337,6 +3339,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
             other.click('#send')
             expect(other.locator('#pick-head')).to_have_text(re.compile(r'^Log out of\s+\u2191\u2193 move \u00b7 Enter log out'))
             expect(other.locator('#pick-list li')).to_have_text(['\u203a Acme'])
+            expect(other.locator('#pick-note')).to_be_visible()
             other.keyboard.press('Enter')
             expect(other.locator('.item.notice').last).to_have_text('\u2713 Logged out of Acme')
             other.fill('#prompt', '/logout')

@@ -202,6 +202,7 @@ main[hidden] { display: none; }
 #pick-list li.heading:not(:first-child) { margin-top: 1lh; }
 #pick-none, #pick-position { margin: 0; padding-left: 2ch; }
 #pick-note { margin: 1lh 0 0; padding-left: 2ch; white-space: pre-wrap; }
+#pick-note:empty { margin: 0; height: 1lh; }
 #held:is([data-bottom=pi], [data-bottom=bar]) > #pick-pane { border-top: 0; }
 /* As Scramjet's tinted look: blocks a blank line apart, a mark in the first column (`✦` before a
    reply, `!` before a warning) and text from the third; a prompt, a call and a message of the

@@ -3927,7 +3927,7 @@ async function logoutPicker(sessionId) {
     return say(sessionId, 'No saved logins to remove. /logout removes only what /login saved; environment variables and models.json files are unchanged.');
   }
   openPicker(sessionId, {title: 'Log out of', keys: '\u2191\u2193 move \u00b7 Enter log out \u00b7 Esc cancel',
-    rows: made.map((method) => ({label: method.name, value: method})), visible: PICKED, choose: async (method) => {
+    rows: made.map((method) => ({label: method.name, value: method, note: ''})), visible: PICKED, choose: async (method) => {
       await rpc('logout', {_meta: {[META]: {methodId: method.id}}});
       note('\u2713 Logged out of ' + method.name, false);
     }});
@@ -4917,9 +4917,10 @@ function drawPicker() {
   list.replaceChildren(...items);
   $('pick-none').hidden = items.length > 0;
   const row = picker.rows[picker.shown[picker.selected]];
-  const note = row && !row.heading ? row.note : '';
+  // As `Picker::lines`: a picker whose rows have notes keeps the blank row above one, also when it is empty.
+  const note = row && !row.heading ? row.note : undefined;
   $('pick-note').textContent = note || '';
-  $('pick-note').hidden = !note;
+  $('pick-note').hidden = typeof note !== 'string';
   const chosen = list.querySelector('li.chosen');
   // The selected row in the middle where it can be, as the full screen keeps it.
   if (chosen) list.scrollTop = chosen.offsetTop - (list.clientHeight - chosen.offsetHeight) / 2;
