@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.116.7 — A new session's context stays 0 while its first turn runs
+
+### Fixed
+
+- A new session's footer keeps `0/200k (0.0%)` while its first turn or `!` command runs, and says `?` once it ends without a reply reporting the context, as the full screen's. Before, it said `?` from the moment the prompt was sent.
+
 ## 0.116.6 — The `/` list two columns in under `composer`
 
 ### Fixed

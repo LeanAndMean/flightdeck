@@ -771,6 +771,7 @@ function apply(s, event) {
       break;
     case 'loaded':
       forgetReplies(s);
+      settled(s);
       s.replaying = false;
       // Sent only once its context is known: until then the full screen's `?`, the window unsent.
       if (!s.usage) s.usage = {used: null, size: null, cost: 0};
@@ -788,6 +789,7 @@ function apply(s, event) {
       break;
     }
     case 'turn':
+      settled(s);
       unqueued(s, event);
       forgetReplies(s);
       if (event.job === 'compact') {
@@ -879,6 +881,7 @@ function message(s, m, at) {
     }
     const node = s.shellBlock;
     delete s.shellBlock;
+    if (!s.running) settled(s);
     const r = p.result;
     const [ended, how] = r.cancelled ? ['(cancelled)', 'cancelled'] : r.error ? ['(' + r.error + ')', 'failed']
       : r.exitCode ? ['(exit ' + r.exitCode + ')', 'failed'] : [];
@@ -925,10 +928,15 @@ function chunkText(content) {
   return content.type === 'text' ? content.text : '[' + content.type + ']';
 }
 
-// Scramjet sends a context of 0 only for an empty conversation, and nothing until a reply reports
-// one: from the first prompt the full screen's footer says `?` until then.
+// Scramjet's context is 0 only for an empty conversation, unknown until a reply reports it, and
+// `scramjet acp` sends nothing meanwhile. The full screen reads it as a turn or `!` command starts
+// and ends, so its 0 stays while the first one runs and is `?` once it ends unreported.
 function begun(s) {
-  if (s.usage && s.usage.used === 0) s.usage.used = null;
+  if (s.usage && s.usage.used === 0) s.usage.unreported = true;
+}
+
+function settled(s) {
+  if (s.usage && s.usage.unreported) s.usage.used = null;
 }
 
 function update(s, u, at) {

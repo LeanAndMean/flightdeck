@@ -2619,6 +2619,15 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.locator('#rail-machines > section').first.locator('h2 button.new').click()
         other.click('#new-form button')
         expect(other.locator('#usage')).to_contain_text('0/200k (0.0%)')
+        # A first `!` command: the full screen's 0 while it runs, as it reads the context when it
+        # starts, unknown once it ends.
+        other.fill('#prompt', '!sleep 1')
+        other.click('#send')
+        expect(other.locator('.item.shell .command')).to_have_text('$ sleep 1')
+        expect(other.locator('.item.shell .output')).to_have_count(0)
+        expect(other.locator('#usage')).to_contain_text('0/200k (0.0%)')
+        expect(other.locator('.item.shell .output')).to_have_count(1)
+        expect(other.locator('#usage')).to_contain_text('?/200k (?%)')
         other.fill('#prompt', 'Ask it (PROVIDER-REFUSES-JOURNEY)')
         other.click('#send')
         refused = ('Error: provider: HTTP 400 Bad Request: {"error": {"message": "This model is not on your plan.", '
