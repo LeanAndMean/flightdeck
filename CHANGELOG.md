@@ -4,6 +4,13 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.110.6 — A reply's lists with no blank line the text did not write
+
+### Fixed
+
+- A list straight after a paragraph, and whatever follows a list with no blank line between, show without a blank line before them, as the full screen draws them.
+- An ordered list's items from 10 on start their text a column further in, after their number, as the full screen's.
+
 ## 0.110.5 — A reply's lists, tasks, headings and rules as the full screen draws them
 
 ### Fixed

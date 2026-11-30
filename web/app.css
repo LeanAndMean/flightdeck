@@ -561,21 +561,29 @@ dialog h2, #held h2 { color: var(--accent); font-weight: bold; margin: 0 0 .8em;
 .md h5::before { content: '##### '; }
 .md h6::before { content: '###### '; }
 /* As the full screen's: every bullet `-`, a nested list's 4 columns past its parent's, a task's box
-   part of its marker, and blank lines only where the text has them. */
+   part of its marker, an item's text after its number (`--wider` for each digit past one), and
+   blank lines only where the text has them. */
 .md ul, .md ol { padding-left: 2ch; margin: 0 0 1.35em; }
 .md ul { list-style-type: '- '; }
 .md ol { list-style: decimal; padding-left: 3ch; }
+.md li { --wider: 0ch; }
+.md ol > li { margin-left: var(--wider); }
 .md li :is(ul, ol) { margin: 0 0 0 2ch; }
-.md ol > li > :is(ul, ol) { margin-left: 1ch; }
+.md ol > li > :is(ul, ol) { margin-left: calc(1ch - var(--wider)); }
 .md li::marker { color: var(--accent); }
 .md li.task { margin-left: 4ch; }
+.md ol > li.task { margin-left: calc(4ch + var(--wider)); }
 .md li.task > :is(ul, ol) { margin-left: -2ch; }
-.md ol > li.task > :is(ul, ol) { margin-left: -3ch; }
+.md ol > li.task > :is(ul, ol) { margin-left: calc(-3ch - var(--wider)); }
 .md ul > li.task::marker { content: '- [ ] '; }
 .md ul > li.task.done::marker { content: '- [x] '; }
 .md ol > li.task::marker { content: counter(list-item) '. [ ] '; }
 .md ol > li.task.done::marker { content: counter(list-item) '. [x] '; }
 .md .tight > li > p { margin: 0; }
+/* What the text did not separate and the full screen shows with no blank line between. */
+.md :has(+ .joined) { margin-bottom: 0; }
+.md .joined { margin-top: 0; }
+.md hr.joined { margin-top: calc(1.35em * .5); }
 .md code { color: var(--accent); }
 /* As the full screen's: the fences, and the code two columns in, in its syntax colors. */
 .md pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: .5em 0 1em; }

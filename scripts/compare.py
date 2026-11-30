@@ -87,7 +87,9 @@ CASES = {
                             '- The first, `one`:\n  - opens the file\n  - and is short\n- The second follows it\n\n'
                             '1. Read them\n2. Then [the docs](https://example.com/docs)\n\n'
                             '> A quoted line, and a second sentence long enough to make it wrap past the edge of the screen here.\n\n'
-                            '---\n\n### Last\n\n- [x] done\n- [ ] not yet\n\nThat is ~~all~~ everything.'}]],
+                            '---\n\n### Last\n\n- [x] done\n- [ ] not yet\n\nThe rest, in order:\n'
+                            '9. Nine\n10. Ten, a line long enough to wrap past the edge of the screen and go on under its text\n'
+                            '11. Eleven\n- after a list\n\nThat is ~~all~~ everything.'}]],
     # A project agent, which Scramjet asks about before it runs (`FILES` writes it).
     'local': [[{'call': 'subagent', 'arguments': {'agent': 'local', 'task': 'Look at the files (TASK-A)',
                                                   'agentScope': 'both'}}], [{'text': 'The local agent is done.'}]],

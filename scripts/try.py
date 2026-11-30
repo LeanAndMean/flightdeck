@@ -164,11 +164,17 @@ MARKDOWN = [
      '<span class="fence">```</span></pre>'),
     ('```\nstill streaming', '<pre class="open"><span class="fence">```</span><code><span class="line">still streaming</span></code>'
      '<span class="fence">```</span></pre>'),
-    ('- a\n- b\n  - c\n- d', '<ul class="tight"><li><p>a</p></li><li><p>b</p><ul class="tight"><li><p>c</p></li></ul></li>'
+    ('- a\n- b\n  - c\n- d', '<ul class="tight"><li><p>a</p></li><li><p>b</p><ul class="tight joined"><li><p>c</p></li></ul></li>'
      '<li><p>d</p></li></ul>'),
-    ('1. one\n  - under\n2. two', '<ol class="tight"><li><p>one</p><ul class="tight"><li><p>under</p></li></ul></li>'
+    ('1. one\n  - under\n2. two', '<ol class="tight"><li><p>one</p><ul class="tight joined"><li><p>under</p></li></ul></li>'
      '<li><p>two</p></li></ol>'),
     ('3. three\n\n4. four', '<ol start="3"><li><p>three</p></li><li><p>four</p></li></ol>'),
+    # An item's text after its number, so from 10 a column further in.
+    ('9. nine\n10. ten\n    - under', '<ol start="9" class="tight"><li><p>nine</p></li><li style="--wider: 1ch;"><p>ten</p>'
+     '<ul class="tight joined"><li><p>under</p></li></ul></li></ol>'),
+    # No blank line the text did not write after a list or between a paragraph and a list.
+    ('Some:\n- a\n# Next\nafter\n\n- b', '<p>Some:</p><ul class="tight joined"><li><p>a</p></li></ul><h1 class="joined">Next</h1>'
+     '<p>after</p><ul class="tight"><li><p>b</p></li></ul>'),
     # A list of another kind after a blank line leaves the first tight.
     ('- a\n- b\n\n1. c', '<ul class="tight"><li><p>a</p></li><li><p>b</p></li></ul><ol class="tight"><li><p>c</p></li></ol>'),
     ('- [ ] todo\n- [x] done', '<ul class="tight"><li class="task"><p>todo</p></li><li class="task done"><p>done</p></li></ul>'),

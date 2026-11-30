@@ -100,13 +100,17 @@ const markdown = (() => {
   function blocks(lines, into, ats) {
     const end = (k) => ats[k] + lines[k].length;
     let i = 0;
+    let previous = null, gap = false;
     while (i < lines.length) {
       const line = lines[i];
       const first = i;
       let match;
       if (blank(line)) {
         i++;
-      } else if ((match = FENCE.exec(line))) {
+        gap = true;
+        continue;
+      }
+      if ((match = FENCE.exec(line))) {
         const fence = match[1];
         const body = [];
         i++;
@@ -163,7 +167,18 @@ const markdown = (() => {
         inline(body.join('\n'), paragraph, false, map);
         into.append(paragraph);
       }
+      const made = into.lastElementChild;
+      if (previous && !gap && !separated(previous, made.localName)) made.classList.add('joined');
+      previous = made.localName;
+      gap = false;
     }
+  }
+
+  // As the full screen's, which shows no blank line the text did not write after a list, or
+  // between a paragraph and a list.
+  function separated(previous, next) {
+    const list = (kind) => kind === 'ul' || kind === 'ol';
+    return !list(previous) && !(previous === 'p' && list(next));
   }
 
   function list(lines, i, into, ats) {
@@ -171,7 +186,8 @@ const markdown = (() => {
     const ordered = /\d/.test(first[2]);
     const marker = first[2].slice(-1);
     const made = node(ordered ? 'ol' : 'ul');
-    if (ordered && parseInt(first[2], 10) !== 1) made.start = parseInt(first[2], 10);
+    let number = parseInt(first[2], 10);
+    if (ordered && number !== 1) made.start = number;
     const listSpan = spans && spans.push([ats[i], ats[i]]) - 1;
     let loose = false;
     const same = (line) => {
@@ -216,6 +232,9 @@ const markdown = (() => {
       span(start, itemEnd);
       if (spans) spans[listSpan][1] = itemEnd;
       const entry = node('li');
+      // As the full screen's, an item's text after its number, so a wider number moves it in.
+      const digits = ordered ? String(number++).length : 1;
+      if (digits > 1) entry.style.setProperty('--wider', digits - 1 + 'ch');
       const task = /^\[([ xX])\][ \t]+/.exec(body[0]);
       if (task) {
         body[0] = body[0].slice(task[0].length);
