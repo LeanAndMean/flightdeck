@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.111.0 — Queued messages under the status line, as the full screen's
+
+### Changed
+
+- A message sent during a turn waits as the full screen's row under the status line, `Steering: …` (Enter) or `Follow-up: …` (Alt+Enter), on one row cut at its end, steering first, where it was a dashed prompt below the conversation; it goes into the conversation where the agent takes it, as before. The full screen's `Alt+Up to edit all queued messages` is left out, as nothing takes queued messages back over ACP.
+
 ## 0.110.11 — An image's description and a backslash's line break as the full screen's
 
 ### Fixed

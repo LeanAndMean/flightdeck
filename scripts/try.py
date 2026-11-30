@@ -753,20 +753,22 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(page.locator('#transcript .banner .heading').first).to_have_text('[Context]')
         expect(page.locator('.tool.completed')).to_be_visible()
         expect(page.locator('#cancel')).to_be_visible()
-        # A message sent meanwhile with Alt+Enter, the full screen's follow-up, waits below the
-        # conversation, also after a reload, and goes in where the agent takes it, when it would
-        # have stopped.
+        # A message sent meanwhile with Alt+Enter, the full screen's follow-up, waits under the
+        # status line as the full screen's row, out of the conversation, also after a reload, and
+        # goes in where the agent takes it, when it would have stopped.
         page.fill('#prompt', 'Also say goodbye')
         page.press('#prompt', 'Alt+Enter')
-        queued = page.locator('.queue .item.user.queued')
-        expect(queued).to_contain_text('Also say goodbye')
-        expect(queued.locator('.queued-note')).to_have_text('Queued: goes in when the agent would stop')
+        queued = page.locator('#queued > div')
+        expect(queued).to_have_text(['Follow-up: Also say goodbye'])
+        expect(page.locator('#transcript')).not_to_contain_text('Also say goodbye')
         page.reload()
-        expect(queued).to_contain_text('Also say goodbye')
+        expect(queued).to_have_text(['Follow-up: Also say goodbye'])
+        tops = page.evaluate("['status', 'queued', 'prompt-form'].map((id) => document.getElementById(id).getBoundingClientRect().top)")
+        assert tops == sorted(tops), tops
         shot(page, 'queued')
         expect(page.locator('#cancel')).to_be_hidden(timeout=30000)
-        expect(page.locator('.queue .item')).to_have_count(0)
-        expect(page.locator('.queued-note')).to_have_count(0)
+        expect(page.locator('#queued')).to_be_hidden()
+        expect(queued).to_have_count(0)
         expect(page.locator('.item.agent').nth(1)).to_contain_text('word by word. This answer')
         expect(page.locator('.item.user').last).to_have_text('Also say goodbye')
         expect(page.locator('.item.agent').last).to_have_text('Goodbye.')

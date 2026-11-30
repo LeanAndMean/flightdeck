@@ -82,6 +82,11 @@ CASES = {
         {'agent': 'reviewer', 'task': 'Look at the files (TASK-A)'},
         {'agent': 'nobody', 'task': 'Read the notes'}]}}], [{'text': 'The chain stopped.'}]],
     'status': [[{'text': 'The notes have four lines.'}]],
+    # A slow reply, stopped with Escape (`cancel`) or given a message meanwhile (`queue`), with `--wait 2`.
+    'cancel': [[{'text': 'The notes have **four lines**, and here is a long account of each, slowly. ' * 6, 'pace': 0.25}]],
+    'queue': [[{'text': 'The notes have **four lines**, and here is a long account of each, slowly. ' * 6, 'pace': 0.25}], [{'text': 'Seen.'}]],
+    'usage': [[{'text': 'The notes have four lines.'}]],
+    'servers': [[{'text': 'The notes have four lines.'}]],
     # A command failing with output on both streams, an edit that matches nothing, a write over a file.
     'errors': [[{'call': 'bash', 'arguments': {'command': 'echo out; echo err >&2; exit 3'}},
                 {'call': 'edit', 'arguments': {'path': 'notes.txt', 'edits': [{'oldText': 'nine', 'newText': '9'}]}},
@@ -127,8 +132,8 @@ SANDBOX = {'grant': {'mode': 'workspace-write'}}
 FILES = {'hunks': {'long.txt': ''.join('line %d\n' % n for n in range(1, 31))},
          'local': {'.scramjet/agents/local.md': trying.REVIEWER.replace('name: reviewer', 'name: local')}}
 
-# What each side sends after the case's prompt, each `--wait` seconds after the last.
-THEN = {'compact': ['/compact'], 'status': ['/status'], 'tree': ['Which is last?', '/tree'], 'command': ['!echo seen', '!!echo unseen']}
+# What each side sends after the case's prompt, each `--wait` seconds after the last: a key as `(KEY,)`.
+THEN = {'compact': ['/compact'], 'status': ['/status'], 'usage': ['/usage'], 'servers': ['/mcp'], 'cancel': [('Escape',)], 'queue': ['Also count the words.'], 'tree': ['Which is last?', '/tree'], 'command': ['!echo seen', '!!echo unseen']}
 
 
 def term_html(text, light):
@@ -229,9 +234,12 @@ def main():
             subprocess.run(['tmux', 'send-keys', '-t', tmux, 'a'], check=True)
             time.sleep(arguments.wait)
         for text in THEN.get(arguments.case, []):
-            subprocess.run(['tmux', 'send-keys', '-t', tmux, '-l', text], check=True)
-            time.sleep(0.3)
-            subprocess.run(['tmux', 'send-keys', '-t', tmux, 'Enter'], check=True)
+            if isinstance(text, tuple):
+                subprocess.run(['tmux', 'send-keys', '-t', tmux, text[0]], check=True)
+            else:
+                subprocess.run(['tmux', 'send-keys', '-t', tmux, '-l', text], check=True)
+                time.sleep(0.3)
+                subprocess.run(['tmux', 'send-keys', '-t', tmux, 'Enter'], check=True)
             time.sleep(arguments.wait)
         capture = ['tmux', 'capture-pane', '-t', tmux, '-p']
         with open(os.path.join(work, 'term.ansi'), 'w') as file:
@@ -260,8 +268,12 @@ def main():
                 page.locator('#ask-buttons button', has_text='all calls').click()
             time.sleep(arguments.wait)
             for text in THEN.get(arguments.case, []):
-                page.fill('#prompt', text)
-                page.click('#send')
+                if isinstance(text, tuple):
+                    page.focus('#prompt')
+                    page.keyboard.press(text[0])
+                else:
+                    page.fill('#prompt', text)
+                    page.click('#send')
                 time.sleep(arguments.wait)
             page.screenshot(path=os.path.join(work, 'page.png'))
             print('shot:', os.path.join(work, 'page.png'))

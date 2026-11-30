@@ -190,8 +190,6 @@ main[hidden] { display: none; }
   linear-gradient(var(--edge), var(--edge)) 1ch calc(100% - 1.35em + var(--rule-y)) / calc(100% - 2ch) 1px no-repeat,
   var(--user); padding: 1.35em 2ch 1.35em 4ch; font-weight: bold; }
 .user::before { content: '\203A'; color: var(--accent); position: absolute; left: 2ch; top: 1.35em; }
-.user.queued { opacity: .75; outline: 1px dashed var(--dim); outline-offset: -1px; }
-.queued-note { color: var(--dim); font-weight: normal; text-indent: 0; margin-bottom: .3em; }
 .thought { color: var(--muted); font-style: italic; }
 .md.thought strong { color: inherit; }
 .hide-thinking .thought > * { display: none; }
@@ -348,6 +346,8 @@ details > summary::-webkit-details-marker { display: none; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); font-size: 1em; }
 #status { padding: 0 1ch; color: var(--dim); min-height: 1.35em; }
 #status .spinner { color: var(--accent); }
+#queued { padding: 0 1ch; color: var(--dim); }
+#queued > div { white-space: pre; overflow: hidden; text-overflow: ellipsis; }
 #watching { padding: .5em 1ch calc(.6em + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); color: var(--dim); }
 /* The message box between two rules after a "> ", as the full screen's editor: the rules in the thinking
    level's color, in the bash-mode color while the message is a `!` command; what it sends with below it. */

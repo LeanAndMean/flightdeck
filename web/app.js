@@ -631,6 +631,7 @@ function apply(s, event) {
       s.view.replaceChildren(...[s.banner, s.earlier].filter(Boolean));
       renderBanner(s, event.watched);
       s.queue.replaceChildren();
+      renderQueued(s);
       s.items.clear();
       s.prompts.clear();
       s.filed = null;
@@ -685,15 +686,28 @@ function apply(s, event) {
   }
 }
 
-// A prompt sent during a turn waits below the conversation until the agent takes it
-// (`queued`, then a `user_message_chunk` naming it in `promptIds`).
+// A prompt sent during a turn is held out of the conversation until the agent takes it
+// (`queued`, then a `user_message_chunk` naming it in `promptIds`), listed under the status line.
 function queued(s, p) {
   const sent = s.prompts.get(p.promptId);
   if (!sent) return;
   sent.node.classList.add('queued');
-  const when = p.queue === 'followUp' ? 'when the agent would stop' : 'at the agent\'s next step';
-  sent.node.prepend(el('div', 'queued-note', 'Queued: goes in ' + when));
+  sent.node.queue = p.queue;
   s.queue.append(sent.node);
+  renderQueued(s);
+}
+
+// As the full screen's rows under its status line: steering first, each on one row, cut at its
+// end. Its `Alt+Up to edit all queued messages` is left out: no call takes them back.
+function renderQueued(s) {
+  if (s.id !== current) return;
+  const nodes = [...s.queue.children];
+  const kinds = [['Steering', nodes.filter((node) => node.queue !== 'followUp')],
+    ['Follow-up', nodes.filter((node) => node.queue === 'followUp')]];
+  const rows = kinds.flatMap(([kind, list]) => list.map((node) =>
+    el('div', '', kind + ': ' + (node.typed ?? node.textContent).replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').trim())));
+  $('queued').replaceChildren(...rows);
+  $('queued').hidden = !rows.length || s.watched !== null || !!s.exited;
 }
 
 // The queued prompts `ids` that the agent took: moved into the conversation, where they went in.
@@ -703,10 +717,10 @@ function taken(s, ids) {
     const sent = s.prompts.get(id);
     if (!sent || !sent.node.classList.contains('queued')) continue;
     sent.node.classList.remove('queued');
-    sent.node.querySelector('.queued-note').remove();
     s.view.append(sent.node);
     any = true;
   }
+  if (any) renderQueued(s);
   return any;
 }
 
@@ -715,6 +729,7 @@ function unqueued(s, event) {
   const sent = s.prompts.get(event.promptId);
   if (!sent || !sent.node.classList.contains('queued')) return;
   sent.node.remove();
+  renderQueued(s);
   s.view.append(el('div', 'item notice', 'Not sent: the turn stopped before the agent took it.'));
   // Live only: a page replaying the history leaves the box as it is.
   if (!s.loading) putBack(s.id, blocks((sent.prompt || []).filter((block) => block.type === 'text')));
@@ -2773,7 +2788,7 @@ async function select(id, keepList) {
   $('home').hidden = true;
   document.body.classList.remove('at-rail', 'machine');
   $('sessions').hidden = true;
-  $('transcript').replaceChildren(s.view, s.queue);
+  $('transcript').replaceChildren(s.view);
   renderList();
   renderControls();
   renderCommands();
@@ -2916,6 +2931,7 @@ function renderControls() {
   $('prompt-form').hidden = watched || !!s.exited;
   $('held').hidden = $('prompt-form').hidden;
   $('watching').hidden = !watched && !s.exited;
+  renderQueued(s);
   if (s.exited && s.reopening) {
     $('watching').replaceChildren('The agent exited. Reopening\u2026');
     $('status').textContent = '';
