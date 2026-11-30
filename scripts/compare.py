@@ -148,6 +148,9 @@ CASES = {
                  {'call': 'read', 'arguments': {'path': 'hang.py'}}],
                 [{'text': 'Done.'}]],
     'refused': [[{'status': 400, 'error': 'This model does not take that many tokens: 250000 asked, 200000 allowed.'}]],
+    # A `!` command's lines too long for a row: cut at the edge, wrapped under their indentation whole.
+    'bang': [[{'text': 'Ready.'}]],
+    'bangall': [[{'text': 'Ready.'}]],
     'command': [[{'text': 'Nothing looks wrong.'}, {'call': 'handoff', 'arguments': {
         'status': 'completed', 'summary': 'Looked.'}}]],
 }
@@ -169,8 +172,11 @@ FILES = {'hunks': {'long.txt': ''.join('line %d\n' % n for n in range(1, 31))},
          'tools': {'long.txt': ''.join('line %d\n' % n for n in range(1, 31))},
          'local': {'.scramjet/agents/local.md': trying.REVIEWER.replace('name: reviewer', 'name: local')}}
 
-# What each side sends after the case's prompt, each `--wait` seconds after the last: a key as `(KEY,)`.
-THEN = {'compact': ['/compact'], 'status': ['/status'], 'usage': ['/usage'], 'servers': ['/mcp'], 'cancel': [('Escape',)], 'queue': ['Also count the words.'], 'tree': ['Which is last?', '/tree'], 'command': ['!echo seen', '!!echo unseen']}
+# What each side sends after the case's prompt, each `--wait` seconds after the last: a key as `(KEY,)`,
+# or `(TMUX, PLAYWRIGHT)` where their names differ.
+THEN = {'compact': ['/compact'], 'status': ['/status'], 'usage': ['/usage'], 'servers': ['/mcp'], 'cancel': [('Escape',)], 'queue': ['Also count the words.'], 'tree': ['Which is last?', '/tree'], 'command': ['!echo seen', '!!echo unseen'],
+        'bang': ["!printf '%s\\n    %s\\n\\t%s\\nshort\\n' \"$(seq -s ' ' 1 60)\" \"an indented line $(seq -s ' ' 1 40)\" 'a tabbed line that goes on and on past the edge of the screen'; exit 2"]}
+THEN['bangall'] = THEN['bang'] + [('C-o', 'Control+o')]
 
 
 def term_html(text, light):
@@ -307,7 +313,7 @@ def main():
             for text in THEN.get(arguments.case, []):
                 if isinstance(text, tuple):
                     page.focus('#prompt')
-                    page.keyboard.press(text[0])
+                    page.keyboard.press(text[-1])
                 else:
                     page.fill('#prompt', text)
                     page.click('#send')

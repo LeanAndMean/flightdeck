@@ -323,6 +323,10 @@ details > summary::-webkit-details-marker { display: none; }
 .shell .output { margin: 0; color: var(--muted); }
 .shell .output:not(:empty) { margin-top: 1.35em; }
 .shell .output .more { min-height: 0; font: inherit; color: var(--dim); }
+.shell .output .row, .shell .output .hung { display: block; min-height: 1lh; }
+.shell .output .clip { white-space: pre; overflow: hidden; text-overflow: ellipsis; margin-right: 1ch; }
+.shell .output .hung { margin-right: 1ch; }
+.shell .output .line { display: block; min-height: 1lh; padding-left: var(--hang, 0); text-indent: calc(-1 * var(--hang, 0)); }
 .shell .ended.failed { color: var(--bad); }
 .shell .ended.cancelled { color: var(--warn); }
 /* Scramjet's panels look, where the user's `look` is it: bands padded a row above and below, no

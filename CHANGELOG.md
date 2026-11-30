@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.111.8 — A `!` command's long lines cut at the edge, as the full screen's
+
+### Fixed
+
+- A `!` command's output lines too wide for its block are cut at the edge with `…`, as the full screen's until Ctrl+O, where they wrapped; Ctrl+O, or a click on a cut line, shows them whole, wrapped under their indentation, and a tab takes four columns.
+
 ## 0.111.7 — A call's output wraps under its indentation, as the full screen's
 
 ### Fixed

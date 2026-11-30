@@ -1342,13 +1342,20 @@ function shellShown(text, failed) {
   return failed && at >= 0 ? trimmed.slice(0, at) + '\n' + trimmed.slice(at + 2) : trimmed;
 }
 
-// A `!` command's output as the full screen's block shows it before Ctrl+O: its last lines.
+// A `!` command's output as the full screen's block shows it before Ctrl+O: its last lines, each
+// cut at the edge with `…`; whole, wrapped under their indentation.
 const COMMAND_LINES = 20;
 
 function commandOutput(node, output, text, ended) {
   node.redraw = () => commandOutput(node, output, text, ended);
-  const lines = text ? text.split('\n') : [];
-  const more = node.dataset.whole || wholeOutput ? 0 : Math.max(0, lines.length - COMMAND_LINES);
+  const lines = text ? text.replace(/\t/g, '    ').split('\n') : [];
+  const whole = node.dataset.whole || wholeOutput;
+  node.hangs = whole && lines.some((line) => outputIndent(line, Infinity) > 0);
+  if (node.hangs && !node.measured) {
+    node.measured = true;
+    outputColumns.observe(node.firstChild);
+  }
+  const more = whole ? 0 : Math.max(0, lines.length - COMMAND_LINES);
   const status = [];
   if (more) {
     const note = el('button', 'link more', '\u2026 ' + more + ' earlier lines, show all');
@@ -1361,9 +1368,21 @@ function commandOutput(node, output, text, ended) {
     status.push(note);
   }
   if (ended) status.push(ended);
-  const shown = lines.length ? [lines.slice(more).join('\n')] : [];
-  status.forEach((part, index) => shown.push(index ? '\n' : shown.length ? '\n\n' : '', part));
+  const shown = !lines.length ? [] : whole ? hung([lines.join('\n')], node.columns + 1)
+    : lines.slice(more).map((line) => el('span', 'row clip', line));
+  if (shown.length && status.length) shown.push(el('span', 'row'));
+  for (const part of status) {
+    const row = el('span', 'row');
+    row.append(part);
+    shown.push(row);
+  }
   output.replaceChildren(...shown);
+  output.onclick = whole ? null : (event) => {
+    const row = event.target.closest('.clip');
+    if (!row || row.scrollWidth <= row.clientWidth || !getSelection().isCollapsed) return;
+    node.dataset.whole = '1';
+    commandOutput(node, output, text, ended);
+  };
 }
 
 // As the full screen shows a file `read` or `write` did: its text in the language of the file's

@@ -1262,10 +1262,22 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('.item.agent').last).to_contain_text('Counted once more.')
         expect(other.locator('#usage')).to_contain_text('/200k')
         # `!` commands: one the model sees, one it does not, one stopped; then /compact.
-        other.fill('#prompt', '!echo from the page')
+        bang_long = 'from the page ' + ' '.join(map(str, range(1, 201)))
+        other.fill('#prompt', '!echo ' + bang_long)
         other.click('#send')
-        expect(other.locator('.item.shell').last.locator('.command')).to_have_text('$ echo from the page')
-        expect(other.locator('.item.shell').last.locator('.output')).to_have_text('from the page')
+        expect(other.locator('.item.shell').last.locator('.command')).to_have_text('$ echo ' + bang_long)
+        expect(other.locator('.item.shell').last.locator('.output')).to_contain_text('from the page')
+        # As the full screen's before Ctrl+O, a line too long is cut at the edge; a click shows it whole.
+        def bang_cut(shell):
+            rows = shell.locator('.output .clip')
+            expect(rows).to_have_text([bang_long])
+            assert rows.evaluate('(row) => row.scrollWidth > row.clientWidth'), 'not cut'
+            rows.click()
+            expect(shell.locator('.output .clip')).to_have_count(0)
+            assert shell.locator('.output').evaluate('(o) => o.offsetHeight') > 3 * rows_height(shell), 'not whole'
+        def rows_height(shell):
+            return shell.locator('.command').evaluate('(c) => parseFloat(getComputedStyle(c).lineHeight)')
+        bang_cut(other.locator('.item.shell').last)
         # As the full screen's, a `!` command's end waits for the user, as a turn's does.
         expect(other.locator('#status')).to_have_text(re.compile(r'^Waiting for you( \d+s)?$'))
         other.fill('#prompt', '!!echo kept from the model')
@@ -1299,8 +1311,8 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.click('#refresh')
         other.click('#saved li.session')
         shells = other.locator('.item.shell')
-        expect(shells.locator('.command')).to_have_text(['$ echo from the page', '$ echo kept from the model', '$ sleep 30'])
-        expect(shells.nth(0).locator('.output')).to_have_text('from the page')
+        expect(shells.locator('.command')).to_have_text(['$ echo ' + bang_long, '$ echo kept from the model', '$ sleep 30'])
+        bang_cut(shells.nth(0))
         expect(other.locator('.item.shell.excluded .output')).to_have_text('kept from the model')
         bang_lines_colored()
         expect(shells.nth(2).locator('.ended.cancelled')).to_have_text('(cancelled)')
