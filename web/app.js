@@ -443,15 +443,112 @@ function contextName(path, cwd) {
   return inHome === null ? path : '~' + path.slice(homeDir.replace(/[\\/]+$/, '').length);
 }
 
-// The full screen's `header` banner: the name and version, the keys, the context files, the
-// command sets, Claude Code's commands and the skills. A watched session's context files are not told.
+// A path as the full screen's `shortened` shows it: `~` for the home directory.
+function homeShortened(path) {
+  const home = homeDir && homeDir.replace(/[\\/]+$/, '');
+  return home && path.startsWith(home) && /^([\\/]|$)/.test(path.slice(home.length)) ? '~' + path.slice(home.length) : path;
+}
+
+// The model as the session's banner says it when it opens (`interactive.rs`'s `model_line`).
+function openingModel(s) {
+  const models = option(s, 'model');
+  if (!models) return null;
+  const levels = option(s, 'thought_level');
+  const level = levels && choices(levels).length > 1 && levels.currentValue !== 'default' ? levels.currentValue : null;
+  return modelText(models) + (level ? ' \u00B7 thinking ' + (level === 'none' ? 'off' : level) : '');
+}
+
+// A flowing list, as the full screen's banner breaks one between its names.
+function flowList(names, separator) {
+  const flow = el('div');
+  flow.style.setProperty('--sep', separator.length + 'ch');
+  names.forEach((name, i) => {
+    const item = el('span', 'listed');
+    if (i) item.append(el('span', 'separator', separator));
+    item.append(name);
+    flow.append(item);
+  });
+  return flow;
+}
+
+// Scramjet's logo (`banner.rs`'s `LOGO`), its red "RS" past the `t`'s foot on the last row.
+const LOGO = [
+  '                                        \u2584',
+  ' \u2584\u2584\u2584\u2584\u2584\u2584  \u2584\u2584\u2584\u2584\u2584\u2596 \u2597\u2584\u2584\u2584\u2596\u2597\u2584\u2584\u2584\u2584\u2584\u2596  \u2584\u2584\u2584\u2584\u2584\u2584\u2584\u2596  \u2584  \u2584\u2584\u2584\u2584\u2584  \u2588\u2584\u2584\u2584\u2584\u2596',
+  '\u259d\u2599\u2584\u2584\u2584\u2584\u2596 \u2590\u258c      \u2588     \u2584\u2584\u2584\u2584\u2584\u2588 \u2590\u258c  \u2588   \u2588  \u2588 \u2590\u2599\u2584\u2584\u2584\u259f\u258c \u2588',
+  '\u2584\u2584\u2584\u2584\u2584\u2584\u259b \u259d\u2599\u2584\u2584\u2584\u2584\u2596 \u2588    \u259d\u2599\u2584\u2584\u2584\u2584\u259b \u2590\u258c  \u2588   \u2588  \u2588 \u259d\u2599\u2584\u2584\u2584\u2584\u2596 \u259c\u2584\u2584\u2584\u2596',
+  '                                    \u2584\u2584\u2584\u2584\u259b',
+];
+
+// The full screen's banner as the user's `banner` setting picks it (`banner.rs`), `header` when
+// not told, as Scramjet's settings default it: `plain`'s two lines; `header`'s name and version,
+// keys, context files, command sets, Claude Code's commands and skills; `card`'s box of the model,
+// project, context files and what was loaded (but the agents, which `scramjet acp` does not count);
+// `logo`'s logo with the version, model and project beside it, under it below 90 columns, the name
+// alone for it below 57. The keys are the page's own. A watched session's context files are not told.
 function renderBanner(s, watched) {
   if (!s.banner) return;
   if (watched !== undefined) s.banner.dataset.watched = watched ? 'yes' : '';
-  const name = el('div');
-  name.append(el('b', 'name', (agentInfo && agentInfo.name) || 'scramjet'));
-  if (agentInfo && agentInfo.version) name.append(' ', el('span', 'version', 'v' + agentInfo.version));
-  const rows = [name];
+  if (s.openingModel === undefined && s.configOptions.length) s.openingModel = openingModel(s);
+  const form = ['plain', 'card', 'logo'].includes(display && display.banner) ? display.banner : 'header';
+  s.banner.dataset.form = form;
+  const agentName = (agentInfo && agentInfo.name) || 'scramjet';
+  const version = agentInfo && agentInfo.version ? 'v' + agentInfo.version : '';
+  if (form === 'plain') {
+    const first = [agentName, s.openingModel, s.cwd].filter(Boolean).join(' \u00B7 ');
+    s.banner.replaceChildren(el('div', 'said', first + (s.file ? '\nsession ' + s.file : '')));
+    return;
+  }
+  const name = el('div', 'named');
+  name.append(el('b', 'name', agentName));
+  if (version) name.append(' ', el('span', 'version', version));
+  const rows = [];
+  const sets = new Set();
+  const skills = [];
+  const claude = [];
+  let commands = 0;
+  for (const command of s.commands) {
+    const [first, rest] = command.name.split(/:(.*)/s);
+    if (rest === undefined) continue;
+    if (first === 'skill') skills.push(rest);
+    // Scramjet names Claude Code's own commands `claude:…`; its banner lists them apart.
+    else if (first === 'claude') claude.push('/' + command.name);
+    else sets.add(first);
+    if (first !== 'skill') commands++;
+  }
+  const context = (s.contextFiles || []).map((path) => contextName(path, s.cwd));
+  if (form === 'card') {
+    const card = el('fieldset', 'card');
+    const legend = el('legend');
+    legend.append(el('b', 'name', agentName), ...(version ? [' ', el('span', 'version', version)] : []));
+    card.append(legend);
+    const count = (n, what) => n + ' ' + what + (n === 1 ? '' : 's');
+    const loaded = [[sets.size, 'command set'], [commands, 'command'], [skills.length, 'skill']]
+      .filter(([n]) => n > 0).map(([n, what]) => count(n, what));
+    const fields = [['model', [s.openingModel], ''], ['project', [homeShortened(s.cwd)], ''],
+      ['context', context, ', '], ['loaded', loaded, ' \u00B7 ']];
+    for (const [label, values, separator] of fields) {
+      if (!values.filter(Boolean).length) continue;
+      const value = el('div', 'value');
+      value.append(flowList(values, separator));
+      card.append(el('span', 'label', label), value);
+    }
+    rows.push(card);
+  } else if (form === 'logo') {
+    const logo = el('div', 'logo');
+    const art = el('div', 'art');
+    LOGO.forEach((row, i) => {
+      const line = el('div', null, row);
+      if (i === LOGO.length - 1) line.append(' '.repeat(55 - row.length), el('b', 'mark', 'RS'));
+      art.append(line);
+    });
+    const said = el('div', 'said');
+    said.append(el('div', 'version', version), el('div', null, s.openingModel || ''), el('div', 'project', homeShortened(s.cwd)));
+    logo.append(art, name, said);
+    rows.push(logo);
+  } else {
+    rows.push(name);
+  }
   if (!s.banner.dataset.watched) {
     const keys = el('div', 'keys');
     [['/', 'commands'], ['!', 'bash'], ['@', 'files']].forEach(([key, action], i) => {
@@ -460,30 +557,13 @@ function renderBanner(s, watched) {
     });
     rows.push(keys);
   }
-  const sets = new Set();
-  const skills = [];
-  const claude = [];
-  for (const command of s.commands) {
-    const [first, rest] = command.name.split(/:(.*)/s);
-    if (rest === undefined) continue;
-    if (first === 'skill') skills.push(rest);
-    // Scramjet names Claude Code's own commands `claude:…`; its banner lists them apart.
-    else if (first === 'claude') claude.push('/' + command.name);
-    else sets.add(first);
-  }
-  const context = (s.contextFiles || []).map((path) => contextName(path, s.cwd));
-  for (const [heading, names] of [['Context', context], ['Command sets', [...sets]], ['Commands', claude], ['Skills', skills]]) {
-    if (!names.length) continue;
-    const list = el('div', 'list');
-    const flow = el('div');
-    names.forEach((name, i) => {
-      const item = el('span', 'listed');
-      if (i) item.append(el('span', 'separator', ', '));
-      item.append(name);
-      flow.append(item);
-    });
-    list.append(flow);
-    rows.push(el('div', 'heading', '[' + heading + ']'), list);
+  if (form === 'header') {
+    for (const [heading, names] of [['Context', context], ['Command sets', [...sets]], ['Commands', claude], ['Skills', skills]]) {
+      if (!names.length) continue;
+      const list = el('div', 'list');
+      list.append(flowList(names, ', '));
+      rows.push(el('div', 'heading', '[' + heading + ']'), list);
+    }
   }
   s.banner.replaceChildren(...rows);
 }
@@ -673,6 +753,10 @@ function apply(s, event) {
       s.banner = el('div', 'item banner');
       s.earlier = event.saved ? el('div', 'earlier-sessions') : null;
       s.view.replaceChildren(...[s.banner, s.earlier].filter(Boolean));
+      s.openingModel = undefined;
+      if (event.configOptions) s.configOptions = event.configOptions;
+      if (event.path) s.file = event.path;
+      if (Array.isArray(event.contextFiles)) s.contextFiles = event.contextFiles;
       renderBanner(s, event.watched);
       s.queue.replaceChildren();
       renderQueued(s);
@@ -684,11 +768,6 @@ function apply(s, event) {
         readFiled(s);
         readEarlier(s);
       }
-      if (event.configOptions) s.configOptions = event.configOptions;
-      if (Array.isArray(event.contextFiles)) {
-        s.contextFiles = event.contextFiles;
-        renderBanner(s);
-      }
       break;
     case 'loaded':
       forgetReplies(s);
@@ -696,10 +775,9 @@ function apply(s, event) {
       // Sent only once its context is known: until then the full screen's `?`, the window unsent.
       if (!s.usage) s.usage = {used: null, size: null, cost: 0};
       if (event.configOptions) s.configOptions = event.configOptions;
-      if (Array.isArray(event.contextFiles)) {
-        s.contextFiles = event.contextFiles;
-        renderBanner(s);
-      }
+      if (event.path) s.file = event.path;
+      if (Array.isArray(event.contextFiles)) s.contextFiles = event.contextFiles;
+      renderBanner(s);
       break;
     case 'prompt': {
       begun(s);
@@ -6634,7 +6712,9 @@ function showThinking() {
 function displayed(settings) {
   const reads = (d) => d && d.markdown && d.markdown.toolDisplay;
   const redraw = reads(settings) !== reads(display);
+  const banner = (settings && settings.banner) !== (display && display.banner);
   display = settings || null;
+  if (banner) for (const s of sessions.values()) renderBanner(s);
   showThinking();
   showBottom();
   // The full screen's `look`: `panels` as it draws it, every other as the default `tinted`.

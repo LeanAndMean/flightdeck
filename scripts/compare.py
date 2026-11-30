@@ -248,6 +248,9 @@ def main():
     parser.add_argument('--phone', action='store_true', help="a phone's width: 48 columns, and a 390-pixel touch screen")
     parser.add_argument('--light', action='store_true', help='Scramjet\'s `scramjet-light` theme and a light page')
     parser.add_argument('--bottom', help="the `bottom` setting both sides draw, as the settings file gives it")
+    parser.add_argument('--banner', help="the `banner` setting both sides draw, as the settings file gives it")
+    parser.add_argument('--rows', type=int, default=40, help="the terminal's rows")
+    parser.add_argument('--top', action='store_true', help="the page's conversation from its start, where the banner is")
     parser.add_argument('case', choices=sorted(CASES))
     arguments = parser.parse_args()
     prompt = PROMPT.get(arguments.case, 'Go %s')
@@ -266,6 +269,8 @@ def main():
         settings['theme'] = 'scramjet-light'
     if arguments.bottom:
         settings['bottom'] = arguments.bottom
+    if arguments.banner:
+        settings['banner'] = arguments.banner
     settings['sandbox'] = dict(settings.get('sandbox', {}), **SANDBOX.get(arguments.case, {}))
     with open(path, 'w') as file:
         json.dump(settings, file)
@@ -281,7 +286,7 @@ def main():
     pristine = os.path.join(work, 'pristine')
     shutil.copytree(project, pristine)
     tmux = 'flightdeck-compare-%d' % os.getpid()
-    subprocess.run(['tmux', 'new-session', '-d', '-s', tmux, '-x', '48' if arguments.phone else '110', '-y', '40', '-c', project, command], check=True)
+    subprocess.run(['tmux', 'new-session', '-d', '-s', tmux, '-x', '48' if arguments.phone else '110', '-y', str(arguments.rows), '-c', project, command], check=True)
     try:
         time.sleep(3)
         subprocess.run(['tmux', 'send-keys', '-t', tmux, '-l', prompt % 'COMPARE-TERMINAL'], check=True)
@@ -340,6 +345,8 @@ def main():
                 page.focus('#prompt')
                 page.keyboard.type(TYPED[arguments.case])
                 time.sleep(1)
+            if arguments.top:
+                page.evaluate("document.querySelector('#transcript .banner').scrollIntoView()")
             page.screenshot(path=os.path.join(work, 'page.png'))
             print('shot:', os.path.join(work, 'page.png'))
             with open(os.path.join(work, 'term.ansi')) as file:

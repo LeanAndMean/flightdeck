@@ -457,7 +457,8 @@ impl Agent {
                 self.opened(id, &cwd, None);
                 let opened = json!({"kind": "opened", "sessionId": id, "cwd": cwd,
                     "configOptions": result["configOptions"],
-                    "contextFiles": result["_meta"][META]["contextFiles"]});
+                    "contextFiles": result["_meta"][META]["contextFiles"],
+                    "path": result["_meta"][META]["path"]});
                 self.publish(opened, true);
             }
             let _ = sender.send(message);

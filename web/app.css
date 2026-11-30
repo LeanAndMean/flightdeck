@@ -289,17 +289,40 @@ details > summary::-webkit-details-marker { display: none; }
 .session-info .label { color: var(--muted); }
 .session-info .bar { color: var(--accent); }
 .session-info .warning { color: var(--warn); }
-/* The full screen's header banner, in its colors. */
+/* The full screen's banners, in its colors. */
 .banner .name { color: var(--accent); }
-.banner .version, .banner .key, .banner .list { color: var(--dim); }
+.banner .version, .banner .key, .banner .list, .banner .card .label { color: var(--dim); }
 .banner .keys { color: var(--muted); }
 .banner .heading { color: var(--heading); margin-top: 1.35em; }
-/* As the full screen's rows: a name never broken, and the `, ` that would start a row clipped. */
-.banner .list { margin-left: 2ch; overflow: hidden; }
-.banner .list > div { display: flex; flex-wrap: wrap; margin-left: -2ch; }
+.banner .said { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* As the full screen's rows: a name never broken, and the separator that would start a row clipped. */
+.banner .list { margin-left: 2ch; }
+.banner .list, .banner .value { overflow: hidden; min-width: 0; }
+.banner .list > div, .banner .value > div { display: flex; flex-wrap: wrap; margin-left: calc(-1 * var(--sep)); }
 /* A name wider than the row is cut with `…` at its edge, as the full screen cuts the row. */
-.banner .list .listed { white-space: pre; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.banner .list .listed:first-child { margin-left: 2ch; }
+.banner .listed { white-space: pre; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.banner .listed:first-child { margin-left: var(--sep); }
+/* `card`: the name and version on the box's top border, each label's value beside it. */
+.banner .card { display: inline-grid; grid-template-columns: max-content minmax(0, max-content); column-gap: 2ch;
+  margin: 0; padding: 0 1ch; border: 1px solid var(--line); min-width: 0; max-width: 100%; box-sizing: border-box; }
+.banner .card legend { padding: 0 1ch; margin-left: -.5ch; }
+/* `logo`: the version, model and project beside it from 90 columns, from its second row; under it
+   below that; the name and version alone for it below 57. */
+.item.banner[data-form=logo] { container-type: inline-size; }
+.banner .logo .art { white-space: pre; color: var(--accent); }
+.banner .logo .mark { color: var(--bad); font-style: italic; }
+.banner .logo .named { display: none; }
+.banner .logo .said > div { white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+.banner .logo .project { color: var(--muted); }
+.banner .logo + .keys { margin-top: 1.35em; }
+@container (width >= 90ch) {
+  .banner .logo { display: grid; grid-template-columns: 57ch minmax(0, 1fr); column-gap: 3ch; }
+  .banner .logo .said { padding-top: 1.35em; }
+}
+@container (width < 57ch) {
+  .banner .logo .art, .banner .logo .said .version { display: none; }
+  .banner .logo .named { display: block; }
+}
 .notice.warning, .notice.error { color: var(--warn); }
 .compaction, .sent { background: var(--custom); color: var(--fg); --edge: var(--accent); }
 .compaction .top, .sent .top { display: flex; gap: 1ch; }

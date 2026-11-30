@@ -467,7 +467,7 @@ async fn replay(agent: &Arc<Agent>, id: &str) -> Result<(), Value> {
     let params = json!({"sessionId": id, "cwd": cwd, "mcpServers": []});
     let result = agent.request("session/load", params).await?;
     let loaded = json!({"kind": "loaded", "sessionId": id, "configOptions": result["configOptions"],
-            "contextFiles": result["_meta"][META]["contextFiles"]});
+            "contextFiles": result["_meta"][META]["contextFiles"], "path": result["_meta"][META]["path"]});
     agent.publish(loaded, false);
     Ok(())
 }
@@ -637,7 +637,8 @@ async fn rpc(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
                 agent.loaded(&session, cwd, body["title"].as_str().map(str::to_owned));
                 let loaded = json!({"kind": "loaded", "sessionId": session,
                     "configOptions": result["configOptions"],
-                    "contextFiles": result["_meta"][META]["contextFiles"]});
+                    "contextFiles": result["_meta"][META]["contextFiles"],
+                    "path": result["_meta"][META]["path"]});
                 agent.publish(loaded, false);
             }
             WATCH => {

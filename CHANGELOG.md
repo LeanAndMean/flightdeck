@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.115.0 — The opening banner the user's `banner` setting picks
+
+### Added
+
+- A session opens with the banner the user's `banner` setting picks, as the full screen does, and redraws it when the setting changes: `plain`'s two lines (the model and project, then the session's file), `header`'s as before, `card`'s box of the model, project, context files and what was loaded, and `logo`'s logo with the version, model and project beside it (under it below 90 columns, the name alone below 57). The keys stay the page's own; the card counts no agents, which `scramjet acp` does not tell.
+
 ## 0.114.3 — A quoted output line's border repeated on its later rows
 
 ### Fixed

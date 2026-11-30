@@ -1123,8 +1123,30 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
             json.dump(dict(settings, look='cards'), file)
         expect(other.locator('body')).to_have_attribute('data-look', 'tinted')
         assert before('.item.agent') != 'none', 'tinted: a mark before a reply'
+        # The full screen's other banners, followed as the setting changes (`header` when not set).
+        banner = other.locator('#transcript .item.banner')
+        for name in ('plain', 'card', 'logo'):
+            with open(settings_path, 'w') as file:
+                json.dump(dict(settings, banner=name), file)
+            expect(banner).to_have_attribute('data-form', name)
+            banner.evaluate('n => n.scrollIntoView()')
+            if name == 'plain':
+                said = banner.locator('.said').evaluate('n => n.textContent')
+                assert re.fullmatch(r'scramjet \u00b7 \S+ \u00b7 /\S+\nsession /\S+\.jsonl', said), said
+            elif name == 'card':
+                expect(banner.locator('legend')).to_have_text(re.compile(r'^scramjet v\d+\.\d+\.\d+$'))
+                expect(banner.locator('.card .label')).to_have_text(['model', 'project', 'context', 'loaded'])
+                expect(banner.locator('.card .value').last).to_contain_text('1 command set')
+            else:
+                expect(banner.locator('.art')).to_be_visible()
+                expect(banner.locator('.mark')).to_have_text('RS')
+                expect(banner.locator('.said .version')).to_have_text(re.compile(r'^v\d+\.\d+\.\d+$'))
+            expect(banner.locator('.heading')).to_have_count(0)
+            shot(other, 'banner-' + name)
         with open(settings_path, 'w') as file:
             json.dump(settings, file)
+        expect(banner).to_have_attribute('data-form', 'header')
+        expect(banner.locator('.heading').first).to_have_text('[Context]')
         document = other.locator('.tool.completed').nth(4)
         expect(document.locator('.output .md h1')).to_have_text('Title')
         written = other.locator('.tool.completed').nth(2)
