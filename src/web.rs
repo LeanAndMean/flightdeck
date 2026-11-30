@@ -72,6 +72,7 @@ pub fn router(app: Arc<App>) -> Router {
         )
         .route("/api/answer", post(answer))
         .route("/api/highlight", post(highlight))
+        .route("/api/paths", post(paths))
         .route("/m/{name}/api/{*rest}", get(relay).post(relay))
         .layer(middleware::from_fn_with_state(app.clone(), guard))
         .with_state(app)
@@ -701,6 +702,20 @@ async fn highlight(Json(body): Json<Value>) -> Response {
     match spans {
         Ok(spans) => Json(json!({"spans": spans})).into_response(),
         Err(_) => refused(StatusCode::INTERNAL_SERVER_ERROR, "Highlighting failed"),
+    }
+}
+
+/// A directory's entries for the message box's Tab, `crate::paths::entries`'s, in the session's
+/// folder `cwd`.
+async fn paths(Json(body): Json<Value>) -> Response {
+    let text = |key: &str| body[key].as_str().unwrap_or("").to_owned();
+    let (cwd, directory, name) = (text("cwd"), text("directory"), text("name"));
+    let found = tokio::task::spawn_blocking(move || {
+        crate::paths::entries(std::path::Path::new(&cwd), &directory, &name)
+    });
+    match found.await {
+        Ok(entries) => Json(json!({"entries": entries.unwrap_or_default()})).into_response(),
+        Err(_) => refused(StatusCode::INTERNAL_SERVER_ERROR, "Listing failed"),
     }
 }
 

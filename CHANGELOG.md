@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.114.0 — Tab completes a path, as the full screen's
+
+### Added
+
+- Tab in the message box completes the word before the cursor as a path, as the full screen's: the entries of the directory it names (in the session's folder, `~/` for home, or absolute) starting with the rest ignoring case, directories first; a single one put in at once, several listed under the box, the list following the word as it is typed. A path with a space is quoted, and one is completed inside a quote left open. The session's machine lists the directory (`POST /api/paths`). Tab in an empty box still leaves it, as the browser's.
+
 ## 0.113.0 — A built-in's argument completed, as the full screen's
 
 ### Added

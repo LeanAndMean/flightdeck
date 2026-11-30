@@ -1,5 +1,6 @@
 mod agent;
 mod highlight;
+mod paths;
 mod peers;
 mod place;
 mod pull;

@@ -4080,6 +4080,7 @@ $('prompt-form').onsubmit = async (event) => {
   if (sessions.get(current)) sessions.get(current).handed = null;
   renderControls();
   browsing = null;
+  paths.list = null;
   $('prompt').value = '';
   attached = [];
   renderCommands();
@@ -5965,8 +5966,60 @@ function offered() {
   const argument = s ? argumentList(s) : [];
   if (argument.length) return {kind: 'argument', items: argument};
   const m = mention();
+  if (!m) {
+    const word = paths.list && pathWord();
+    const list = paths.list;
+    if (word && list.session === current && word.start === list.start && $('prompt').value.slice(0, list.start) === list.prefix) {
+      return {kind: 'path', items: list.items, mention: {start: list.start, end: word.end, quoted: word.quoted}};
+    }
+  }
   if (!s || !m || mentionKey(s, m) !== files.key) return {kind: 'file', items: []};
   return {kind: 'file', items: files.entries, mention: m};
+}
+
+// The word before the cursor as the full screen's Tab completes it as a path (`completion.rs`'s
+// `path`): what follows the line's last space, tab, quote or `=`, or a quote left open where a
+// word starts; `shown` its directory as typed (`~` for home), `name` the rest.
+function pathWord() {
+  const area = $('prompt');
+  if (area.selectionStart !== area.selectionEnd) return null;
+  const before = area.value.slice(0, area.selectionStart);
+  const lineStart = before.lastIndexOf('\n') + 1;
+  const line = before.slice(lineStart);
+  let quote = (line.split('"').length - 1) % 2 === 1 ? line.lastIndexOf('"') : -1;
+  if (quote > 0 && !/[ \t"'=]/.test(line[quote - 1])) quote = -1;
+  const start = lineStart + (quote >= 0 ? quote : Math.max(...[' ', '\t', '"', "'", '='].map((c) => line.lastIndexOf(c))) + 1);
+  const word = before.slice(start + (quote >= 0 ? 1 : 0));
+  const slash = word.lastIndexOf('/');
+  const [shown, name] = slash >= 0 ? [word.slice(0, slash + 1), word.slice(slash + 1)]
+    : word === '~' ? ['~/', ''] : ['', word];
+  return {start, end: before.length, quoted: quote >= 0, shown, name};
+}
+
+// The list a Tab opened for a path, asked of the session's machine, and followed as the same
+// word is typed; Tab with a single entry puts it in at once, as the full screen's.
+const paths = {asked: 0, list: null};
+
+function askPaths(tab) {
+  const area = $('prompt'), s = sessions.get(current), word = pathWord();
+  if (!s || !s.cwd || !word) {
+    paths.list = null;
+    return;
+  }
+  const asked = ++paths.asked, text = area.value, cursor = area.selectionStart;
+  api('paths', {cwd: s.cwd, directory: word.shown, name: word.name}).then((result) => {
+    if (asked !== paths.asked || current !== s.id || area.value !== text || area.selectionStart !== cursor) return;
+    const items = (result.entries || []).map((entry) => {
+      const label = entry.name + (entry.directory ? '/' : '');
+      const value = word.shown + label;
+      return {value: word.quoted || value.includes(' ') ? '"' + value + '"' : value, label, description: ''};
+    });
+    paths.list = items.length ? {session: s.id, start: word.start, prefix: text.slice(0, word.start), items} : null;
+    chosen = 0;
+    shut = null;
+    if (tab && items.length === 1) return pick(offered(), items[0], false);
+    renderCommands();
+  }, () => {});
 }
 
 // As the full screen draws the list under the prompt (`completion.rs`'s `rows`): at most five
@@ -5985,7 +6038,7 @@ function renderCommands() {
   if (list.hidden) return list.replaceChildren();
   const label = (entry) => found.kind === 'command' ? '/' + entry.name : entry.label;
   const description = (entry) => found.kind === 'command' ? entry.description
-    : found.kind === 'argument' ? entry.description : entry.path;
+    : found.kind === 'file' ? entry.path : entry.description;
   const column = found.kind === 'command'
     ? Math.min(32, Math.max(12, Math.max(...items.map((entry) => [...label(entry)].length)) + 2)) : 32;
   const width = Math.floor(list.clientWidth / cellWidth(list)) - 1;
@@ -6044,10 +6097,11 @@ function pick(found, entry, send) {
     const closed = entry.value.endsWith('"');
     let end = m.end;
     if (closed && m.quoted && text[end] === '"') end += 1;
-    const inserted = entry.value + (directory ? '' : ' ');
+    const inserted = entry.value + (directory || found.kind === 'path' ? '' : ' ');
     putPrompt(inserted, m.start, end);
     const cursor = m.start + inserted.length - (directory && closed ? 1 : 0);
     area.setSelectionRange(cursor, cursor);
+    paths.list = null;
   }
   area.focus();
   chosen = 0;
@@ -6066,6 +6120,11 @@ $('prompt').oninput = (event) => {
   }
   chosen = 0;
   lookFiles();
+  if (paths.list) {
+    const word = pathWord();
+    if (!word || word.start !== paths.list.start || mention()) paths.list = null;
+    else askPaths(false);
+  }
   const found = offered();
   if (found.kind === 'argument') chosen = found.items.best;
   renderCommands();
@@ -6267,14 +6326,19 @@ $('prompt').onkeydown = (event) => {
     if (event.key === 'Tab' && event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
       event.preventDefault();
       cycleLevel();
-    } else if (event.key === 'Tab' && !event.altKey && !event.ctrlKey && !event.metaKey && shut === $('prompt').value) {
-      // As the full screen's, Tab opens the list again.
+    } else if (event.key === 'Tab' && !event.altKey && !event.ctrlKey && !event.metaKey) {
+      // As the full screen's, Tab opens the list again, else lists the paths the word names; an
+      // empty box's Tab leaves the box, as the browser's.
+      const again = shut === $('prompt').value && offered();
       shut = null;
-      const again = offered();
-      if (!again.items.length) return;
-      event.preventDefault();
-      chosen = again.kind === 'argument' ? again.items.best : 0;
-      renderCommands();
+      if (again && again.items.length) {
+        event.preventDefault();
+        chosen = again.kind === 'argument' ? again.items.best : 0;
+        renderCommands();
+      } else if ($('prompt').value) {
+        event.preventDefault();
+        if (!mention()) askPaths(true);
+      }
     }
     return;
   }
