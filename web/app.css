@@ -343,6 +343,8 @@ details > summary::-webkit-details-marker { display: none; }
 .mcp-info .field.more { padding-left: 4ch; }
 /* `/usage`'s summary as the full screen's: a row per line, an empty one a row high, a wrapped one's later rows under its two columns' indentation. */
 .usage-report > div { min-height: 1lh; padding-left: 2ch; text-indent: -2ch; }
+/* Its details' rows start at the edge, as do their wrapped rows. */
+.usage-details > div { padding-left: 0; text-indent: 0; }
 /* A report as the full screen's note of it: the text's color, each part under a bold heading a row below the last. */
 .report-text { color: var(--fg); }
 .report-text .heading { font-weight: bold; margin-top: 1lh; }

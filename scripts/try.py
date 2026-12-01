@@ -7,7 +7,7 @@ and Flightdeck in front of it on a free local port.
 `browser` drives headless Chromium through a journey (sign in, a session, a turn with a
 permission, a reload in the middle of a turn, notifications, an edit's and a new file's diffs, images attached and sent, `!` commands, `/compact`, a saved
 session reopened, its tree: going back to edit a prompt, a label, a fork; a question answered,
-`/fork`, `/branch`, `/usage`, `/rename`, `/export`, `/reload`, `/status`, `/model`, `/effort`, a small window's turn compacting between calls, `/hotkeys`, `/system-prompt`, `/autopilot`, `/new`,
+`/fork`, `/branch`, `/usage` and its details, `/rename`, `/export`, `/reload`, `/status`, `/model`, `/effort`, a small window's turn compacting between calls, `/hotkeys`, `/system-prompt`, `/autopilot`, `/new`,
 `/resume`, `/mcp`, `/sandbox`, a subagent call's children, a long output previewed, the saved list paged, filtered and a session deleted, a session of 2000 calls reopened) and saves screenshots
 in the scratch directory, whose path is printed; it is removed only by hand. `FLIGHTDECK_CHROMIUM`
 names a Chromium other than Playwright's own. `markdown` renders the `MARKDOWN` cases in Chromium
@@ -1810,7 +1810,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.click('#send')
         usage = other.locator('#report .usage-report')
         expect(other.locator('#report-title')).to_have_text('Usage')
-        expect(other.locator('#report-keys')).to_have_text('Tab provider \u00b7 Up/Down/PgUp/PgDn scroll \u00b7 Esc close')
+        expect(other.locator('#report-keys')).to_have_text('d details \u00b7 Tab provider \u00b7 Up/Down/PgUp/PgDn scroll \u00b7 Esc close')
         expect(other.locator('#report-tabs button.chosen')).to_have_text('scripted')
         assert other.locator('#report-tabs button').all_text_contents()[:2] == ['All', 'scripted']
         expect(usage.locator('div').first).to_have_text('Usage \u00b7 scripted')
@@ -1827,6 +1827,26 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(usage.locator('div').first).to_have_text('Usage \u00b7 All')
         expect(other.locator('#report')).to_be_focused()
         shot(other, 'usage')
+        # d its details as far as `usage` sends them, on every tab until d again (or Summary).
+        other.keyboard.press('d')
+        expect(usage.locator('div').first).to_have_text('Usage \u00b7 All \u00b7 details')
+        expect(other.locator('#report-keys')).to_have_text('d summary \u00b7 Tab provider \u00b7 Up/Down/PgUp/PgDn scroll \u00b7 Esc close')
+        assert usage.locator('div').nth(2).text_content() == ' ' * 14 + '  Requests    Input   Output  Cached       Cost'
+        expect(usage.locator('div', has_text=re.compile(r'^Today +\d+ +[\d.]+k? +[\d.]+k? +(\d+%|-) +\$\?$'))).to_have_count(1)
+        expect(usage.locator('div', has_text=re.compile(r'^scripted +\d+ '))).to_have_count(1)
+        expect(usage.locator('div', has_text=re.compile(r'^scripted/scripted +\d+ '))).to_have_count(1)
+        other.keyboard.press('Tab')
+        expect(usage.locator('div').first).to_have_text('Usage \u00b7 scripted \u00b7 details')
+        expect(usage).not_to_contain_text('Providers, last 30 days')
+        shot(other, 'usage-details')
+        other.click('#report-details')
+        expect(usage.locator('div').first).to_have_text('Usage \u00b7 scripted')
+        expect(other.locator('#report-details')).to_have_text('Details')
+        other.keyboard.press('Escape')
+        expect(other.locator('#report')).to_be_hidden()
+        other.fill('#prompt', '/usage details')
+        other.click('#send')
+        expect(usage.locator('div').first).to_have_text('Usage \u00b7 scripted \u00b7 details')
         other.keyboard.press('Escape')
         expect(other.locator('#report')).to_be_hidden()
         expect(other.locator('#transcript')).to_be_visible()

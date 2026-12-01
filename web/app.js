@@ -4692,7 +4692,7 @@ const BUILTINS = [['model', 'Select model (opens selector UI)'],
   ['copy', 'Copy last agent message to clipboard'],
   ['rename', 'Set session display name'],
   ['status', 'Show session info and stats'],
-  ['usage', 'Show quota left and what was spent'],
+  ['usage', 'Show quota left and what was spent, or its details (/usage details)'],
   ['system-prompt', 'Show the instructions and tools the last request sent'],
   ['release-notes', 'View release notes'],
   ['hotkeys', 'Show all keyboard shortcuts'],
@@ -4729,7 +4729,8 @@ function typedAction(text) {
     return {what: '/compact', run: (sessionId) => rpc(EXT + 'compact', {sessionId, ...(instructions ? {instructions} : {})})};
   }
   if (/^\s*\/tree\s*$/.test(text)) return {what: '/tree', run: openTree};
-  if (/^\s*\/(?:usage|cost|stats)\s*$/.test(text)) return {what: '/usage', run: showUsage};
+  const usage = /^\s*\/(?:usage|cost|stats)(?:\s+(details))?\s*$/.exec(text);
+  if (usage) return {what: '/usage', run: (sessionId) => showUsage(sessionId, !!usage[1])};
   const branch = /^\s*\/(?:branch|clone)(?:\s+([\s\S]*))?$/.exec(text);
   if (branch) {
     const name = (branch[1] || '').trim();
@@ -5463,9 +5464,10 @@ function showHotkeys(sessionId) {
 let reportOf = null;
 let reportScroll = 0;
 
+// A report's tabs, each `{name, brief, whole}`: its short form and, unless null, its details.
 let reportTabs = [];
-// A report's short form and details, `d` showing the other, as `ReportView`'s: what the key calls
-// the short form, whether the details are shown and what draws each.
+// With details, `d` showing the other form, as `ReportView`'s: what the key calls the short form,
+// and whether the details are shown, on every tab.
 let reportDetails = null;
 
 function openReport(sessionId, title, note) {
@@ -5501,20 +5503,22 @@ function closeReport() {
 $('report-pane').escape = closeReport;
 $('report-close').onclick = closeReport;
 $('report-details').onclick = () => {
-  showDetails(!reportDetails.details);
+  reportDetails.details = !reportDetails.details;
+  drawReport();
   $('report').focus();
 };
 $('report').addEventListener('keydown', (event) => {
   if (event.key === 'Enter' && !event.isComposing) closeReport();
   if (reportDetails && event.key === 'd' && !event.altKey && !event.ctrlKey && !event.metaKey) {
     event.preventDefault();
-    return showDetails(!reportDetails.details);
+    reportDetails.details = !reportDetails.details;
+    return drawReport();
   }
   const count = reportTabs.length;
   if (count < 2 || event.altKey || event.ctrlKey || event.metaKey) return;
   const at = reportTabs.findIndex((tab) => tab.chosen);
-  if ((event.key === 'Tab' && !event.shiftKey) || event.key === 'ArrowRight') showReportTab((at + 1) % count);
-  else if (event.key === 'ArrowLeft') showReportTab((at + count - 1) % count);
+  if ((event.key === 'Tab' && !event.shiftKey) || event.key === 'ArrowRight') chooseReportTab((at + 1) % count);
+  else if (event.key === 'ArrowLeft') chooseReportTab((at + count - 1) % count);
   else return;
   event.preventDefault();
 });
@@ -5522,13 +5526,40 @@ $('report').addEventListener('keydown', (event) => {
 // `keymap.rs`'s `hinted`: four keys of which one has no arrow are named each.
 const REPORT_KEYS = 'Up/Down/PgUp/PgDn scroll \u00b7 Esc close';
 
-function showDetails(details) {
-  reportDetails.details = details;
-  $('report').replaceChildren(details ? reportDetails.whole() : reportDetails.brief());
+// Opens on tab `at`, its details first with `details`; `short` is what `d` calls the short form,
+// null when no tab has details.
+function showReport(tabs, at, short, details) {
+  reportTabs = tabs;
+  reportDetails = short && tabs.some((tab) => tab.whole) ? {short, details} : null;
+  chooseReportTab(at);
+}
+
+function chooseReportTab(at) {
+  reportTabs.forEach((tab, n) => { tab.chosen = n === at; });
+  drawReport();
+}
+
+// The tab chosen in the form chosen, the tabs and the keys under the title as `ReportView`'s `lines`.
+function drawReport() {
+  const tab = reportTabs.find((each) => each.chosen);
+  const details = reportDetails && reportDetails.details && tab.whole;
+  $('report').replaceChildren(details ? tab.whole() : tab.brief());
   $('report').scrollTop = 0;
-  $('report-keys').textContent = 'd ' + (details ? reportDetails.short : 'details') + ' \u00b7 ' + REPORT_KEYS;
-  $('report-details').textContent = details ? 'Titles' : 'Details';
-  $('report-details').hidden = false;
+  const several = reportTabs.length > 1;
+  $('report-tabs').replaceChildren(...(several ? reportTabs : []).map((each, n) => {
+    const button = el('button', each.chosen ? 'chosen' : '', each.name);
+    button.type = 'button';
+    button.onclick = () => {
+      chooseReportTab(n);
+      $('report').focus();
+    };
+    return button;
+  }));
+  $('report-tabs').hidden = !several;
+  const shows = reportDetails && (reportDetails.details ? reportDetails.short : 'details');
+  $('report-keys').textContent = [shows && 'd ' + shows, several && 'Tab provider', REPORT_KEYS].filter(Boolean).join(' \u00b7 ');
+  $('report-details').hidden = !reportDetails;
+  if (shows) $('report-details').textContent = shows[0].toUpperCase() + shows.slice(1);
 }
 
 // `/release-notes` (and `/changelog`) as the full screen's (`changelog.rs`'s `whole`), of this
@@ -5584,33 +5615,15 @@ function showVersions(versions) {
     colorBlocks(node);
     return node;
   };
-  reportDetails = {short: 'titles', whole: drawn(versions.map((version) => version.text).join('\n\n')),
-    brief: drawn(titles.join('\n'))};
-  showDetails(true);
+  showReport([{name: 'Changelog', whole: drawn(versions.map((version) => version.text).join('\n\n')),
+    brief: drawn(titles.join('\n'))}], 0, 'titles', true);
 }
 
-// A report of several tabs, as `ReportView`'s: one shown at a time, the tabs under the title.
-function showReportTab(at) {
-  reportTabs.forEach((tab, n) => { tab.chosen = n === at; });
-  $('report').replaceChildren(reportTabs[at].shown());
-  $('report').scrollTop = 0;
-  $('report-tabs').replaceChildren(...reportTabs.map((tab, n) => {
-    const button = el('button', n === at ? 'chosen' : '', tab.name);
-    button.type = 'button';
-    button.onclick = () => {
-      showReportTab(n);
-      $('report').focus();
-    };
-    return button;
-  }));
-  $('report-tabs').hidden = reportTabs.length < 2;
-  $('report-keys').textContent = (reportTabs.length > 1 ? 'Tab provider \u00b7 ' : '') + REPORT_KEYS;
-}
-
-// `/usage` as the full screen's (`usage.rs`'s `view` and `summary`): every provider's summary and
-// each one's, the session's provider's shown first, from `usage`'s totals and last 30 days' models.
-// `usage` sends no costliest session, no 30 days before and no details, so none are shown.
-async function showUsage(sessionId) {
+// `/usage` as the full screen's (`usage.rs`'s `view`, `summary` and `details`): every provider's
+// summary and each one's, the session's provider's shown first, from `usage`'s totals and last 30
+// days' models, `d` their details (`/usage details` first). `usage` sends no costliest session, no
+// 30 days before, and of the details only today's, the last 30 days' and those by model.
+async function showUsage(sessionId, details) {
   openReport(sessionId, 'Usage', 'Reading the saved sessions\u2026');
   let result;
   try {
@@ -5628,8 +5641,73 @@ async function showUsage(sessionId) {
     if (name !== current && !others.includes(name)) others.push(name);
   }
   const now = Date.now();
-  reportTabs = [null, current, ...others].map((only) => ({name: only ?? 'All', shown: () => usageSummary(result, only, current, now)}));
-  showReportTab(1);
+  showReport([null, current, ...others].map((only) => ({name: only ?? 'All',
+    brief: () => usageSummary(result, only, current, now), whole: () => usageDetails(result, only, current)})),
+  1, 'summary', details);
+}
+
+const usageCost = (totals) => dollars(totals.cost, totals.unpriced, 2) || (totals.unpriced ? '$?' : '$0.00');
+
+// The details as far as `usage` sends them (`usage.rs`'s `details`): today's and the last 30 days'
+// totals, then the last 30 days' by provider and by model, as there the costliest first.
+function usageDetails(result, only, current) {
+  const node = el('div', 'item notice usage-report usage-details');
+  const line = (...parts) => {
+    const row = el('div');
+    row.append(...parts);
+    node.append(row);
+  };
+  const muted = (text) => el('span', 'label', text);
+  line(el('b', '', 'Usage \u00b7 ' + (only ?? 'All') + ' \u00b7 details'));
+  line();
+  const models = (result.models || []).filter((row) => only == null || providerOf(row.model) === only);
+  if (!models.length) {
+    line(muted('No responses saved in the last 30 days.'));
+    return node;
+  }
+  const none = {requests: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cost: 0, unpriced: false};
+  const add = (sum, row) => ({requests: sum.requests + row.requests, inputTokens: sum.inputTokens + row.inputTokens,
+    outputTokens: sum.outputTokens + row.outputTokens, cacheReadTokens: sum.cacheReadTokens + (row.cacheReadTokens || 0),
+    cost: sum.cost + row.cost, unpriced: sum.unpriced || row.unpriced});
+  const HEADINGS = 'Requests'.padStart(10) + 'Input'.padStart(9) + 'Output'.padStart(9) + 'Cached'.padStart(8) + 'Cost'.padStart(11);
+  const figures = (t) => (t.requests || 0).toLocaleString('en-US').padStart(10) + tokens(t.inputTokens || 0).padStart(9)
+    + tokens(t.outputTokens || 0).padStart(9)
+    + (t.inputTokens ? Math.floor((t.cacheReadTokens || 0) * 100 / t.inputTokens) + '%' : '-').padStart(8)
+    + usageCost(t).padStart(11);
+  line(muted(''.padEnd(14) + HEADINGS));
+  // As in the summary, a provider's today is every provider's only when it alone answered.
+  const alone = only == null || result.models.every((row) => providerOf(row.model) === only);
+  const periods = alone ? [['Today', result.today], ['Last 30 days', result.last30Days]]
+    : [['Last 30 days', models.reduce(add, none)]];
+  for (const [label, totals] of periods) line(muted(label.padEnd(14)), figures(totals || none));
+  const table = (label, rows) => {
+    const width = Math.min(Math.max(label.length, ...rows.map(([name]) => columnsOf(name))), 36);
+    line(muted(label.padEnd(width) + HEADINGS));
+    for (const [name, totals] of rows) {
+      const shown = clip(name, width);
+      line(shown + ' '.repeat(width - columnsOf(shown)) + figures(totals));
+    }
+  };
+  const costliest = (a, b) => b[1].cost - a[1].cost || b[1].requests - a[1].requests;
+  if (only == null) {
+    line();
+    line(el('b', '', 'Providers, last 30 days'));
+    const providers = [];
+    for (const row of models) {
+      const name = providerOf(row.model);
+      const group = providers.find(([each]) => each === name);
+      if (group) group[1] = add(group[1], row);
+      else providers.push([name, add(none, row)]);
+    }
+    providers.sort(costliest);
+    if (!providers.some(([name]) => name === current)) providers.push([current, none]);
+    providers.sort((a, b) => (a[0] !== current) - (b[0] !== current));
+    table('Provider', providers);
+  }
+  line();
+  line(el('b', '', 'Models, last 30 days'));
+  table('Model', models.map((row) => [row.model || 'unknown', row]).sort(costliest));
+  return node;
 }
 
 const providerOf = (model) => model.includes('/') ? model.slice(0, model.indexOf('/')) : 'unknown';

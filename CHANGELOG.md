@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.143.0 — `/usage`'s details
+
+### Added
+
+- `/usage`'s details, as the full screen's: `d` (or `Details`) shows them on every provider's tab until pressed again, and `/usage details` opens on them. They hold what `scramjet acp` sends: today's and the last 30 days' requests, input, output, cached share and cost, then the last 30 days by provider and by model; the full screen's other periods, charts, speeds and sessions are not sent, so not shown.
+
 ## 0.142.0 — Renaming a saved session
 
 ### Added
