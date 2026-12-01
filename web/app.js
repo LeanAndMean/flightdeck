@@ -1061,6 +1061,11 @@ function update(s, u, at) {
     }
     case 'notice': {
       const node = el('div', 'item notice ' + (u.severity || ''), u.title || '');
+      // A next step's record comes as any message does; the full screen mutes it at the first column.
+      if (u.severity === 'info' && /^(Next step \(from [^\n]*\)|Agent-suggested next step):\n/.test(u.title || '')) {
+        node.classList.add('record');
+        markdown.hang(node, (line) => outputIndent(line, Infinity));
+      }
       // As the full screen's: the error, then the attempt and its wait, timed by the status after it.
       const retry = /^Retrying \((\d+\/\d+)\) in (\d+) s: ([\s\S]*)$/.exec(u.title || '');
       if (retry) {

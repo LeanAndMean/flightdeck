@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.144.1 — A next step's record as the full screen's
+
+### Fixed
+
+- The record a next-step list leaves in the conversation (`Next step (from …):` or `Agent-suggested next step:`, its steps and the one chosen or `Cancelled`) is drawn as the full screen draws it, muted at the first column, a step's wrapped rows under its text; it was drawn as any of Scramjet's messages, dim and two columns in.
+
 ## 0.144.0 — Autopilot's countdown as the full screen's
 
 ### Changed

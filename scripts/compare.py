@@ -248,6 +248,9 @@ THEN['detailsall'] = ['/usage', ('d',), ('Left', 'ArrowLeft')]
 SANDBOX['theirs'] = SANDBOX['sandboxes']
 CASES['forkless'] = [[{'text': 'Ready.'}]]
 CASES['commentall'] = CASES['comment']
+# A next-step list dismissed, its record left.
+CASES['recorded'] = CASES['suggest']
+THEN['recorded'] = [('Escape',)]
 THEN['commentall'] = [('C-o', 'Control+o')]
 
 # What each side types last, after `THEN`, without sending it.

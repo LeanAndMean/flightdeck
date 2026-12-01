@@ -2215,6 +2215,12 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('#ask-title')).to_have_text('Select next step')
         other.keyboard.press('Escape')
         expect(other.locator('#ask-pane')).to_be_hidden()
+        # Its record as the full screen's: muted at the first column, a step's later rows under its text.
+        record = other.locator('.item.notice.record').last
+        expect(record).to_contain_text('Cancelled')
+        assert record.evaluate("n => [n.textContent.split('\\n')[0], getComputedStyle(n).paddingLeft,"
+                               " n.querySelector('.line + .line').style.getPropertyValue('--hang')]") == [
+            'Next step (from scramjet:troubleshoot):', '0px', '2ch']
         other.fill('#prompt', '/autopilot off')
         other.click('#send')
         expect(other.locator('#place-autopilot input[type=checkbox]')).not_to_be_checked()

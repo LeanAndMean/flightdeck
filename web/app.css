@@ -420,6 +420,8 @@ details > summary::-webkit-details-marker { display: none; }
    title, then its time and how it went at the right; a frame's `[label]` before its heading. */
 [data-look=panels] .item { padding-left: 1ch; }
 [data-look=panels] .item.banner { padding-left: 0; }
+.item.notice.record { padding-left: 0; color: var(--muted); }
+.notice.record .line { display: block; min-height: 1lh; padding-left: var(--hang, 0); text-indent: calc(-1 * var(--hang, 0)); }
 [data-look=panels] .item.agent::before, [data-look=panels] .notice.warning::before,
   [data-look=panels] .notice.error::before, [data-look=panels] .failed-turn::before { content: none; }
 [data-look=panels] .user { background: var(--user); padding: 1.35em 1ch 1.35em 3ch; }
