@@ -2789,6 +2789,8 @@ const SORTS = ['threaded', 'recent', 'relevance'];
 let savedSort = 'threaded';
 // `/resume`'s Ctrl+N: only the sessions given a name (`named`), chains and forks linked among them.
 let savedNamed = false;
+// The saved row being renamed: its session and the box typed in, kept as the list is drawn again.
+let renaming = null;
 
 // The saved rows (newest first) as `/resume` lists them in `form`, as Scramjet's `listed`: each
 // `{row, label, tree, head}`, `label` `chain N/M` for a step, `chain of M` for a chain's row
@@ -2952,6 +2954,7 @@ function renderSaved() {
     haystack((item.head ? item.head.steps : [item.row]).map(text).join(' '), rank[index])));
   if (savedSort === 'recent') matched.sort((a, b) => a - b);
   const shown = matched.map((index) => rows[index]);
+  const typing = renaming && document.activeElement === renaming.input;
   list.replaceChildren();
   for (const item of shown) {
     const row = item.row;
@@ -2982,13 +2985,23 @@ function renderSaved() {
       };
     } else {
       const open = sessions.has(row.sessionId);
-      entry.insertBefore(open ? el('span', 'tag', 'Open here') : deleteButton(row), entry.querySelector('.where'));
+      const where = entry.querySelector('.where');
+      if (open) {
+        entry.insertBefore(el('span', 'tag', 'Open here'), where);
+      } else if (renaming && renaming.sessionId === row.sessionId) {
+        entry.querySelector('.name').replaceWith(renaming.input);
+      } else {
+        const actions = el('span', 'actions');
+        actions.append(renameButton(row), deleteButton(row));
+        entry.insertBefore(actions, where);
+      }
       entry.onclick = () => reopen(row);
     }
     list.append(entry);
   }
   const none = !saved.rows.length ? 'None.' : savedNamed && !kept.length ? 'No named sessions.' : 'None matches.';
   if (!shown.length) list.append(el('li', 'empty', none));
+  if (typing && renaming.input.isConnected) renaming.input.focus();
   $('saved-more').hidden = !saved.cursor;
   renderProjects();
 }
@@ -3135,6 +3148,59 @@ function chips(box, known, input, again) {
     };
     box.append(button);
   }
+}
+
+// As `/resume`'s Ctrl+R: the row's name in a box, its name given or empty, Enter saving it and
+// Escape leaving it.
+function renameButton(row) {
+  const button = el('button', 'action', 'Rename');
+  button.type = 'button';
+  button.onclick = (event) => {
+    event.stopPropagation();
+    const meta = (row._meta || {})[META] || {};
+    const input = el('input', 'name');
+    input.value = meta.named === true ? row.title || '' : '';
+    input.placeholder = 'Rename session';
+    input.spellcheck = false;
+    input.setAttribute('aria-label', 'Rename session');
+    input.onclick = (click) => click.stopPropagation();
+    const mine = {sessionId: row.sessionId, input, saving: false};
+    const leave = () => {
+      if (renaming !== mine) return;
+      renaming = null;
+      renderSaved();
+    };
+    input.onkeydown = async (key) => {
+      key.stopPropagation();
+      if (key.key === 'Escape') {
+        key.preventDefault();
+        leave();
+      }
+      if (key.key !== 'Enter' || key.isComposing || mine.saving) return;
+      key.preventDefault();
+      const name = input.value.split(/\s+/).filter(Boolean).join(' ');
+      if (!name) return;
+      mine.saving = input.disabled = true;
+      try {
+        await rpc(EXT + 'rename', {sessionId: row.sessionId, name}, {cwd: row.cwd});
+        row.title = name;
+        row._meta = {...row._meta, [META]: {...meta, named: true}};
+        leave();
+      } catch (error) {
+        mine.saving = input.disabled = false;
+        input.focus();
+        report(error);
+      }
+    };
+    // Left when the focus goes elsewhere, not when the list is drawn again around it.
+    input.onblur = () => setTimeout(() => {
+      if (!mine.saving && document.activeElement !== input) leave();
+    });
+    renaming = mine;
+    renderSaved();
+    input.focus();
+  };
+  return button;
 }
 
 // Deleted on a second press, so a stray tap deletes nothing.

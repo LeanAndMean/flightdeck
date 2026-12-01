@@ -174,6 +174,8 @@ struct Inner {
     agent_info: Value,
     /// The user's display settings, as `initialize` gave them or `display` last told.
     display: Value,
+    /// Saved sessions opened only to be renamed: what the agent says of them reaches no page.
+    quiet: HashSet<String>,
 }
 
 impl Inner {
@@ -490,6 +492,9 @@ impl Agent {
             message["methodId"] = signing;
         }
         let session = message["params"]["sessionId"].as_str().map(str::to_owned);
+        if session.as_deref().is_some_and(|id| self.is_quiet(id)) {
+            return;
+        }
         if let Some(session) = &session {
             self.finishing(session, &method, &mut message["params"]);
             self.replying(session, &message["params"]["update"]);
@@ -726,6 +731,19 @@ impl Agent {
         true
     }
 
+    /// Keeps what the agent says of session `id` from the pages, or no longer.
+    pub fn quiet(&self, id: &str, quiet: bool) {
+        let mut inner = self.lock();
+        match quiet {
+            true => inner.quiet.insert(id.to_owned()),
+            false => inner.quiet.remove(id),
+        };
+    }
+
+    pub fn is_quiet(&self, id: &str) -> bool {
+        self.lock().quiet.contains(id)
+    }
+
     /// Marks session `id` as followed read-only, held by `holder` (`{pid, client}`).
     pub fn watching(&self, id: &str, holder: Value) {
         if let Some(known) = self.lock().known(id) {
@@ -857,6 +875,29 @@ mod tests {
         assert_eq!(methods[0]["_meta"][META]["signedIn"], false);
         // An older Scramjet's, which says nothing, stays saying nothing.
         assert_eq!(methods[2], json!({"id": "acme"}));
+    }
+
+    #[test]
+    fn a_quiet_session_reaches_no_page_until_opened() {
+        let agent = agent();
+        let line = |session: &str| {
+            json!({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": session,
+                "update": {"sessionUpdate": "available_commands_update", "availableCommands": []}}})
+            .to_string()
+        };
+        agent.quiet("a", true);
+        agent.received(&line("a"));
+        agent.received(&line("b"));
+        let (held, _) = agent.since(0);
+        assert_eq!(
+            held.iter()
+                .map(|event| event.session.as_deref())
+                .collect::<Vec<_>>(),
+            [Some("b")]
+        );
+        agent.quiet("a", false);
+        agent.received(&line("a"));
+        assert_eq!(agent.since(0).0.len(), 2);
     }
 
     #[test]

@@ -482,6 +482,28 @@ async fn replay(agent: &Arc<Agent>, id: &str, since: u64) -> Result<(), Value> {
     Ok(())
 }
 
+/// Renames saved session `id`, opened in `cwd` for it alone and closed again, unseen by the pages;
+/// left open if a page opened it meanwhile.
+async fn rename_saved(
+    agent: &Arc<Agent>,
+    id: &str,
+    cwd: &str,
+    name: &Value,
+) -> Result<Value, Value> {
+    agent.quiet(id, true);
+    let params = json!({"sessionId": id, "cwd": cwd, "mcpServers": []});
+    agent.request("session/resume", params).await?;
+    let renamed = agent
+        .request(RENAME, json!({"sessionId": id, "name": name}))
+        .await;
+    if agent.is_quiet(id) {
+        agent
+            .request("session/close", json!({"sessionId": id}))
+            .await?;
+    }
+    renamed
+}
+
 /// The notices among `events` that the agent sent for session `id`.
 fn notices(events: &[Arc<crate::agent::Event>], id: &str) -> Vec<Value> {
     (events.iter())
@@ -602,11 +624,21 @@ async fn rpc(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
             agent.publish(json!({"kind": "closed", "sessionId": session}), false);
             return Json(json!({"result": null})).into_response();
         }
+        // A saved session, renamed as the full screen's `/resume` renames one (Ctrl+R).
+        RENAME if agent.session(&session).is_none() => {
+            let cwd = body["cwd"].as_str().unwrap_or("");
+            let answer = match rename_saved(agent, &session, cwd, &params["name"]).await {
+                Ok(result) => json!({"result": result}),
+                Err(error) => json!({"error": error}),
+            };
+            return Json(answer).into_response();
+        }
         "session/cancel" => {
             agent.notify("session/cancel", params);
             return Json(json!({"result": null})).into_response();
         }
         "session/load" => {
+            agent.quiet(&session, false);
             let reopening = agent.reopening(&session, true);
             let opened = json!({"kind": "opened", "sessionId": session, "cwd": params["cwd"],
                 "saved": true, "reopening": reopening, "named": body["named"].as_bool()});
@@ -614,6 +646,7 @@ async fn rpc(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
         }
         // A terminal's session, followed read-only: its replay starts the pages' history of it.
         WATCH => {
+            agent.quiet(&session, false);
             let reopening = agent.reopening(&session, true);
             let opened = json!({"kind": "opened", "sessionId": session, "cwd": body["cwd"],
                 "watched": holder(&body), "saved": true, "reopening": reopening,

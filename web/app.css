@@ -110,13 +110,17 @@ li.session { display: grid; grid-template-columns: 2ch minmax(0, 1fr) auto; colu
 li.session:hover { background: var(--selected); border-left-color: var(--accent); }
 li.session.current { border-left-color: var(--accent); }
 li.session.current .name { color: var(--accent); font-weight: bold; }
-li.session.named:not(.current) .name { color: var(--warn); }
+li.session.named:not(.current) div.name { color: var(--warn); }
 li.session + li.session { margin-top: .2em; }
 li.session .mark { text-align: center; color: var(--accent); }
 li.session .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 li.session .where, li.session .asks, li.session .doing, li.session .outcome { grid-column: 2 / 4; }
 li.session .where { color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
 li.session .tag { color: var(--dim); font-size: .9em; }
+li.session .actions { display: flex; gap: .5ch; }
+/* A saved row's name being renamed, in a box across the row. */
+li.session input.name { grid-column: 2 / 4; min-width: 0; min-height: 0; padding: 0 .5ch; cursor: text; }
+li.session.treed input.name { grid-column: 3 / 5; }
 li.empty { color: var(--dim); padding: .3em 0 .3em 2.5ch; }
 /* A row's action reads as text until pointed at, so a list of them stays quiet. */
 button.action { min-height: 0; padding: 0 .5ch; border-color: transparent; color: var(--dim); font-weight: normal; white-space: nowrap; }

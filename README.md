@@ -72,7 +72,7 @@ A session's view is Scramjet's own screen as a page draws it: the stream with to
 
 ### A machine's place
 
-A machine's name in the rail opens its place: a form to start a session there, its saved sessions (searched, threaded or by date, and deleted), its usage, its providers' sign-ins and API keys, its Scramjet and Flightdeck versions, and Reload settings. ChatGPT's sign-in from the page is its device code, which OpenAI's page takes only once device code sign-in is on in ChatGPT's Security settings; `/login` in Scramjet's terminal on the same machine signs its Flightdeck in too.
+A machine's name in the rail opens its place: a form to start a session there, its saved sessions (searched, threaded or by date, renamed and deleted), its usage, its providers' sign-ins and API keys, its Scramjet and Flightdeck versions, and Reload settings. ChatGPT's sign-in from the page is its device code, which OpenAI's page takes only once device code sign-in is on in ChatGPT's Security settings; `/login` in Scramjet's terminal on the same machine signs its Flightdeck in too.
 
 ### Several machines
 

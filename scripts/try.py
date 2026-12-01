@@ -2597,8 +2597,8 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         chains.get_by_role('button', name='threaded').click()
         expect(saved).to_have_count(50)
         count, rows, before = chain_rows()
-        assert rows[:3] == [['', 'chain 1/3', '', 1], ['', 'chain 2/3', 'blank elbow', 1],
-                            ['', 'chain 3/3', 'blank blank elbow', 1]], rows
+        assert rows[:3] == [['', 'chain 1/3', '', 2], ['', 'chain 2/3', 'blank elbow', 2],
+                            ['', 'chain 3/3', 'blank blank elbow', 2]], rows
         assert not re.match(r'\d+y$', before[4]), before
         shot(other, 'saved-threaded')
         chains.get_by_role('button', name='folded').click()
@@ -2608,8 +2608,8 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         saved.filter(has_text='chain of 3').click()
         expect(saved).to_have_count(51)
         count, rows, _ = chain_rows()
-        assert rows == [['⊟', 'chain of 3', '', 0], ['', 'chain 3/3', 'blank tee', 1],
-                        ['', 'chain 2/3', 'blank tee', 1], ['', 'chain 1/3', 'blank elbow', 1]], rows
+        assert rows == [['⊟', 'chain of 3', '', 0], ['', 'chain 3/3', 'blank tee', 2],
+                        ['', 'chain 2/3', 'blank tee', 2], ['', 'chain 1/3', 'blank elbow', 2]], rows
         shot(other, 'saved-folded')
         other.fill('#saved-filter', '"1000000000047"')
         expect(saved).to_have_count(2)
@@ -2634,11 +2634,39 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(saved).to_have_count(1)
         expect(saved.locator('.where').first).to_have_text(re.compile(r' · \d+y$'))
         expect(saved.locator('.where').first).to_have_attribute('title', re.compile('2020'))
-        saved.locator('button').click()
-        expect(saved.locator('button')).to_have_text('Delete it?')
+        # Renamed as `/resume`'s Ctrl+R: its name given, else an empty box; Enter names it, its
+        # whitespace folded, without any page seeing it opened.
+        rail_before = home_rail.count()
+        saved.get_by_role('button', name='Rename').click()
+        box = saved.locator('input.name')
+        expect(box).to_be_focused()
+        expect(box).to_have_value('')
+        box.press('Enter')
+        expect(box).to_be_visible()
+        box.fill('  the  renamed   one ')
+        box.press('Enter')
+        expect(saved.locator('.name')).to_have_text('the renamed one')
+        expect(saved.first).to_have_class(re.compile(r'\bnamed\b'))
+        with open(copy.replace('049', '007')) as f:
+            assert 'the renamed one' in f.read()
+        assert home_rail.count() == rail_before
+        for p in (page, other):
+            assert not p.evaluate("id => sessions.has(id)", '1000000000007-1')
+        other.click('#refresh')
+        other.click('#saved-more')
+        expect(other.locator('#saved-more')).to_be_hidden()
+        expect(saved.locator('.name')).to_have_text('the renamed one')
+        saved.get_by_role('button', name='Rename').click()
+        expect(box).to_have_value('the renamed one')
+        shot(other, 'saved-rename')
+        box.press('Escape')
+        expect(box).to_have_count(0)
+        expect(saved.locator('.name')).to_have_text('the renamed one')
+        saved.locator('button', has_text='Delete').click()
+        expect(saved.locator('button', has_text='Delete')).to_have_text('Delete it?')
         assert os.path.exists(copy.replace('049', '007'))
         shot(other, 'saved-delete')
-        saved.locator('button').click()
+        saved.locator('button', has_text='Delete').click()
         expect(other.locator('#saved')).to_contain_text('None matches.')
         assert not os.path.exists(copy.replace('049', '007'))
         # A chain's last step reopened: its earlier steps above its conversation, as the full

@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.142.0 — Renaming a saved session
+
+### Added
+
+- A machine's saved sessions can be renamed, as Ctrl+R in the full screen's `/resume` renames one: `Rename` beside `Delete` puts the session's name in a box (empty when it has none given), Enter saving it and Escape leaving it. The session is opened on its machine for the rename alone and closed again, unseen by any page.
+
 ## 0.141.0 — `/exit`
 
 ### Added
