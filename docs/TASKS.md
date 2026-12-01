@@ -6,16 +6,13 @@ Last steer: none.
 
 ## Current state (2026-12-01)
 
-Flightdeck 0.144.3 (unreleased; v0.144.2 is the newest release, 2026-12-01). `README.md` says what it does. Verified by `scripts/try.py browser` (scripted model) against Scramjet 2.454.0 on 2026-12-01: at 0.144.3 in headless Chromium in both schemes, in Firefox 153 and in WebKit (below); at 0.144.1 also with the far machine on this PC's Windows under WSL (Scramjet 2.454.0's release from `scripts/fetch-scramjet.sh x86_64-windows DIR`: scramjet-rs's MinGW build is 2.447.0, too old for the journey). A session of 2000 calls reopens in about 3 s, also with Chromium slowed four times as a phone. Once with a real model on a small task. The install scripts were run from the README's one-liners against v0.103.3 and v0.144.1 (x86_64 Linux in a scratch home; this PC's Windows into a scratch `FLIGHTDECK_INSTALL_DIR` with `FLIGHTDECK_NO_MODIFY_PATH`), `install.sh` also against v0.144.2, `flightdeck update` from 0.103.2, 0.103.3 and 0.144.1. Untried: `install.ps1` writing the user Path (it changes this PC's real Path), either script and `flightdeck update` on macOS or ARM, a real Safari, a real Firefox.
+Flightdeck 0.144.3 (unreleased; v0.144.2 is the newest release, 2026-12-01). `README.md` says what it does. Verified by `scripts/try.py browser` (scripted model) against Scramjet 2.454.0 on 2026-12-01: at 0.144.3 in headless Chromium in both schemes, in Firefox 153 and in WebKit (below), and with the page split into files in all three in the light scheme; at 0.144.1 also with the far machine on this PC's Windows under WSL (Scramjet 2.454.0's release from `scripts/fetch-scramjet.sh x86_64-windows DIR`: scramjet-rs's MinGW build is 2.447.0, too old for the journey). A session of 2000 calls reopens in about 3 s, also with Chromium slowed four times as a phone. Once with a real model on a small task. The install scripts were run from the README's one-liners against v0.103.3 and v0.144.1 (x86_64 Linux in a scratch home; this PC's Windows into a scratch `FLIGHTDECK_INSTALL_DIR` with `FLIGHTDECK_NO_MODIFY_PATH`), `install.sh` also against v0.144.2, `flightdeck update` from 0.103.2, 0.103.3 and 0.144.1. Untried: `install.ps1` writing the user Path (it changes this PC's real Path), either script and `flightdeck update` on macOS or ARM, a real Safari, a real Firefox.
 
 Releases: each only at the author's ask (the steer of 2026-12-01, dropping the leave of 2026-11-30 to release for the install scripts unasked). Asked for: the release that ends Stage 6 (below).
 
 ## Current focus
 
-**Stage 6** (`docs/DESIGN.md`; the steer of 2026-12-01), in this order:
-
-1. **Easy to fork:** `web/app.js` (8,300 lines) split into a few files by what each part does, still embedded with no build step and the Content Security Policy unchanged, the journey passing as before; and a short "How it's built" section for whoever forks it: the files, the ACP pieces the page relies on, where to change what.
-2. **The release** of both (asked for at the steer): the version bumped, the journey with `--dark` and `--windows-peer`, master pushed, the rehearsal, the tag, then the installers and `flightdeck update` tried, as for v0.144.2.
+**Stage 6** (`docs/DESIGN.md`; the steer of 2026-12-01): Firefox and the page easy to fork are done (the README's "How it's built"). What remains is **the release** of both (asked for at the steer): the version bumped, the journey with `--dark` and `--windows-peer`, master pushed, the rehearsal, the tag, then the installers and `flightdeck update` tried, as for v0.144.2.
 
 Compare the session view against the installed `~/.cargo/bin/scramjet` (v2.454.0's release); scramjet-rs's `target/release` calls itself 2.452.0. Scramjet 2.455.0–2.456.0 (unreleased) change nothing over ACP.
 

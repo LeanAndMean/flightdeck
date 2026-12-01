@@ -39,28 +39,84 @@ pub struct App {
     pub latest: crate::update::Latest,
 }
 
+/// The page's files, embedded: `index.html` loads the scripts in this order, which share one scope.
+const FILES: [(&str, &str, &str); 16] = [
+    ("/", include_str!("../web/index.html"), "text/html"),
+    ("/app.css", include_str!("../web/app.css"), "text/css"),
+    ("/sw.js", include_str!("../web/sw.js"), "text/javascript"),
+    (
+        "/markdown.js",
+        include_str!("../web/markdown.js"),
+        "text/javascript",
+    ),
+    (
+        "/base.js",
+        include_str!("../web/base.js"),
+        "text/javascript",
+    ),
+    (
+        "/places.js",
+        include_str!("../web/places.js"),
+        "text/javascript",
+    ),
+    (
+        "/conversation.js",
+        include_str!("../web/conversation.js"),
+        "text/javascript",
+    ),
+    (
+        "/calls.js",
+        include_str!("../web/calls.js"),
+        "text/javascript",
+    ),
+    (
+        "/rail.js",
+        include_str!("../web/rail.js"),
+        "text/javascript",
+    ),
+    (
+        "/session.js",
+        include_str!("../web/session.js"),
+        "text/javascript",
+    ),
+    (
+        "/asks.js",
+        include_str!("../web/asks.js"),
+        "text/javascript",
+    ),
+    (
+        "/commands.js",
+        include_str!("../web/commands.js"),
+        "text/javascript",
+    ),
+    (
+        "/reports.js",
+        include_str!("../web/reports.js"),
+        "text/javascript",
+    ),
+    (
+        "/tree.js",
+        include_str!("../web/tree.js"),
+        "text/javascript",
+    ),
+    (
+        "/panel.js",
+        include_str!("../web/panel.js"),
+        "text/javascript",
+    ),
+    (
+        "/prompt.js",
+        include_str!("../web/prompt.js"),
+        "text/javascript",
+    ),
+];
+
 pub fn router(app: Arc<App>) -> Router {
-    Router::new()
-        .route(
-            "/",
-            get(|| async { page(include_str!("../web/index.html"), "text/html") }),
-        )
-        .route(
-            "/app.js",
-            get(|| async { page(include_str!("../web/app.js"), "text/javascript") }),
-        )
-        .route(
-            "/markdown.js",
-            get(|| async { page(include_str!("../web/markdown.js"), "text/javascript") }),
-        )
-        .route(
-            "/sw.js",
-            get(|| async { page(include_str!("../web/sw.js"), "text/javascript") }),
-        )
-        .route(
-            "/app.css",
-            get(|| async { page(include_str!("../web/app.css"), "text/css") }),
-        )
+    let mut router = Router::new();
+    for (path, text, kind) in FILES {
+        router = router.route(path, get(move || async move { page(text, kind) }));
+    }
+    router
         .route("/api/login", post(login))
         .route("/api/logout", post(logout))
         .route("/api/state", get(state))
@@ -1125,6 +1181,22 @@ mod tests {
         ))
         .await;
         assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    }
+
+    #[test]
+    fn the_page_loads_every_script_it_is_served_and_no_other() {
+        let loaded: Vec<&str> = FILES[0]
+            .1
+            .split("<script src=\"")
+            .skip(1)
+            .map(|rest| &rest[..rest.find('"').unwrap()])
+            .collect();
+        let served: Vec<&str> = FILES
+            .iter()
+            .filter(|(path, _, kind)| *kind == "text/javascript" && *path != "/sw.js")
+            .map(|(path, _, _)| *path)
+            .collect();
+        assert_eq!(loaded, served);
     }
 
     #[test]

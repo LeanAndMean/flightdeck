@@ -168,7 +168,7 @@ KEYED = [
 ]
 
 # Notifications recorded, and the page told when it is out of sight (`window.outOfSight`).
-# In a block: WebKit runs it in the page's own scope, where a `const show` refuses app.js's `show`.
+# In a block: WebKit runs it in the page's own scope, where a `const show` refuses asks.js's `show`.
 NOTIFY_SPY = '''{
 window.outOfSight = false;
 window.notified = [];

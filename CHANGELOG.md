@@ -4,6 +4,10 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+### Changed
+
+- For whoever forks it: the page's script is in a dozen files by what each part does, still served as written with no build step, and the README says how Flightdeck is built ("How it's built").
+
 ## 0.144.3 — Firefox
 
 ### Fixed

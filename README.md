@@ -121,6 +121,15 @@ uv run --no-project --with playwright python scripts/try.py --scramjet "$(which 
 
 Under WSL, `--windows-peer PATH/scramjet.exe` runs the journey's other machine on Windows, with `scripts/build-windows.sh --release`'s `flightdeck.exe`. `scripts/screens.py` takes this page's screenshots the same way.
 
+## How it's built
+
+For whoever forks it. One Rust program (`src/`) runs one `scramjet acp` and serves a page with no build step: the files under `web/` are embedded as they are (`FILES` in `src/web.rs`) under a Content Security Policy that allows only the page's own scripts and styles. Everything the agent sends is shown as text, never as HTML (`docs/DESIGN.md` has the threat model).
+
+- **The server:** `agent.rs` keeps the agent's process and numbers what it sends into a log a browser catches up from; `web.rs` has the API (`/api/rpc` passes a request to the agent, `/api/stream` streams the log, `/api/history` gives a session's, `/api/answer` answers what the agent asked) and the checks on every request; `peers.rs` relays another machine's API under `/m/NAME/`; `highlight.rs`, `paths.rs`, `place.rs` and `pull.rs` give code colors, path completions, a session's place and its pull request; `update.rs` is `flightdeck update`.
+- **The page:** `web/index.html` loads its scripts in order, ordinary scripts sharing one scope, each starting with what it holds: `markdown.js` (replies' Markdown made into elements); `base.js` (shared state, the API); `places.js` (addresses, machines, the stream); `conversation.js` (the events into a session's view); `calls.js` (tool calls, outputs, diffs, subagents); `rail.js` (the rail, a machine's place, the session lists); `session.js` (the shown session's status line, footer and sign-ins); `asks.js` (approvals, questions, next steps, notifications); `commands.js` (the built-in commands and pickers); `reports.js` (what `/status`, `/usage`, `/hotkeys` and others show); `tree.js` (`/tree`); `panel.js` (the session's panel: usage, MCP servers, sandbox); `prompt.js` (the message box and keys, then the page's start). `app.css` is the look, `sw.js` only shows notifications.
+- **The protocol:** ACP v1 as Scramjet speaks it (Scramjet's `docs/RPC.md`): `session/new`, `load`, `list`, `prompt`, `cancel`, `close`, `delete` and `set_config_option`; `session/update`'s chunks, tool calls, usage, commands and options; `session/request_permission`, `elicitation/create` and `authenticate`. Scramjet's extensions, named `_io.github.leanandmean.scramjet/…`, give the rest: `tree`, `fork`, `navigate_tree`, `compact`, `rename`, `bash`, `usage`, `mcp`, `sandbox`, `next_step`, `queued`, `display` and others.
+- **Where to change what:** the look in `app.css`; how something the agent sends is shown in `conversation.js` (its `update`) and `calls.js`; a built-in command in `commands.js` (`BUILTINS`, `typedAction`); a key in `prompt.js`. `scripts/try.py browser` plays a journey against a scripted model and screenshots it, the check that the page still works.
+
 ## License
 
 Apache License 2.0. The licenses of the crates Flightdeck is built from are in `THIRD_PARTY_NOTICES`, and in each release archive.

@@ -229,7 +229,7 @@ main[hidden] { display: none; }
 .word::before { content: '\200b'; padding-left: var(--w); margin-right: calc(-1 * var(--w)); }
 .clip .word, .listed .word { word-break: normal; }
 .clip .word::before, .listed .word::before, .word.joined::before { content: none; }
-/* Where the `::before` makes no room (app.js's `wordsMove`): a lone word a box of its own, kept whole
+/* Where the `::before` makes no room (base.js's `wordsMove`): a lone word a box of its own, kept whole
    unless wider than its row; one split across elements breaks as the browser breaks it. */
 .loose-words .word::before { content: none; }
 .loose-words .word:not(.leads, .joined, .clip .word, .listed .word) { display: inline-block; max-width: 100%; text-indent: 0; }
@@ -470,7 +470,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); 
 #prompt-form.command #prompt-line { border-color: var(--bash); }
 #prompt-line::before { content: '>'; padding: .3em 1ch 0 0; }
 #prompt { flex: 1; min-width: 0; resize: vertical; border: 0; background: transparent; padding: .3em 0; outline: none; }
-/* As the full screen's editor: one row, growing to `editorMaxHeightPercent`'s default 30%; app.js's
+/* As the full screen's editor: one row, growing to `editorMaxHeightPercent`'s default 30%; prompt.js's
    `fitPrompt` sizes it where `field-sizing` is not known (Playwright's WebKit 17.4, for one). */
 #prompt { resize: none; min-height: calc(1lh + .6em); max-height: 30dvh; }
 @supports (field-sizing: content) { #prompt { field-sizing: content; } }
