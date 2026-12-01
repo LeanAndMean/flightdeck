@@ -200,10 +200,17 @@ CASES = {
     'sandbox': [[{'text': 'Ready.'}]],
     'sandboxes': [[{'text': 'Ready.'}]],
     'login': [[{'text': 'Ready.'}]],
+    # With `--wait 1`, both sides are caught during autopilot's 3-second countdown.
+    'countdown': [[{'call': 'handoff', 'arguments': {'status': 'completed', 'summary': 'Looked.', 'recommended_next_step': 0,
+        'next_steps': [{'message': '/scramjet:bug the cookie', 'reason': 'Report what you saw', 'fresh_session': True},
+                       {'message': 'Explain the change', 'reason': 'Say why', 'fresh_session': False}]}}]],
 }
 
 # What each side types first, `%s` its key; `Go %s` where a case has none.
-PROMPT = {'command': '/scramjet:troubleshoot %s'}
+PROMPT = {'command': '/scramjet:troubleshoot %s', 'countdown': '/scramjet:troubleshoot %s'}
+
+# What each side sends before the case's prompt.
+BEFORE = {'countdown': ['/autopilot on']}
 
 # The cases whose first approval each side answers with allowing all until the session ends.
 ALLOW = {'errors', 'running', 'image', 'previews', 'hanging', 'quoted'}
@@ -351,6 +358,11 @@ def main():
     subprocess.run(['tmux', 'new-session', '-d', '-s', tmux, '-x', '48' if arguments.phone else '110', '-y', str(arguments.rows), '-c', project, command], check=True)
     try:
         time.sleep(3)
+        for text in BEFORE.get(arguments.case, []):
+            subprocess.run(['tmux', 'send-keys', '-t', tmux, '-l', text], check=True)
+            time.sleep(0.3)
+            subprocess.run(['tmux', 'send-keys', '-t', tmux, 'Enter'], check=True)
+            time.sleep(1)
         subprocess.run(['tmux', 'send-keys', '-t', tmux, '-l', prompt % 'COMPARE-TERMINAL'], check=True)
         time.sleep(0.3)
         subprocess.run(['tmux', 'send-keys', '-t', tmux, 'Enter'], check=True)
@@ -390,6 +402,10 @@ def main():
                 expect(page.locator('#start-cwd')).not_to_have_value('')
                 page.click('#start-form button')
             expect(page.locator('#prompt')).to_be_visible()
+            for text in BEFORE.get(arguments.case, []):
+                page.fill('#prompt', text)
+                page.click('#send')
+                time.sleep(1)
             page.fill('#prompt', prompt % 'COMPARE-PAGE')
             page.click('#send')
             if arguments.case in ALLOW:

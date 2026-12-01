@@ -4209,6 +4209,8 @@ function show(key, request, s) {
   };
   // Escape does what the full screen's Esc does: denies, declines, dismisses.
   pane.escape = null;
+  pane.stop = null;
+  pane.count = null;
   const button = (text, reply, primary, escapes) => {
     const node = el('button', primary ? 'primary' : '', text);
     node.type = 'button';
@@ -4233,7 +4235,10 @@ function show(key, request, s) {
     const tab = flips || edits ? ' · Tab ' + [flips && 'fresh session', edits && 'edit first'].filter(Boolean).join(' or ') : '';
     const model = buttons.querySelector('select[data-route=model]') ? ' · ←→ model' : '';
     const level = buttons.querySelector('select[data-route=level]') ? ' · Shift+Tab effort' : '';
-    buttons.append(el('p', 'reason keys', '↑↓ move · Enter select' + tab + model + level + ' · Esc cancel'));
+    const keys = el('p', 'reason keys');
+    keys.append(el('span', 'hint', '↑↓ move · Enter select' + tab + model + level + ' · Esc cancel'));
+    if (pane.count) keys.append(pane.count);
+    buttons.append(keys);
   }
   hold(pane, !!(request.params && request.params.sessionId));
   // No button, which may allow: a stray Enter must not answer.
@@ -4487,13 +4492,17 @@ function typedRow(schema) {
 function nextStep(params, s, body, button, answer) {
   $('ask-title').textContent = params.kind === 'suggestion' ? 'Agent suggests a next step' : 'Select next step';
   let held = !params.autoselectMs;
-  const line = el('p', 'reason');
+  const pane = $('ask-pane');
+  const count = el('span', 'count');
+  const holdButton = el('button', 'small', 'Hold');
+  // As any key or click in the full screen's list (`Picker::stop`): the countdown ends, the list stays.
   const holding = () => {
     if (held) return;
     held = true;
     rpc(EXT + 'hold', {sessionId: params.sessionId}).catch(report);
     clearInterval(askTimer);
-    line.textContent = 'Held.';
+    count.remove();
+    holdButton.remove();
   };
   const buttons = $('ask-buttons');
   const route = el('div', 'route');
@@ -4583,17 +4592,17 @@ function nextStep(params, s, body, button, answer) {
   if (route.childNodes.length) buttons.append(route);
   if (params.autoselectMs) {
     const deadline = Date.now() + params.autoselectMs;
-    body.append(line);
-    const hold = el('button', 'small', 'Hold');
-    hold.type = 'button';
-    hold.onclick = holding;
-    body.append(hold);
+    holdButton.type = 'button';
+    holdButton.onclick = holding;
+    buttons.append(holdButton);
     const tick = () => {
-      const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
-      line.textContent = 'The recommended step runs in ' + left + ' s.';
+      count.replaceChildren(el('span', 'sep', ' \u00b7 '),
+        'auto-selects in ' + Math.max(0, Math.ceil((deadline - Date.now()) / 1000)) + 's');
     };
     tick();
     askTimer = setInterval(tick, 250);
+    pane.count = count;
+    pane.stop = holding;
   }
   button('Dismiss', {result: {cancelled: true}}, false, true);
 }
@@ -8154,6 +8163,7 @@ function quoted(text, atLineStart) {
 // recommended one, Tab flips the focused command step's session or edits a text step first, Left
 // and Right change a next step's model and Shift+Tab its effort, round to the first.
 $('ask-pane').onkeydown = (event) => {
+  if ($('ask-pane').stop) $('ask-pane').stop();
   if (event.altKey || event.ctrlKey || event.metaKey) return;
   const steps = [...$('ask-buttons').querySelectorAll('.step')];
   if (!steps.length) return;
@@ -8190,6 +8200,10 @@ $('ask-pane').onkeydown = (event) => {
   event.preventDefault();
   const primary = steps.findIndex((step) => step.classList.contains('primary'));
   steps[at < 0 && event.key.startsWith('Arrow') ? Math.max(primary, 0) : to].focus();
+};
+
+$('ask-pane').onpointerdown = () => {
+  if ($('ask-pane').stop) $('ask-pane').stop();
 };
 
 $('ask').oncancel = (event) => {

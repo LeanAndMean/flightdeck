@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.144.0 — Autopilot's countdown as the full screen's
+
+### Changed
+
+- Autopilot's countdown before a command's recommended next step runs is said as the full screen says it, `auto-selects in 3s` at the end of the list's keys (alone on a touch screen), and any key or click in the list stops it, as there; until now only Hold, a changed model, level or session did, so moving through the list with the arrow keys let the recommended step run meanwhile. Hold stays beside Dismiss while it counts.
+
 ## 0.143.0 — `/usage`'s details
 
 ### Added

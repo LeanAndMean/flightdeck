@@ -137,6 +137,10 @@ KEYED = [
     (('SENT-STEP-JOURNEY',), [[{'text': 'The text step ran.'}]]),
     (('EXPLAIN-JOURNEY',), [[{'call': 'handoff', 'arguments': {'next_steps': [
         {'message': 'Say it again (SENT-STEP-JOURNEY)', 'reason': 'Once more', 'fresh_session': False}]}}]]),
+    # A command's next steps under autopilot, its countdown stopped by a key.
+    (('COUNTDOWN-JOURNEY',), [[{'call': 'handoff', 'arguments': {'status': 'completed', 'summary': 'Looked.',
+        'recommended_next_step': 0, 'next_steps': [
+            {'message': '/scramjet:bug the countdown', 'reason': 'Report it', 'fresh_session': False}]}}]]),
     (('STEP-JOURNEY',), [[{'text': 'The step ran.'}, {'call': 'handoff', 'arguments': {
         'status': 'completed', 'summary': 'Ran.'}}]]),
     # An approval, a question and a next step in one turn, slow at first for a draft to be typed.
@@ -2199,6 +2203,18 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.click('#send')
         expect(other.locator('.item.notice').last).to_have_text('Autopilot is on')
         expect(other.locator('#place-autopilot input[type=checkbox]')).to_be_checked()
+        # The countdown as the full screen's keys line ends; any key stops it, the list staying.
+        other.fill('#prompt', '/scramjet:troubleshoot COUNTDOWN-JOURNEY')
+        other.click('#send')
+        expect(other.locator('#ask-title')).to_have_text('Select next step')
+        expect(other.locator('#ask-buttons .keys')).to_have_text(re.compile(r'^↑↓ move · Enter select · .* · Esc cancel · auto-selects in [123]s$'))
+        other.keyboard.press('ArrowDown')
+        expect(other.locator('#ask-buttons .keys')).to_have_text(re.compile(r'^↑↓ move · .* · Esc cancel$'))
+        expect(other.locator('#ask-buttons button', has_text='Hold')).to_have_count(0)
+        time.sleep(3.5)
+        expect(other.locator('#ask-title')).to_have_text('Select next step')
+        other.keyboard.press('Escape')
+        expect(other.locator('#ask-pane')).to_be_hidden()
         other.fill('#prompt', '/autopilot off')
         other.click('#send')
         expect(other.locator('#place-autopilot input[type=checkbox]')).not_to_be_checked()
