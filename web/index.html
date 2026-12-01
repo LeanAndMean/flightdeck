@@ -25,8 +25,8 @@
   <ul id="rail-waiting"></ul>
   <div id="rail-machines"></div>
   <div id="rail-foot">
-    <label id="thinking-row"><input id="hide-thinking" type="checkbox"> Hide the model's thinking</label>
-    <label class="notify-row" hidden><input id="notify" class="notify" type="checkbox"> Notify me</label>
+    <label id="thinking-row"><input autocomplete="off" id="hide-thinking" type="checkbox"> Hide the model's thinking</label>
+    <label class="notify-row" hidden><input autocomplete="off" id="notify" class="notify" type="checkbox"> Notify me</label>
     <button class="link signout" type="button" title="Sign this browser out">Sign out</button>
   </div>
   <div class="notify-note reason"></div>
@@ -54,14 +54,14 @@
 <section id="home" hidden aria-label="Start">
   <p class="lead">Choose a session or start one.</p>
   <form id="start-form">
-    <select id="start-machine" aria-label="Machine"></select>
-    <input id="start-cwd" spellcheck="false" aria-label="Project directory">
+    <select autocomplete="off" id="start-machine" aria-label="Machine"></select>
+    <input autocomplete="off" id="start-cwd" spellcheck="false" aria-label="Project directory">
     <button type="submit" class="primary">Start</button>
   </form>
   <div id="start-projects" class="projects"></div>
   <div id="start-note"></div>
   <h2>Saved <span id="everywhere-count" class="count"></span></h2>
-  <input id="everywhere-filter" type="search" spellcheck="false" placeholder="Search every machine's saved sessions" aria-label="Search every machine's saved sessions">
+  <input autocomplete="off" id="everywhere-filter" type="search" spellcheck="false" placeholder="Search every machine's saved sessions" aria-label="Search every machine's saved sessions">
   <p id="everywhere-note" class="reason"></p>
   <ul id="everywhere"></ul>
 </section>
@@ -70,13 +70,13 @@
   <p id="machine-line"></p>
   <h2>New session</h2>
   <form id="new-form">
-    <input id="cwd" spellcheck="false" aria-label="Project directory">
+    <input autocomplete="off" id="cwd" spellcheck="false" aria-label="Project directory">
     <button type="submit" class="primary">Start</button>
   </form>
   <div id="projects" class="projects"></div>
   <div id="nav-note"></div>
   <h2>Saved <button id="refresh" type="button" class="link">Refresh</button></h2>
-  <input id="saved-filter" type="search" spellcheck="false" placeholder="Search by name or first prompt" aria-label="Filter saved sessions">
+  <input autocomplete="off" id="saved-filter" type="search" spellcheck="false" placeholder="Search by name or first prompt" aria-label="Filter saved sessions">
   <div id="saved-chains" class="projects chains" hidden></div>
   <div id="saved-sort" class="projects chains" hidden></div>
   <div id="saved-named" class="projects chains" hidden></div>
@@ -107,7 +107,7 @@
   <div id="held" data-bottom="bar" aria-live="polite"></div>
   <form id="prompt-form" data-bottom="bar">
     <div id="asked" hidden></div>
-    <div id="prompt-line"><textarea id="prompt" rows="2" placeholder="Message, / for commands, ! to run one (Enter sends, Shift+Enter a new line)" aria-label="Message"></textarea>
+    <div id="prompt-line"><textarea autocomplete="off" id="prompt" rows="2" placeholder="Message, / for commands, ! to run one (Enter sends, Shift+Enter a new line)" aria-label="Message"></textarea>
       <ul id="commands" role="listbox" aria-label="Commands" hidden></ul></div>
     <ul id="attached" aria-label="Images to send" hidden></ul>
     <div id="bar">
@@ -137,7 +137,7 @@
     <h2>This conversation</h2>
     <div id="usage-body"></div>
     <div class="row"><button id="panel-compact" type="button">Compact</button><button id="panel-export" type="button">Export</button><span class="grow"></span></div>
-    <div class="row"><input id="panel-rename" spellcheck="false" aria-label="The session's name" placeholder="Name"><button id="panel-rename-go" type="button">Rename</button></div>
+    <div class="row"><input autocomplete="off" id="panel-rename" spellcheck="false" aria-label="The session's name" placeholder="Name"><button id="panel-rename-go" type="button">Rename</button></div>
     <p id="panel-said" class="reason"></p>
     <p><button id="panel-machine" type="button" class="link">This machine's usage &#8250;</button></p>
   </section>
@@ -160,7 +160,7 @@
     <div class="row" id="tree-query">
       <span class="t-mark">&gt;</span>
       <input id="tree-search" aria-label="Search the tree" spellcheck="false" autocomplete="off">
-      <select id="tree-filter" aria-label="Which entries show">
+      <select autocomplete="off" id="tree-filter" aria-label="Which entries show">
         <option value="default">Default</option>
         <option value="no-tools">No tool results</option>
         <option value="user-only">Your messages</option>
@@ -173,7 +173,7 @@
     <p id="tree-position" class="reason"></p>
     <div id="tree-actions">
       <div class="row">
-        <input id="tree-label" placeholder="Label" aria-label="Label" spellcheck="false">
+        <input autocomplete="off" id="tree-label" placeholder="Label" aria-label="Label" spellcheck="false">
         <button id="tree-set-label" type="button">Label</button>
       </div>
       <div class="row">
@@ -183,7 +183,7 @@
         <button id="tree-go" type="button" class="primary">Go back here</button>
       </div>
       <div class="row" id="tree-instructions" hidden>
-        <input id="tree-focus" placeholder="Custom summarization instructions" aria-label="Custom summarization instructions" spellcheck="false">
+        <input autocomplete="off" id="tree-focus" placeholder="Custom summarization instructions" aria-label="Custom summarization instructions" spellcheck="false">
         <button id="tree-focus-go" type="button">Summarize</button>
       </div>
     </div>

@@ -11,7 +11,8 @@ session reopened, its tree: going back to edit a prompt, a label, a fork; a ques
 `/resume`, `/mcp`, `/sandbox`, a subagent call's children, a long output previewed, the saved list paged, filtered and a session deleted, a session of 2000 calls reopened) and saves screenshots
 in the scratch directory, whose path is printed; it is removed only by hand. `FLIGHTDECK_CHROMIUM`
 names a Chromium other than Playwright's own; `FLIGHTDECK_BROWSER=webkit` plays it in Playwright's
-WebKit instead, leaving out what that WebKit cannot do (undo, notifications, reading the clipboard).
+WebKit instead, leaving out what that WebKit cannot do (undo, notifications, reading the clipboard),
+and `FLIGHTDECK_BROWSER=firefox` in its Firefox, which shows no notification headless.
 `markdown` renders the `MARKDOWN` cases in the browser alone and needs no Scramjet.
 """
 import argparse
@@ -38,6 +39,7 @@ import scripted_provider  # noqa: E402
 # A command as long as real models' often are: its card's title wraps on a phone.
 LONG = 'and a comment long enough that this command wraps over more than two lines of a phone, as the commands real models run often do'
 WEBKIT = os.environ.get('FLIGHTDECK_BROWSER') == 'webkit'
+FIREFOX = os.environ.get('FLIGHTDECK_BROWSER') == 'firefox'
 # The browser's undo and redo, which Playwright's headless WebKit does not do at all (in a bare
 # textarea too), so its journey leaves them out.
 UNDO, REDO = (None, None) if WEBKIT else ('Control+z', 'Control+y')
@@ -326,9 +328,14 @@ def markdown_cases(page):
 
 
 def launch(playwright):
-    """Chromium, or with `FLIGHTDECK_BROWSER=webkit` Playwright's WebKit, the engine of Safari and every iPhone browser."""
+    """Chromium, or with `FLIGHTDECK_BROWSER` Playwright's `webkit` (the engine of Safari and every iPhone browser) or `firefox`."""
     if WEBKIT:
         return playwright.webkit.launch()
+    if FIREFOX:
+        # Headless Firefox has no pointer (`pointer: none`, no hover): a desktop's mouse instead.
+        mouse = 2 | 4
+        return playwright.firefox.launch(firefox_user_prefs={'ui.primaryPointerCapabilities': mouse,
+                                                             'ui.allPointerCapabilities': mouse})
     return playwright.chromium.launch(executable_path=os.environ.get('FLIGHTDECK_CHROMIUM'))
 
 
@@ -660,7 +667,10 @@ PASTE = """async () => {
   const blob = await new Promise((done) => canvas.toBlob(done, 'image/png'));
   const data = new DataTransfer();
   data.items.add(new File([blob], 'screenshot.png', {type: 'image/png'}));
-  document.getElementById('prompt').dispatchEvent(new ClipboardEvent('paste', {clipboardData: data, bubbles: true, cancelable: true}));
+  // Firefox's constructor keeps only a DataTransfer's strings, so the files go on the event itself.
+  const paste = new ClipboardEvent('paste', {bubbles: true, cancelable: true});
+  Object.defineProperty(paste, 'clipboardData', {value: data});
+  document.getElementById('prompt').dispatchEvent(paste);
 }"""
 
 
@@ -717,7 +727,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(page.locator('#prompt')).to_be_visible()
         expect(page.locator('#options select').first).to_have_value('scripted/scripted')
         # A browser's first start records Flightdeck's version for What's new, showing nothing.
-        page.wait_for_function("localStorage.getItem('changelogVersion') !== null")
+        until(page, "localStorage.getItem('changelogVersion') !== null")
         assert page.evaluate("localStorage.getItem('changelogVersion')") == \
             page.evaluate('fetch("/api/state").then((r) => r.json()).then((s) => s.version)')
         expect(page.locator('#report')).to_be_hidden()
@@ -1019,7 +1029,8 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         page.fill('#prompt', '')
         # A second browser, a desktop's, sees the same session.
         desk = chromium.new_context(viewport={'width': 1280, 'height': 800}, color_scheme=scheme,
-                                    permissions=['clipboard-read'] if WEBKIT else ['clipboard-read', 'clipboard-write', 'notifications'])
+                                    permissions=(['clipboard-read'] if WEBKIT else ['notifications'] if FIREFOX
+                                                 else ['clipboard-read', 'clipboard-write', 'notifications']))
         desk.add_cookies(phone.cookies())
         desk.add_init_script(NOTIFY_SPY)
         # Signed out on a desktop too, the same box; signed in, a note where no session is chosen.
@@ -1260,7 +1271,9 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
             expect(other).to_have_title('(1) Flightdeck')
             other.evaluate("window.outOfSight = false; window.dispatchEvent(new Event('focus'))")
             expect(other).to_have_title('Flightdeck')
-            # Pressed, a notification's worker brings the page back to its session.
+        if not WEBKIT and not FIREFOX:
+            # Pressed, a notification's worker brings the page back to its session (headless
+            # Firefox shows none, and Playwright reaches a worker only in Chromium).
             worker = desk.service_workers[0]
             assert worker.evaluate('self.registration.getNotifications().then((shown) => shown.length)') == 1
             chosen = other.evaluate('current')
@@ -1629,8 +1642,8 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('#tree-list li.chosen')).to_contain_text('[compaction')
         expect(other.locator('#tree-list li.chosen')).to_be_in_viewport()
         # The conversation, shrunk by the tree in the box's place, still shows its end.
-        other.wait_for_function("() => { const v = document.getElementById('transcript'); "
-                                "return v.scrollHeight - v.scrollTop - v.clientHeight < 2; }")
+        until(other, "() => { const v = document.getElementById('transcript'); "
+                     "return v.scrollHeight - v.scrollTop - v.clientHeight < 2; }")
         expect(rows.filter(has_text='What is in these?')).to_contain_text('\u2022 user: [Image #1]')
         # The prompt taken back stays as a branch left, after the compaction.
         expect(rows.filter(has_text='TAKEBACK-JOURNEY')).to_have_count(1)
@@ -3060,7 +3073,9 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         typed.evaluate('''field => {
             const data = new DataTransfer();
             data.setData('text/plain', 'only the\\nold ones');
-            field.dispatchEvent(new ClipboardEvent('paste', {clipboardData: data, bubbles: true, cancelable: true}));
+            const paste = new ClipboardEvent('paste', {bubbles: true, cancelable: true});
+            Object.defineProperty(paste, 'clipboardData', {value: data});
+            field.dispatchEvent(paste);
         }''')
         expect(typed).to_have_value('only the old ones')
         shot(other, 'typed')
@@ -3574,7 +3589,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         far_url = other.url
         assert '#/m/far/s/' in far_url, far_url
         other.go_back()
-        assert other.url.endswith('#/'), other.url
+        expect(other).to_have_url(re.compile(r'#/$'))
         expect(other.locator('#view')).to_be_hidden()
         other.go_back()
         expect(other).to_have_url(HOME_SESSION)
@@ -3744,8 +3759,15 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         # Shown on another page too, it says it reopens while the first page's load runs, then is open there.
         page.locator('#rail-machines li.session', has_text='A long session').click()
         expect(page.locator('#watching')).to_have_text('The agent exited. Reopen Reopen all 3')
+        # Recorded as it changes: that page may be too busy drawing the replay to be polled in time.
+        page.evaluate('''() => {
+            const watching = document.getElementById('watching');
+            window.watchingSaid = [];
+            new MutationObserver(() => window.watchingSaid.push(watching.textContent))
+                .observe(watching, {childList: true, subtree: true, characterData: true});
+        }''')
         other.locator('#watching button').first.click()
-        until(page, "() => document.getElementById('watching').textContent === 'The agent exited. Reopening\u2026'")
+        until(page, "() => window.watchingSaid.includes('The agent exited. Reopening\u2026')")
         expect(other.locator('.item.agent').last).to_have_text('All 2000 calls done.', timeout=60000)
         expect(page.locator('#prompt-form')).to_be_visible(timeout=60000)
         expect(page.locator('#watching')).to_be_hidden()

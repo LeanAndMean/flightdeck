@@ -674,10 +674,12 @@ function live(event) {
     s.watchEnded = null;
     if (event.cwd) s.cwd = event.cwd;
     if (event.saved) s.saved = true;
-    // Reopened by another page: its view starts again with the load, and says it reopens meanwhile.
+    // Reopened by another page: its view starts again with the load, and says it reopens meanwhile
+    // (at once: Firefox runs the load's events before the timer of a redraw).
     if (event.reopening) s.reopening = true;
     if ('named' in event) s.named = event.named ?? null;
     renderList();
+    if (event.reopening && id === current) renderControls();
   }
   if (event.kind === 'named') s.named = event.named ?? null;
   if (event.kind === 'loaded') Object.assign(s, {exited: false, exitCode: null, reopening: false, exitNoticed: false});
@@ -2165,18 +2167,21 @@ function scrollDown() {
   const view = $('transcript');
   view.scrollTop = view.scrollHeight;
   scrolledTo = view.scrollTop;
+  scrolledAt = view.clientHeight;
   following = true;
 }
 
 // An item out of sight counts as `contain-intrinsic-size` until drawn (app.css), so one just added
 // grows after the scroll down: following the end goes on once the browser has drawn it.
 // The scroll event of scrollDown's own scroll can come after the view shrank again: only the
-// user's scrolls decide whether the end is followed.
+// user's scrolls decide whether the end is followed. Firefox scrolls a view that shrinks, before
+// its ResizeObserver scrolls it down again.
 let following = true;
 let scrolledTo = null;
+let scrolledAt = null;
 $('transcript').addEventListener('scroll', () => {
   const view = $('transcript');
-  following = nearBottom() || (following && view.scrollTop === scrolledTo);
+  following = nearBottom() || (following && (view.scrollTop === scrolledTo || view.clientHeight !== scrolledAt));
 });
 // The transcript itself shrinks too, when a prompt taller than the message box takes its place.
 const viewGrown = new ResizeObserver((entries) => {
@@ -6124,6 +6129,8 @@ function treeHead() {
   head.classList.toggle('failed', Boolean(head.failed));
 }
 new ResizeObserver(() => treeHead()).observe($('tree-head'));
+// Firefox lays out the panes around the list after it is drawn, shrinking it under its chosen row.
+new ResizeObserver(() => $('tree-list').querySelector('li.chosen')?.scrollIntoView({block: 'nearest'})).observe($('tree-list'));
 
 async function openTree(sessionId) {
   tree = {sessionId, entries: null, chosenId: null};

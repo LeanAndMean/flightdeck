@@ -4,6 +4,16 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.144.3 — Firefox
+
+### Fixed
+
+- In Firefox, a machine's connection shows as up as soon as its stream opens; with no event yet to send it had shown as down for up to 15 seconds, as after a machine came back.
+- In Firefox, a reload no longer brings back what was typed in the page's boxes before it (a project directory, a filter, the message box) or a choice left in its lists, which could start a session in the project typed last rather than the one remembered.
+- In Firefox, the conversation stays at its end when the tree or a list takes the message box's place; it had stopped following the end there.
+- In Firefox, `/tree` opens with its chosen entry in sight, and keeps it there as the window changes size.
+- In Firefox, a session another page reopens says `Reopening…` while it loads, as in other browsers.
+
 ## 0.144.2 — Safari's engine
 
 ### Fixed

@@ -363,6 +363,10 @@ async fn stream(
     let (held, complete) = app.agent.since(since);
     let (sender, mut receiver) = mpsc::channel::<Sse>(64);
     tokio::spawn(async move {
+        // Firefox opens an EventSource only once its body starts, not at its headers.
+        if sender.send(Sse::default().comment("")).await.is_err() {
+            return;
+        }
         if !complete
             && sender
                 .send(Sse::default().event("reset").data("{}"))
@@ -918,6 +922,21 @@ mod tests {
         ))
         .await;
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test]
+    async fn a_stream_starts_before_its_first_event() {
+        use futures_util::StreamExt;
+        let cookie = format!("flightdeck={TOKEN}");
+        let response = send(get("/api/stream", "127.0.0.1:7717", Some(&cookie))).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let mut body = response.into_body().into_data_stream();
+        let first = tokio::time::timeout(Duration::from_secs(1), body.next()).await;
+        let first = first
+            .expect("no bytes before the keep-alive")
+            .unwrap()
+            .unwrap();
+        assert!(first.starts_with(b":"), "{first:?}");
     }
 
     #[tokio::test]
