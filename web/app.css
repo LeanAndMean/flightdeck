@@ -36,7 +36,8 @@ header { display: flex; align-items: center; gap: 1ch; padding: .35em 1ch; borde
 /* The phone's bar: back to the rail, where this is, `? N` when anything waits. */
 #where { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #where-machine { min-height: 0; color: var(--accent); }
-#where-machine::after { content: ' \203A '; color: var(--dim); }
+/* A no-break space last, as a button's own trailing space is dropped. */
+#where-machine::after { content: ' \203A\00A0'; color: var(--dim); }
 #title { font-weight: bold; }
 #back { padding: .25em 1.2ch; }
 #waits { color: var(--warn); border-color: var(--warn); font-weight: bold; }
@@ -228,8 +229,15 @@ main[hidden] { display: none; }
 .word::before { content: '\200b'; padding-left: var(--w); margin-right: calc(-1 * var(--w)); }
 .clip .word, .listed .word { word-break: normal; }
 .clip .word::before, .listed .word::before, .word.joined::before { content: none; }
+/* Where the `::before` makes no room (app.js's `wordsMove`): a lone word a box of its own, kept whole
+   unless wider than its row; one split across elements breaks as the browser breaks it. */
+.loose-words .word::before { content: none; }
+.loose-words .word:not(.leads, .joined, .clip .word, .listed .word) { display: inline-block; max-width: 100%; text-indent: 0; }
+.loose-words .word:is(.leads, .joined) { word-break: normal; }
 /* A long session's items out of sight are not laid out, which keeps a phone's typing quick. */
 #transcript > div > .item { content-visibility: auto; contain-intrinsic-size: auto 8em; }
+/* WebKit keeps a card folded under it at its open height, drawn empty; folded, a card is a row or two. */
+#transcript > div > details.item:not([open]) { content-visibility: visible; }
 .item.banner { padding-left: 0; }
 .item.agent::before { content: '\2726'; color: var(--accent); position: absolute; left: 0; }
 .notice.warning::before, .notice.error::before, .failed-turn::before { content: '!'; position: absolute; left: 0; }
@@ -462,10 +470,10 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); 
 #prompt-form.command #prompt-line { border-color: var(--bash); }
 #prompt-line::before { content: '>'; padding: .3em 1ch 0 0; }
 #prompt { flex: 1; min-width: 0; resize: vertical; border: 0; background: transparent; padding: .3em 0; outline: none; }
-@supports (field-sizing: content) {
-  /* As the full screen's editor: one row, growing to `editorMaxHeightPercent`'s default 30%. */
-  #prompt { field-sizing: content; resize: none; min-height: calc(1lh + .6em); max-height: 30dvh; }
-}
+/* As the full screen's editor: one row, growing to `editorMaxHeightPercent`'s default 30%; app.js's
+   `fitPrompt` sizes it where `field-sizing` is not known (Playwright's WebKit 17.4, for one). */
+#prompt { resize: none; min-height: calc(1lh + .6em); max-height: 30dvh; }
+@supports (field-sizing: content) { #prompt { field-sizing: content; } }
 /* The full screen's `bar`: where the session is and its modes at the left; at the right the output rate,
    the context's gauge and fill, the cost and the model after a mark in the level's color, ` · ` between,
    onto more rows rather than cut. Lists lie unseen over the text they choose. */

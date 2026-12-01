@@ -4,6 +4,15 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.144.2 — Safari's engine
+
+### Fixed
+
+- In WebKit, Safari's engine and every iPhone browser's (tried in Playwright's WebKit, Safari 17.4's), a folded tool card was drawn as an empty block of its open height and could not be opened again; it is drawn folded, a row or two, and opens when pressed.
+- The message box grows a row at a time with what is typed, to 30% of the window, in browsers whose CSS cannot size it by itself (no `field-sizing`, as that WebKit); there it had stayed two rows high.
+- A hyphenated word at a row's end no longer sticks out past the edge in WebKit, which breaks it mid-word under the trick Chromium follows: there it is kept whole as a box of its own, and a word split across colors or emphasis breaks after its hyphen, as the browser breaks it.
+- On a phone, the bar atop a session puts a space between the `›` after the machine's name and the session's, which was lost.
+
 ## 0.144.1 — A next step's record as the full screen's
 
 ### Fixed

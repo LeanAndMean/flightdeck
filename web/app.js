@@ -67,6 +67,23 @@ function keepWords(text) {
   text.replaceWith(...parts);
 }
 
+// Whether this engine moves a `.word` too wide for the rest of its row to the next, as app.css's
+// `::before` asks; Playwright's WebKit (17.4) gives that `::before` no room and breaks the word inside.
+function wordsMove() {
+  const probe = el('div', '', 'aaaa ');
+  Object.assign(probe.style, {position: 'absolute', visibility: 'hidden', width: '8ch', whiteSpace: 'pre-wrap'});
+  const word = el('span', 'word', 'bb-cc');
+  word.style.setProperty('--n', 5);
+  probe.append(word);
+  document.body.append(probe);
+  const range = document.createRange();
+  range.selectNodeContents(word);
+  const moved = range.getClientRects()[0].top > probe.getBoundingClientRect().top + 1;
+  probe.remove();
+  return moved;
+}
+if (!wordsMove()) document.documentElement.classList.add('loose-words');
+
 // A word split across Markdown's inline elements (`**a**-b`, `` `x`-like ``) or a code line's
 // colors (`x-$HOME`) is kept whole the same way, a `.word` around each of its pieces, the first
 // sized for all of them.
@@ -99,7 +116,7 @@ function joinWords(texts) {
     pieces.reverse().forEach(([text, from, to], at) => {
       if (to < text.data.length) text.splitText(to);
       const piece = from > 0 ? text.splitText(from) : text;
-      const word = el('span', at === pieces.length - 1 ? 'word' : 'word joined');
+      const word = el('span', at === pieces.length - 1 ? 'word leads' : 'word joined');
       if (at === pieces.length - 1) word.style.setProperty('--n', length);
       piece.replaceWith(word);
       word.append(piece);
@@ -4677,6 +4694,7 @@ $('prompt-form').onsubmit = async (event) => {
   browsing = null;
   paths.list = null;
   $('prompt').value = '';
+  fitPrompt();
   attached = [];
   renderCommands();
   renderAttached();
@@ -7759,7 +7777,19 @@ function pick(found, entry, send) {
   renderCommands();
 }
 
+// app.css's one row growing to 30%, where `field-sizing` cannot do it: the height its text takes, once shown.
+const PROMPT_FITS = CSS.supports('field-sizing', 'content');
+function fitPrompt() {
+  const box = $('prompt');
+  if (PROMPT_FITS || !box.offsetParent) return;
+  box.style.height = '0';
+  // `scrollHeight` is rounded to a whole pixel, so up to half a pixel short.
+  box.style.height = box.scrollHeight + 0.5 + 'px';
+}
+if (!PROMPT_FITS) new ResizeObserver(() => requestAnimationFrame(fitPrompt)).observe($('prompt-line'));
+
 $('prompt').oninput = (event) => {
+  fitPrompt();
   // As the full screen's, undo and redo end a walk through the earlier messages.
   if (event.inputType === 'historyUndo' || event.inputType === 'historyRedo') browsing = null;
   if (putting) return;
@@ -7847,6 +7877,7 @@ function restoreDraft(id) {
   drafts.delete(draftKey(id));
   browsing = null;
   $('prompt').value = draft ? draft.text : '';
+  fitPrompt();
   attached = draft ? draft.images : [];
   renderAttached();
 }
@@ -7856,6 +7887,7 @@ function restoreDraft(id) {
 function putBack(id, text, images = []) {
   if (id === current) {
     if (text && !$('prompt').value) $('prompt').value = text;
+    fitPrompt();
     attached = images.concat(attached);
     renderAttached();
     return;

@@ -10,8 +10,9 @@ session reopened, its tree: going back to edit a prompt, a label, a fork; a ques
 `/fork`, `/branch`, `/usage` and its details, `/rename`, `/export`, `/reload`, `/status`, `/model`, `/effort`, a small window's turn compacting between calls, `/hotkeys`, `/system-prompt`, `/autopilot`, `/new`,
 `/resume`, `/mcp`, `/sandbox`, a subagent call's children, a long output previewed, the saved list paged, filtered and a session deleted, a session of 2000 calls reopened) and saves screenshots
 in the scratch directory, whose path is printed; it is removed only by hand. `FLIGHTDECK_CHROMIUM`
-names a Chromium other than Playwright's own. `markdown` renders the `MARKDOWN` cases in Chromium
-and needs no Scramjet.
+names a Chromium other than Playwright's own; `FLIGHTDECK_BROWSER=webkit` plays it in Playwright's
+WebKit instead, leaving out what that WebKit cannot do (undo, notifications, reading the clipboard).
+`markdown` renders the `MARKDOWN` cases in the browser alone and needs no Scramjet.
 """
 import argparse
 import glob
@@ -36,6 +37,10 @@ import scripted_provider  # noqa: E402
 
 # A command as long as real models' often are: its card's title wraps on a phone.
 LONG = 'and a comment long enough that this command wraps over more than two lines of a phone, as the commands real models run often do'
+WEBKIT = os.environ.get('FLIGHTDECK_BROWSER') == 'webkit'
+# The browser's undo and redo, which Playwright's headless WebKit does not do at all (in a bare
+# textarea too), so its journey leaves them out.
+UNDO, REDO = (None, None) if WEBKIT else ('Control+z', 'Control+y')
 # The address of a session on home and on the far machine.
 HOME_SESSION = re.compile(r'#/m/(?!far/)[^/]+/s/[^/]+$')
 FAR_SESSION = re.compile(r'#/m/far/s/[^/]+$')
@@ -161,7 +166,8 @@ KEYED = [
 ]
 
 # Notifications recorded, and the page told when it is out of sight (`window.outOfSight`).
-NOTIFY_SPY = '''
+# In a block: WebKit runs it in the page's own scope, where a `const show` refuses app.js's `show`.
+NOTIFY_SPY = '''{
 window.outOfSight = false;
 window.notified = [];
 document.hasFocus = () => !window.outOfSight;
@@ -170,7 +176,7 @@ ServiceWorkerRegistration.prototype.showNotification = function (title, options)
   window.notified.push({title, body: options.body});
   return show.call(this, title, options);
 };
-'''
+}'''
 
 # Markdown and the HTML it renders to; what must never become markup is in the last ones.
 
@@ -319,10 +325,17 @@ def markdown_cases(page):
     return failed
 
 
+def launch(playwright):
+    """Chromium, or with `FLIGHTDECK_BROWSER=webkit` Playwright's WebKit, the engine of Safari and every iPhone browser."""
+    if WEBKIT:
+        return playwright.webkit.launch()
+    return playwright.chromium.launch(executable_path=os.environ.get('FLIGHTDECK_CHROMIUM'))
+
+
 def markdown_only():
     from playwright.sync_api import sync_playwright
     with sync_playwright() as playwright:
-        chromium = playwright.chromium.launch(executable_path=os.environ.get('FLIGHTDECK_CHROMIUM'))
+        chromium = launch(playwright)
         page = chromium.new_page()
         page.set_content('<!doctype html><body></body>')
         page.add_script_tag(path=os.path.join(ROOT, 'web/markdown.js'))
@@ -661,17 +674,21 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         shots.append(path)
 
     with sync_playwright() as playwright:
-        chromium = playwright.chromium.launch(executable_path=os.environ.get('FLIGHTDECK_CHROMIUM'))
+        chromium = launch(playwright)
         phone = chromium.new_context(viewport={'width': 390, 'height': 780}, device_scale_factor=2,
                                      color_scheme=scheme)
         page = phone.new_page()
         errors = []
-        page.on('pageerror', lambda error: errors.append(str(error)))
+        # WebKit reports what Chromium does not: Playwright's screenshots' own style, which the
+        # page's policy refuses, and a ResizeObserver's notification left for the next frame.
+        webkit_only = re.compile(r"^Refused to apply a stylesheet because|^ResizeObserver loop completed")
+        page.on('pageerror', lambda error: not (WEBKIT and webkit_only.search(str(error))) and errors.append(str(error)))
         # Signed out, the page's first requests are refused: expected.
         # So are a far machine's while the journey holds it down.
         far_down = []
         page.on('console', lambda message: message.type == 'error' and '401' not in message.text
-                and not (far_down and '502' in message.text) and errors.append(message.text))
+                and not (far_down and '502' in message.text) and not (WEBKIT and webkit_only.search(message.text))
+                and errors.append(message.text))
         page.goto(url)
         expect(page.locator('#login')).to_be_visible()
         expect(page.locator('header')).to_be_hidden()
@@ -744,13 +761,15 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         shot(page, 'banner')
         # As the full screen's editor, the box is a row per line of text, to 30% of the window.
         rows = '''box => { const style = getComputedStyle(box);
-            return [box.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom), parseFloat(style.lineHeight)]; }'''
+            return [box.getBoundingClientRect().height - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom), parseFloat(style.lineHeight),
+                    box.scrollHeight - box.clientHeight]; }'''
         page.fill('#prompt', 'one')
-        height, line = page.locator('#prompt').evaluate(rows)
+        height, line, hidden = page.locator('#prompt').evaluate(rows)
         assert abs(height - line) < 1, (height, line)
+        # Three rows shown whole (WebKit lays a row out a whole pixel high: 18 for 18.9).
         page.fill('#prompt', 'one\ntwo\nthree')
-        height, line = page.locator('#prompt').evaluate(rows)
-        assert abs(height - 3 * line) < 1, (height, line)
+        height, line, hidden = page.locator('#prompt').evaluate(rows)
+        assert 2.5 * line < height < 3.5 * line and hidden <= 1, (height, line, hidden)
         page.fill('#prompt', '\n'.join(['line'] * 80))
         box = page.locator('#prompt').evaluate('box => [box.offsetHeight, box.scrollHeight, window.innerHeight]')
         assert abs(box[0] - 0.3 * box[2]) < 1 and box[1] > box[0], box
@@ -830,10 +849,11 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         page.keyboard.press('Escape')
         expect(page.locator('#commands')).to_be_hidden()
         # As Scramjet 2.444.0's Ctrl+Z and Ctrl+Y, over what a choice put in too.
-        page.keyboard.press('Control+z')
-        expect(page.locator('#prompt')).to_have_value('see @notes.txt and @do')
-        page.keyboard.press('Control+y')
-        expect(page.locator('#prompt')).to_have_value('see @notes.txt and @docs/')
+        if UNDO:
+            page.keyboard.press(UNDO)
+            expect(page.locator('#prompt')).to_have_value('see @notes.txt and @do')
+            page.keyboard.press(REDO)
+            expect(page.locator('#prompt')).to_have_value('see @notes.txt and @docs/')
         page.keyboard.press('Escape')
         expect(page.locator('#commands')).to_be_hidden()
         page.fill('#prompt', '')
@@ -975,12 +995,17 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         page.press('#prompt', 'ArrowUp')
         page.press('#prompt', 'ArrowUp')
         expect(page.locator('#prompt')).to_have_value('Run a command')
-        page.keyboard.press('Control+z')
-        expect(page.locator('#prompt')).to_have_value('one\ntwo')
-        page.keyboard.press('Control+y')
-        expect(page.locator('#prompt')).to_have_value('Run a command')
-        page.keyboard.press('Control+z')
-        expect(page.locator('#prompt')).to_have_value('one\ntwo')
+        if UNDO:
+            page.keyboard.press(UNDO)
+            expect(page.locator('#prompt')).to_have_value('one\ntwo')
+            page.keyboard.press(REDO)
+            expect(page.locator('#prompt')).to_have_value('Run a command')
+            page.keyboard.press(UNDO)
+            expect(page.locator('#prompt')).to_have_value('one\ntwo')
+        else:
+            for _ in range(3):
+                page.press('#prompt', 'ArrowDown')
+            expect(page.locator('#prompt')).to_have_value('one\ntwo')
         # A line the box wraps: Up from its last row stays in it.
         long = 'a line long enough to wrap ' * 4
         page.fill('#prompt', long)
@@ -994,7 +1019,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         page.fill('#prompt', '')
         # A second browser, a desktop's, sees the same session.
         desk = chromium.new_context(viewport={'width': 1280, 'height': 800}, color_scheme=scheme,
-                                    permissions=['clipboard-read', 'clipboard-write', 'notifications'])
+                                    permissions=['clipboard-read'] if WEBKIT else ['clipboard-read', 'clipboard-write', 'notifications'])
         desk.add_cookies(phone.cookies())
         desk.add_init_script(NOTIFY_SPY)
         # Signed out on a desktop too, the same box; signed in, a note where no session is chosen.
@@ -1059,9 +1084,10 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.go_back()
         expect(other.locator('#home')).to_be_visible()
         # Notifications on: one when a turn ends out of sight, and a count in the tab's title.
-        other.check('#rail-foot input.notify')
-        expect(other.locator('#notify')).to_be_checked()
-        assert other.evaluate("navigator.serviceWorker.ready.then((worker) => worker.active.scriptURL)").endswith('/sw.js')
+        if not WEBKIT:
+            other.check('#rail-foot input.notify')
+            expect(other.locator('#notify')).to_be_checked()
+            assert other.evaluate("navigator.serviceWorker.ready.then((worker) => worker.active.scriptURL)").endswith('/sw.js')
         other.click('#rail-machines li.session:not(.saved)')
         expect(other.locator('.item.user').first).to_contain_text('Run a command')
         # The rail beside it, the session marked there; the line atop it names its machine and project.
@@ -1106,6 +1132,9 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         read = other.locator('.tool.completed').nth(3)
         expect(read.locator('.output code .syntax-keyword').first).to_have_text('fn')
         expect(read.locator('.output code')).to_have_text('\n'.join('fn f%d() {}' % n for n in range(1, 11)))
+        # Scrolled to first, so the items it brings into sight are laid out before the click.
+        read.locator('.more').scroll_into_view_if_needed()
+        other.evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))')
         read.locator('.more').click()
         expect(read.locator('.output code .syntax-function').last).to_have_text('f12')
         # A Markdown file read shows as a document, its first source lines, then the read's note.
@@ -1225,21 +1254,22 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         shot(other, 'edit')
         expect(page.locator('.item.agent').last).to_contain_text('Second answer.')
         expect(other.locator('.item.agent').last).to_contain_text('Second answer.')
-        until(other, 'window.notified.length > 0')
-        assert other.evaluate('window.notified') == [{'title': 'Run a command', 'body': 'Finished'}], other.evaluate('window.notified')
-        expect(other).to_have_title('(1) Flightdeck')
-        other.evaluate("window.outOfSight = false; window.dispatchEvent(new Event('focus'))")
-        expect(other).to_have_title('Flightdeck')
-        # Pressed, a notification's worker brings the page back to its session.
-        worker = desk.service_workers[0]
-        assert worker.evaluate('self.registration.getNotifications().then((shown) => shown.length)') == 1
-        chosen = other.evaluate('current')
-        other.evaluate('showList()')
-        expect(other.locator('#view')).to_be_hidden()
-        worker.evaluate('''(session) => self.clients.matchAll({type: 'window', includeUncontrolled: true})
-            .then((pages) => pages[0].postMessage({machine: '', session}))''', chosen)
-        expect(other.locator('#view')).to_be_visible()
-        assert other.evaluate('current') == chosen
+        if not WEBKIT:
+            until(other, 'window.notified.length > 0')
+            assert other.evaluate('window.notified') == [{'title': 'Run a command', 'body': 'Finished'}], other.evaluate('window.notified')
+            expect(other).to_have_title('(1) Flightdeck')
+            other.evaluate("window.outOfSight = false; window.dispatchEvent(new Event('focus'))")
+            expect(other).to_have_title('Flightdeck')
+            # Pressed, a notification's worker brings the page back to its session.
+            worker = desk.service_workers[0]
+            assert worker.evaluate('self.registration.getNotifications().then((shown) => shown.length)') == 1
+            chosen = other.evaluate('current')
+            other.evaluate('showList()')
+            expect(other.locator('#view')).to_be_hidden()
+            worker.evaluate('''(session) => self.clients.matchAll({type: 'window', includeUncontrolled: true})
+                .then((pages) => pages[0].postMessage({machine: '', session}))''', chosen)
+            expect(other.locator('#view')).to_be_visible()
+            assert other.evaluate('current') == chosen
         # The model's thinking shows as the full screen's, as Markdown, until this browser hides
         # it (the full screen's Ctrl+T) behind a line.
         thought = other.locator('.item.thought')
@@ -1303,7 +1333,11 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
             return {rows: new Set(rects.map((rect) => Math.round(rect.top))).size, left: rects[0].left - word.parentNode.getBoundingClientRect().left,
                     own: rects[0].top > before.top, after: Math.round(after.top) === Math.round(rects.at(-1).top)}
         }''')
-        assert cut['rows'] > 1 and abs(cut['left']) < 1 and cut['own'] and cut['after'], cut
+        # Where the page's CSS cannot make room for a word (WebKit), a word is a box of its own: the
+        # text after a long one goes on below it, and one split across elements breaks as the browser's.
+        loose = other.evaluate("document.documentElement.classList.contains('loose-words')")
+        assert loose == WEBKIT, loose
+        assert cut['rows'] > 1 and abs(cut['left']) < 1 and cut['own'] and cut['after'] != loose, cut
         # A word split across elements kept whole too.
         rows_of_joined = '''(p) => {
             const groups = [];
@@ -1319,7 +1353,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
             });
         }'''
         joined = answer.locator('p', has_text='Joined:').evaluate(rows_of_joined)
-        assert len(joined) == 24 and set(joined) == {1}, joined
+        assert len(joined) == 24 and (loose or set(joined) == {1}), joined
         expect(answer.locator('th')).to_have_text(['Name', 'Note'])
         expect(answer.locator('td')).to_have_text(['a', 'x', 'b | c', 'y'])
         # Its fences as the full screen shows them, its tags colored as text, never markup.
@@ -1327,21 +1361,22 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(answer.locator('pre code .syntax-keyword').first).to_have_text('b')
         # And one split by its colors.
         joined = answer.locator('pre code').evaluate(rows_of_joined)
-        assert len(joined) == 12 and set(joined) == {1}, joined
+        assert len(joined) == 12 and (loose or set(joined) == {1}), joined
         assert answer.locator('b, img').count() == 0
         expect(page.locator('.item.agent').last.locator('pre code')).to_have_text(CODE)
         # Copied: a code block, the whole message as Markdown, and `/copy` the last one.
-        clipboard = lambda: other.evaluate('navigator.clipboard.readText()')
-        answer.locator('.code-block button.copy').click()
-        expect(answer.locator('.code-block button.copy')).to_have_attribute('data-label', 'Copied')
-        assert clipboard() == CODE, clipboard()
-        answer.locator(':scope > button.copy').click()
-        assert clipboard() == SCRIPT[4][0]['text'], clipboard()
-        other.evaluate("navigator.clipboard.writeText('')")
-        other.fill('#prompt', '/copy')
-        other.click('#send')
-        expect(other.locator('.item.notice').last).to_have_text('Copied last agent message to clipboard')
-        assert clipboard() == SCRIPT[4][0]['text'], clipboard()
+        if not WEBKIT:
+            clipboard = lambda: other.evaluate('navigator.clipboard.readText()')
+            answer.locator('.code-block button.copy').click()
+            expect(answer.locator('.code-block button.copy')).to_have_attribute('data-label', 'Copied')
+            assert clipboard() == CODE, clipboard()
+            answer.locator(':scope > button.copy').click()
+            assert clipboard() == SCRIPT[4][0]['text'], clipboard()
+            other.evaluate("navigator.clipboard.writeText('')")
+            other.fill('#prompt', '/copy')
+            other.click('#send')
+            expect(other.locator('.item.notice').last).to_have_text('Copied last agent message to clipboard')
+            assert clipboard() == SCRIPT[4][0]['text'], clipboard()
         # Ctrl+Q as the full screen's: a reply selected whole quoted as its markdown on a line of
         # its own, part of one as shown; copied too, and the browser's Ctrl+Z takes it back.
         select = """node => {
@@ -1359,9 +1394,11 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('#prompt')).to_have_value('About this:\n' + quote + '\n\n')
         expect(other.locator('#prompt')).to_be_focused()
         assert other.evaluate('getSelection().isCollapsed')
-        other.wait_for_function('text => navigator.clipboard.readText().then((c) => c === text)', arg=SCRIPT[4][0]['text'].rstrip())
-        other.keyboard.press('Control+z')
-        expect(other.locator('#prompt')).to_have_value('About this:')
+        if not WEBKIT:
+            other.wait_for_function('text => navigator.clipboard.readText().then((c) => c === text)', arg=SCRIPT[4][0]['text'].rstrip())
+        if UNDO:
+            other.keyboard.press(UNDO)
+            expect(other.locator('#prompt')).to_have_value('About this:')
         other.fill('#prompt', '')
         answer.locator('p').first.click(click_count=3)
         other.keyboard.press('Control+q')
@@ -1369,38 +1406,39 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.fill('#prompt', '')
         # Copied as the markdown shown (Scramjet 2.432.0): an item and a table selected whole come
         # with their marks, part of a link's label as it is written.
-        copied = 'text => navigator.clipboard.readText().then((c) => c === text)'
-        other.locator('#prompt').blur()
-        answer.locator('li').first.evaluate(select)
-        other.keyboard.press('Control+c')
-        other.wait_for_function(copied, arg='- **bold** and `code`')
-        answer.locator('div.table').evaluate(select)
-        other.keyboard.press('Control+c')
-        other.wait_for_function(copied, arg='| Name | Note |\n|:--|--:|\n| **a** | x |\n| b \\| c | `y` |')
-        answer.locator('a').first.evaluate("""link => {
-          const range = document.createRange();
-          range.setStart(link.firstChild, 4);
-          range.setEnd(link.firstChild, 8);
-          getSelection().removeAllRanges();
-          getSelection().addRange(range);
-        }""")
-        other.keyboard.press('Control+c')
-        other.wait_for_function(copied, arg='docs')
-        # With `copyMarkdown` off, the browser's own copy: the text as shown.
-        def copies(text):
+        if not WEBKIT:
+            copied = 'text => navigator.clipboard.readText().then((c) => c === text)'
+            other.locator('#prompt').blur()
             answer.locator('li').first.evaluate(select)
-            for _ in range(50):
-                other.keyboard.press('Control+c')
-                if clipboard() == text:
-                    return
-                time.sleep(0.2)
-            assert False, clipboard()
-        with open(settings_path, 'w') as file:
-            json.dump(dict(settings, copyMarkdown=False), file)
-        copies('bold and code')
-        with open(settings_path, 'w') as file:
-            json.dump(settings, file)
-        copies('- **bold** and `code`')
+            other.keyboard.press('Control+c')
+            other.wait_for_function(copied, arg='- **bold** and `code`')
+            answer.locator('div.table').evaluate(select)
+            other.keyboard.press('Control+c')
+            other.wait_for_function(copied, arg='| Name | Note |\n|:--|--:|\n| **a** | x |\n| b \\| c | `y` |')
+            answer.locator('a').first.evaluate("""link => {
+              const range = document.createRange();
+              range.setStart(link.firstChild, 4);
+              range.setEnd(link.firstChild, 8);
+              getSelection().removeAllRanges();
+              getSelection().addRange(range);
+            }""")
+            other.keyboard.press('Control+c')
+            other.wait_for_function(copied, arg='docs')
+            # With `copyMarkdown` off, the browser's own copy: the text as shown.
+            def copies(text):
+                answer.locator('li').first.evaluate(select)
+                for _ in range(50):
+                    other.keyboard.press('Control+c')
+                    if clipboard() == text:
+                        return
+                    time.sleep(0.2)
+                assert False, clipboard()
+            with open(settings_path, 'w') as file:
+                json.dump(dict(settings, copyMarkdown=False), file)
+            copies('bold and code')
+            with open(settings_path, 'w') as file:
+                json.dump(settings, file)
+            copies('- **bold** and `code`')
         other.evaluate('getSelection().removeAllRanges()')
         failed = markdown_cases(other)
         assert not failed, '\n'.join(failed)
@@ -1425,8 +1463,10 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('.item.user').last).to_contain_text('[image]')
         prompt = next(body['params']['prompt'] for body in sent if body['method'] == 'session/prompt')
         kinds = [(block['type'], block.get('mimeType')) for block in prompt]
-        assert kinds == [('text', None), ('image', 'image/jpeg'), ('image', 'image/png')], kinds
-        assert len(prompt[1]['data']) * 3 / 4 <= 1500000, len(prompt[1]['data'])
+        # Playwright's WebKit has no JPEG encoder (Safari has), so its canvas gives PNG for JPEG.
+        if not WEBKIT:
+            assert kinds == [('text', None), ('image', 'image/jpeg'), ('image', 'image/png')], kinds
+            assert len(prompt[1]['data']) * 3 / 4 <= 1500000, len(prompt[1]['data'])
         asked = scripted_provider.BODIES[-1].decode()
         assert asked.count('data:image/') == 2, asked[:200]
         shot(other, 'images-sent')
@@ -1561,7 +1601,8 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.click('.compaction .more')
         expect(other.locator('.compaction .md')).to_contain_text('</modified-files>')
         expect(other.locator('.compaction .more')).to_have_count(0)
-        assert abs(other.evaluate("document.querySelector('.compaction .md').clientHeight") - total * row) < 1
+        # Within a pixel a row in WebKit, which lays a row out a whole pixel high (18 for 18.9).
+        assert abs(other.evaluate("document.querySelector('.compaction .md').clientHeight") - total * row) < (total if WEBKIT else 1)
         expect(other.locator('#cancel')).to_be_hidden()
         asked = scripted_provider.BODIES[-1].decode()
         assert 'from the page' in asked and 'kept from the model' not in asked, asked[-2000:]
@@ -1623,9 +1664,10 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.fill('#prompt', 'What changed?')
         other.evaluate('window.notified = []; window.outOfSight = true')
         other.click('#send')
-        until(other, 'window.notified.length > 0')
-        assert other.evaluate('window.notified')[-1]['body'] == 'Waiting for your answer', other.evaluate('window.notified')
-        expect(other).to_have_title('(1) Flightdeck')
+        if not WEBKIT:
+            until(other, 'window.notified.length > 0')
+            assert other.evaluate('window.notified')[-1]['body'] == 'Waiting for your answer', other.evaluate('window.notified')
+            expect(other).to_have_title('(1) Flightdeck')
         # The turn ends on a question the next message answers, still known after a reload.
         expect(other.locator('#asked')).to_contain_text('Which change do you mean?')
         expect(other.locator('.item.tool').last.locator('.asked')).to_have_text('Which change do you mean?')
@@ -1673,10 +1715,11 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('#tree-pane')).to_be_hidden()
         expect(other.locator('#prompt')).to_have_value('Again')
         # Text put in for the user is undone too, as the full screen's.
-        other.keyboard.press('Control+z')
-        expect(other.locator('#prompt')).not_to_have_value('Again')
-        other.keyboard.press('Control+y')
-        expect(other.locator('#prompt')).to_have_value('Again')
+        if UNDO:
+            other.keyboard.press(UNDO)
+            expect(other.locator('#prompt')).not_to_have_value('Again')
+            other.keyboard.press(REDO)
+            expect(other.locator('#prompt')).to_have_value('Again')
         expect(home_rail).to_have_count(1)
         expect(home_rail.locator('.where')).to_have_count(0)
         other.evaluate('connect()')
@@ -3453,6 +3496,13 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         asked = page.locator('.tool > summary').filter(has=page.locator('.tool-name', has_text='get_scramjet_user_input')).last
         expect(asked.locator('.name')).to_be_hidden()
         assert asked.evaluate("(s) => s.textContent.split('get_scramjet_user_input').length") == 2, asked.evaluate('(s) => s.outerHTML')
+        # The bar's machine and session apart as ` › `, its last space kept.
+        expect(page.locator('#where-machine')).to_be_visible()
+        gap = page.evaluate('''() => { const machine = document.getElementById('where-machine'), range = document.createRange();
+            range.selectNodeContents(machine);
+            const cell = range.getBoundingClientRect().width / machine.textContent.length;
+            return (document.getElementById('title').getBoundingClientRect().left - range.getBoundingClientRect().right) / cell; }''')
+        assert abs(gap - 3) < 0.2, gap
         shot(page, 'phone-wait-elsewhere')
         # The phone's `⋯`: the session's panel in the conversation's place, `Hide` back to it.
         page.click('#more')

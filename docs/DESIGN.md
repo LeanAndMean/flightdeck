@@ -11,7 +11,7 @@ A dashboard from which someone who runs Scramjet on several machines controls an
 
 ## Scope
 
-In scope now: the second release (the author, 2026-11-30: cut next, after the increment in hand), then the session view brought closer to the full screen. The first release (Stages 4) finished on 2026-11-30, the rail's later work (Stages 5) in 0.108.0.
+In scope now: the session view brought closer to the full screen. The second release (the author, 2026-11-30: cut next, after the increment in hand) was published as v0.144.1 on 2026-12-01. The first release (Stages 4) finished on 2026-11-30, the rail's later work (Stages 5) in 0.108.0.
 
 Out of scope for now: driving a session a terminal holds (prompting, approving, stopping it), and streaming a watched reply's text before it is saved; both need a way into the terminal's process, an open question in Scramjet.
 
