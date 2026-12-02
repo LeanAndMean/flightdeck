@@ -4,6 +4,16 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.148.0 — `/tree N`
+
+### Added
+
+- `/tree N` goes to the Nth entry of the tree as it opens, without a summary, as the full screen's; `/tree 0` or a number past its end says so in Scramjet's words.
+
+### Fixed
+
+- Going back in `/tree` to where the conversation already ends says `Already at this point`, as the full screen does, rather than words of the page's own.
+
 ## 0.147.0 — Keys that queue
 
 ### Changed

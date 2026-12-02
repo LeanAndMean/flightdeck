@@ -1668,6 +1668,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         # The prompt taken back stays as a branch left, after the compaction.
         expect(rows.filter(has_text='TAKEBACK-JOURNEY')).to_have_count(1)
         expect(other.locator('#tree-position')).to_have_text(re.compile(r'^\((\d+)/(\d+)\)$'))
+        at_compaction = re.match(r'^\((\d+)/', other.locator('#tree-position').inner_text()).group(1)
         shot(other, 'tree')
         # The search keeps the matching rows, Escape clears it first, then Ctrl+O's filters.
         other.locator('#tree-search').press_sequentially('these')
@@ -1686,11 +1687,19 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.keyboard.press('Shift+Tab')
         expect(other.locator('#tree-position')).to_contain_text('[no-tools]')
         other.select_option('#tree-filter', 'default')
-        # Up from the compaction to the images' prompt; Enter goes back there.
-        while 'What is in these?' not in other.locator('#tree-list li.chosen').inner_text():
-            other.keyboard.press('ArrowUp')
-        other.keyboard.press('Enter')
-        expect(other.locator('#tree-pane')).to_be_hidden()
+        images_row = 1 + other.evaluate("[...document.querySelectorAll('#tree-list li')]"
+                                        ".findIndex((li) => li.textContent.includes('What is in these?'))")
+        other.click('#tree-close')
+        # `/tree N` goes to the Nth row at once, as the full screen's; at the current one it stays.
+        for typed, said in [('/tree 0', 'Error: /tree requires a positive entry number'),
+                            ('/tree 999', 'Error: no entry numbered 999 (/tree lists them)'),
+                            ('/tree ' + at_compaction, 'Already at this point')]:
+            other.fill('#prompt', typed)
+            other.click('#send')
+            expect(other.locator('#transcript .item').last).to_have_text(said)
+        expect(other.locator('.compaction')).to_have_count(1)
+        other.fill('#prompt', '/tree %d' % images_row)
+        other.click('#send')
         expect(other.locator('#prompt')).to_have_value(re.compile(r'What is in these\?'))
         expect(other.locator('.item.user')).to_have_count(3)
         expect(other.locator('.compaction')).to_have_count(0)
@@ -1730,6 +1739,11 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         # Two branchings: here, and the prompt taken back.
         expect(rows.filter(has_text='\u251c')).to_have_count(2)
         expect(rows.filter(has_text='\u2514')).to_have_count(2)
+        # Enter where the conversation already ends goes nowhere, as the full screen's.
+        other.locator('#tree-search').press('Enter')
+        expect(other.locator('#tree-pane')).to_be_hidden()
+        expect(other.locator('#transcript .item').last).to_have_text('Already at this point')
+        other.click('#tree-open')
         rows.filter(has_text='Again').click()
         # Shift+L edits the label, as the full screen's: Escape leaves it and the tree, Enter saves it.
         other.locator('#tree-search').press('Shift+L')

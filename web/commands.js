@@ -132,7 +132,11 @@ function typedAction(text) {
     const instructions = (compact[1] || '').trim();
     return {what: '/compact', run: (sessionId) => rpc(EXT + 'compact', {sessionId, ...(instructions ? {instructions} : {})})};
   }
-  if (/^\s*\/tree\s*$/.test(text)) return {what: '/tree', run: openTree};
+  const treeTo = /^\s*\/tree(?:\s+([\s\S]*))?$/.exec(text);
+  if (treeTo) {
+    const wanted = (treeTo[1] || '').trim();
+    return {what: '/tree', run: wanted ? (sessionId) => treeNumbered(sessionId, wanted) : openTree};
+  }
   const usage = /^\s*\/(?:usage|cost|stats)(?:\s+(details))?\s*$/.exec(text);
   if (usage) return {what: '/usage', run: (sessionId) => showUsage(sessionId, !!usage[1])};
   const branch = /^\s*\/(?:branch|clone)(?:\s+([\s\S]*))?$/.exec(text);

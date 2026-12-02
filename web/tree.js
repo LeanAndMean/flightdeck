@@ -222,15 +222,20 @@ async function openTree(sessionId) {
   renderTree(result);
 }
 
-function renderTree(result) {
-  const entries = result.entries;
+// Each entry's parent's index, and its place in the whole tree's rows.
+function treeShape(entries) {
   const byId = new Map(entries.map((entry, index) => [entry.entryId, index]));
   const parents = entries.map((entry) => byId.has(entry.parentId) ? byId.get(entry.parentId) : null);
-  Object.assign(tree, {entries, parents, currentId: result.currentId,
+  const order = [];
+  treeLayout(entries, parents, entries.map((_, index) => index)).rows.forEach((row, place) => { order[row.entry] = place; });
+  return {byId, parents, order};
+}
+
+function renderTree(result) {
+  const entries = result.entries;
+  const {byId, parents, order} = treeShape(entries);
+  Object.assign(tree, {entries, parents, order, currentId: result.currentId,
     filter: $('tree-filter').value, query: $('tree-search').value, folded: new Set()});
-  const all = entries.map((_, index) => index);
-  tree.order = [];
-  treeLayout(entries, parents, all).rows.forEach((row, place) => { tree.order[row.entry] = place; });
   treeRefresh();
   treeNote('');
   const chosen = byId.get(tree.chosenId != null ? tree.chosenId : result.currentId);
@@ -415,11 +420,28 @@ const goBack = (summarize) => treeAction(async () => {
       }
       return null;
     });
-  if (!result) return;
-  const s = sessions.get(sessionId);
-  if (!result.moved && s) s.view.append(el('div', 'item notice', 'The conversation already ends there.'));
-  edit(result.prompt);
+  if (result) treeMoved(sessionId, result);
 });
+
+function treeMoved(sessionId, result) {
+  if (!result.moved) say(sessionId, 'Already at this point');
+  edit(result.prompt);
+}
+
+// `/tree N` as the full screen's: the Nth row of the tree as it opens (its default filter, as
+// `treeFilterMode` does not reach the page), gone to without a summary.
+async function treeNumbered(sessionId, wanted) {
+  const {entries, currentId} = await rpc(EXT + 'tree', {sessionId});
+  const {parents, order} = treeShape(entries);
+  const shown = entries.map((_, index) => index)
+    .filter((index) => treeShows('default', entries[index], entries[index].entryId === currentId))
+    .sort((a, b) => order[a] - order[b]);
+  const rows = treeLayout(entries, parents, shown).rows;
+  const number = /^\+?\d+$/.test(wanted) ? Number(wanted) : 0;
+  if (!number) return say(sessionId, 'Error: /tree requires a positive entry number');
+  if (number > rows.length) return say(sessionId, `Error: no entry numbered ${number} (/tree lists them)`);
+  treeMoved(sessionId, await rpc(EXT + 'navigate_tree', {sessionId, entryId: entries[rows[number - 1].entry].entryId}));
+}
 
 $('tree-go').onclick = () => goBack(false);
 $('tree-summarize').onclick = () => goBack(true);
