@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.146.0 — The header banner's trail
+
+### Changed
+
+- The `header` banner's name row starts with Scramjet 2.461.0's contrail: 16 `━` from near the background through the headings' color to the accent, then `▶`, as the full screen draws it. A copy of the banner leaves it out, and a row too narrow for it shows the name alone.
+
 ## 0.145.0 — A page easy to fork
 
 ### Changed

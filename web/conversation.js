@@ -59,6 +59,7 @@ const LOGO = [
 // project, context files and what was loaded (but the agents, which `scramjet acp` does not count);
 // `logo`'s logo with the version, model and project beside it, under it below 90 columns, the name
 // alone for it below 57. The keys are the page's own. A watched session's context files are not told.
+// `header`'s trail before the name is drawn by the page's CSS.
 function renderBanner(s, watched) {
   if (!s.banner) return;
   if (watched !== undefined) s.banner.dataset.watched = watched ? 'yes' : '';
@@ -73,8 +74,10 @@ function renderBanner(s, watched) {
     return;
   }
   const name = el('div', 'named');
-  name.append(el('b', 'name', agentName));
-  if (version) name.append(' ', el('span', 'version', version));
+  const title = el('span', 'title');
+  title.append(el('b', 'name', agentName));
+  if (version) title.append(' ', el('span', 'version', version));
+  name.append(title);
   const rows = [];
   const sets = new Set();
   const skills = [];
