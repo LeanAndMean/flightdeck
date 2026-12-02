@@ -11,7 +11,7 @@ A dashboard from which someone who runs Scramjet on several machines controls it
 
 ## Scope
 
-In scope now: nothing agreed beyond Stage 6, done on 2026-12-01 (released as v0.145.0); what comes next is for a steer. The session view reached the full screen as far as `scramjet acp` allows by 0.144.1 (Stages 2); the first release (Stages 4) finished on 2026-11-30, the rail's later work (Stages 5) in 0.108.0, and v0.144.1 and v0.144.2 were released on 2026-12-01.
+In scope now: the session view caught up with Scramjet 2.458.0–2.461.0's screen (the banner's contrail, the keys that queue, `/tree`'s Tab, `/hotkeys`), agreed 2026-12-02 as Stages 2's upkeep after Stage 6, done on 2026-12-01 (released as v0.145.0). The session view reached the full screen as far as `scramjet acp` allows by 0.144.1 (Stages 2); the first release (Stages 4) finished on 2026-11-30, the rail's later work (Stages 5) in 0.108.0, and v0.144.1 and v0.144.2 were released on 2026-12-01.
 
 Out of scope for now: driving a session a terminal holds (prompting, approving, stopping it), and streaming a watched reply's text before it is saved; both need a way into the terminal's process, an open question in Scramjet.
 
