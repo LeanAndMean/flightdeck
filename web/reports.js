@@ -279,13 +279,14 @@ function hotkeySections() {
     ['Editing', enter.concat([
       ['Up / Down', 'Browse your earlier messages, from the first or last row'],
       ['Ctrl+Z', 'Undo'],
-      ['Ctrl+Y', 'Redo what undo took back'],
-      ['Alt+Enter', 'Queue follow-up message (or send)']])],
+      ['Ctrl+Y', 'Redo what undo took back']])],
     ['Other', [
+      ['Tab', 'Path completion / accept autocomplete / queue in a turn'],
       ['Escape', 'Cancel autocomplete / interrupt the turn'],
       ['Shift+Tab', 'Cycle thinking level'],
       ['Ctrl+L', 'Open model selector'],
       ['Ctrl+O', 'Toggle tool output expansion'],
+      ['Ctrl+S / Alt+Enter', 'Queue follow-up message (or send)'],
       ['Ctrl+Q', 'Quote the selected text in the prompt'],
       ['/', 'Slash commands'],
       ['@', "A file of the project"],
@@ -310,6 +311,7 @@ function hotkeySections() {
       ['Page Up / Page Down', 'Move selection a page'],
       ['Ctrl+Left / Alt+Left', 'Fold the branch, or up to the one before'],
       ['Ctrl+Right / Alt+Right', 'Unfold the branch, or down to the next'],
+      ['Tab / Shift+Tab', 'Next / previous filter'],
       ['Ctrl+O / Ctrl+Shift+O', 'Next / previous filter'],
       ['Enter', 'Go back to the entry'],
       ['Escape', 'Cancel']]]];

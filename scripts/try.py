@@ -929,11 +929,11 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(page.locator('#transcript .banner .heading').first).to_have_text('[Context]')
         expect(page.locator('.tool.completed')).to_be_visible()
         expect(page.locator('#cancel')).to_be_visible()
-        # A message sent meanwhile with Alt+Enter, the full screen's follow-up, waits under the
-        # status line as the full screen's row, out of the conversation, also after a reload, and
-        # goes in where the agent takes it, when it would have stopped.
+        # A message sent meanwhile with Tab, which completes no path there, as the full screen's
+        # follow-up, waits under the status line as the full screen's row, out of the conversation,
+        # also after a reload, and goes in where the agent takes it, when it would have stopped.
         page.fill('#prompt', 'Also say goodbye')
-        page.press('#prompt', 'Alt+Enter')
+        page.press('#prompt', 'Tab')
         queued = page.locator('#queued > div')
         expect(queued).to_have_text(['Follow-up: Also say goodbye'])
         expect(page.locator('#transcript')).not_to_contain_text('Also say goodbye')
@@ -1677,11 +1677,14 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('#tree-pane')).to_be_visible()
         expect(rows.filter(has_text='What is in these?')).to_have_count(1)
         assert rows.count() > 1
-        other.keyboard.press('Control+o')
+        expect(other.locator('#tree-head')).to_contain_text('Tab filters')
+        other.keyboard.press('Tab')
         expect(other.locator('#tree-position')).to_contain_text('[no-tools]')
         other.keyboard.press('Control+o')
         expect(other.locator('#tree-position')).to_contain_text('[user]')
         expect(rows.filter(has_not_text='user: ')).to_have_count(0)
+        other.keyboard.press('Shift+Tab')
+        expect(other.locator('#tree-position')).to_contain_text('[no-tools]')
         other.select_option('#tree-filter', 'default')
         # Up from the compaction to the images' prompt; Enter goes back there.
         while 'What is in these?' not in other.locator('#tree-list li.chosen').inner_text():
@@ -1696,7 +1699,8 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('#transcript .item').last).to_have_text('\u2713 Navigated to selected point')
         other.fill('#prompt', 'What changed?')
         other.evaluate('window.notified = []; window.outOfSight = true')
-        other.click('#send')
+        # Ctrl+S, the follow-up's key, sends between turns, as the full screen's.
+        other.press('#prompt', 'Control+s')
         if not WEBKIT:
             until(other, 'window.notified.length > 0')
             assert other.evaluate('window.notified')[-1]['body'] == 'Waiting for your answer', other.evaluate('window.notified')

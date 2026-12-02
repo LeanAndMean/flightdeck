@@ -161,7 +161,7 @@ function clip(text, width) {
 }
 
 const TREE_HINT = '↑↓ move · PgUp/PgDn page · Ctrl+←→ fold/branch · Enter go back · Shift+S summarize · '
-  + 'Shift+P summarize with prompt · Shift+L label · Ctrl+O filters · Esc cancel';
+  + 'Shift+P summarize with prompt · Shift+L label · Tab filters · Esc cancel';
 
 // What the tree says in place of its keys, a failure in the warning color; '' for the keys again.
 function treeNote(text, failed) {
@@ -358,7 +358,8 @@ $('tree-pane').onkeydown = (event) => {
     drawTree(to);
   } else if (ctrl && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
     drawTree(event.key === 'ArrowLeft' ? treeFoldOrUp() : treeUnfoldOrDown());
-  } else if (event.ctrlKey && event.key.toLowerCase() === 'o') {
+  } else if ((event.ctrlKey && event.key.toLowerCase() === 'o')
+      || (event.key === 'Tab' && !ctrl && !event.metaKey && event.target.tagName !== 'BUTTON' && event.target.tagName !== 'SELECT')) {
     const names = Object.keys(TREE_FILTERS);
     $('tree-filter').value = names[(names.indexOf(tree.filter) + (event.shiftKey ? names.length - 1 : 1)) % names.length];
     $('tree-filter').onchange();

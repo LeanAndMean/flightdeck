@@ -298,10 +298,11 @@ function pathWord() {
 // word is typed; Tab with a single entry puts it in at once, as the full screen's.
 const paths = {asked: 0, list: null};
 
-function askPaths(tab) {
+function askPaths(tab, none) {
   const area = $('prompt'), s = sessions.get(current), word = pathWord();
   if (!s || !s.cwd || !word) {
     paths.list = null;
+    if (none) none();
     return;
   }
   const asked = ++paths.asked, text = area.value, cursor = area.selectionStart;
@@ -313,6 +314,7 @@ function askPaths(tab) {
       return {value: word.quoted || value.includes(' ') ? '"' + value + '"' : value, label, description: ''};
     });
     paths.list = items.length ? {session: s.id, start: word.start, prefix: text.slice(0, word.start), items} : null;
+    if (!items.length && none) return none();
     chosen = 0;
     shut = null;
     if (tab && items.length === 1) return pick(offered(), items[0], false);
@@ -619,19 +621,24 @@ function recall(up) {
 
 let followUp = false;
 
+function submitPrompt(follow) {
+  followUp = follow;
+  try {
+    $('prompt-form').requestSubmit();
+  } finally {
+    followUp = false;
+  }
+}
+
 $('prompt').onkeydown = (event) => {
   const found = $('commands').hidden ? {items: []} : offered();
-  // Alt+Enter: during a turn, queued for when the agent would stop, as the full screen's.
-  const follow = event.key === 'Enter' && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
-  if (event.key === 'Enter' && !event.isComposing && (event.ctrlKey || event.metaKey || follow
-      || (!found.items.length && !event.shiftKey && !touchKeyboard.matches))) {
+  // Ctrl+S and Alt+Enter: during a turn, queued for when the agent would stop, as the full screen's.
+  const follow = !event.metaKey && !event.shiftKey && !event.isComposing
+    && ((event.key === 'Enter' && event.altKey && !event.ctrlKey) || (event.key.toLowerCase() === 's' && event.ctrlKey && !event.altKey));
+  if (follow || (event.key === 'Enter' && !event.isComposing && (event.ctrlKey || event.metaKey
+      || (!found.items.length && !event.shiftKey && !touchKeyboard.matches)))) {
     event.preventDefault();
-    followUp = follow;
-    try {
-      $('prompt-form').requestSubmit();
-    } finally {
-      followUp = false;
-    }
+    submitPrompt(follow);
     return;
   }
   if (!found.items.length) {
@@ -651,7 +658,9 @@ $('prompt').onkeydown = (event) => {
         renderCommands();
       } else if ($('prompt').value) {
         event.preventDefault();
-        if (!mention()) askPaths(true);
+        // During a turn, a Tab that completes nothing queues a follow-up, as the full screen's.
+        const s = sessions.get(current);
+        if (!mention()) askPaths(true, s && s.running && s.watched === null ? () => submitPrompt(true) : null);
       }
     }
     return;

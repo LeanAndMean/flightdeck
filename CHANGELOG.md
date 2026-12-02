@@ -4,6 +4,14 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.147.0 — Keys that queue
+
+### Changed
+
+- Ctrl+S queues a follow-up during a turn and sends between turns, beside Alt+Enter, as Scramjet 2.460.0's; during a turn Tab does too when it completes no path. An empty box's Tab still leaves it.
+- In `/tree`, Tab and Shift+Tab go to the next and previous filter, beside Ctrl+O and Ctrl+Shift+O, and its keys say `Tab filters`.
+- `/hotkeys` lists Tab and the follow-up's keys under Other, in the full screen's order and words.
+
 ## 0.146.0 — The header banner's trail
 
 ### Changed
