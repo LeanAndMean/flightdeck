@@ -73,6 +73,7 @@ function trail(named, cells) {
   }
   named.dataset.trail = '\u2501'.repeat(cells) + '\u25B6\uFE0E';
   named.style.setProperty('--trail', `linear-gradient(to right, ${stops.join(', ')}, var(--accent) 0)`);
+  named.style.setProperty('--trail-cells', cells + 1);
 }
 
 function renderBanner(s, watched) {

@@ -365,8 +365,9 @@ details > summary::-webkit-details-marker { display: none; }
 .banner .said { white-space: pre-wrap; overflow-wrap: anywhere; }
 /* The header's trail (Scramjet 2.463.0): a row of `━` under the name and version, as wide as they are,
    and `▶` just past them; its colors (`--trail`, from `renderBanner`) run in OKLab from the background
-   through the headings' color to the accent. A pseudo-element, so a copy leaves it out. */
-.banner[data-form=header] .named::after { content: attr(data-trail); display: block; width: max-content; max-width: 100%;
+   through the headings' color to the accent. A pseudo-element, so a copy leaves it out. A cell per
+   glyph, as WebKit gives `▶`'s text-presentation selector an advance of its own. */
+.banner[data-form=header] .named::after { content: attr(data-trail); display: block; width: calc(var(--trail-cells) * 1ch); max-width: 100%;
   overflow: hidden; white-space: pre; color: transparent; -webkit-background-clip: text; background-clip: text;
   background-image: var(--trail); }
 /* As the full screen's rows: a name never broken, and the separator that would start a row clipped. */

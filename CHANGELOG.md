@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.149.1 — The banner's trail exactly its cells in WebKit
+
+### Fixed
+
+- In WebKit the `header` banner's trail ended a third of a column past where it should, its `▶` drawn wider than a cell; it now takes a column per glyph.
+
 ## 0.149.0 — The header banner's trail under its name
 
 ### Changed
