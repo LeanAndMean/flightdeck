@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.149.0 — The header banner's trail under its name
+
+### Changed
+
+- The `header` banner's trail moved under the name and version, as wide as they are with `▶` just past them, fading in from the background itself, as Scramjet 2.463.0 draws it.
+
 ### Added
 
 - The release workflow installs the newest published release with `install.sh` on Linux x86_64 and aarch64 and macOS aarch64 and x86_64, and has it update itself to the new build with `flightdeck update` (`scripts/upgrade.py`); the x86_64 macOS archive is smoke-tested on an Intel Mac too.

@@ -737,26 +737,24 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         banner = page.locator('#transcript .banner')
         expect(banner.locator('.version')).to_have_text(re.compile(r'^v\d+\.\d+\.\d+'))
         expect(banner.locator('.keys')).to_have_text('/ commands \u00b7 ! bash \u00b7 @ files')
-        # Its name row starts with Scramjet 2.461.0's trail, 16 `━` and `▶`, a column before the
-        # name; left out of a copy, and where the row is under 18 columns wider than the name, it
-        # shows the name alone.
+        # Under its name row, Scramjet 2.463.0's trail: a `━` per column of the name and version and
+        # `▶` past them, left out of a copy, its colors stepped from the background to the accent.
         trail = banner.locator('.named').evaluate('''named => {
             const title = named.querySelector('.title');
-            const offset = () => title.getBoundingClientRect().left - named.getBoundingClientRect().left;
-            const name = named.querySelector('.name');
-            const column = name.getBoundingClientRect().width / name.textContent.length;
             const range = document.createRange();
             range.selectNodeContents(named);
-            const result = {content: getComputedStyle(named, '::before').content, wide: offset() / column, copied: range.toString()};
-            const item = named.closest('.item');
-            item.style.width = (17 + title.textContent.length) * column + 'px';
-            result.narrow = offset() / column;
-            result.shown = title.getBoundingClientRect().top - named.getBoundingClientRect().top;
-            item.style.width = '';
-            return result;
+            const after = getComputedStyle(named, '::after');
+            return {content: after.content, trail: named.dataset.trail, title: title.textContent, copied: range.toString(),
+                    rows: named.getBoundingClientRect().height / parseFloat(getComputedStyle(named).lineHeight),
+                    width: parseFloat(after.width) / title.getBoundingClientRect().width,
+                    image: after.backgroundImage};
         }''')
-        assert trail['content'] == '"' + '\u2501' * 16 + '\u25b6\ufe0e"' and round(trail['wide']) == 18 \
-            and trail['copied'].startswith('scramjet v') and trail['narrow'] == 0 and trail['shown'] == 0, trail
+        cells = len(trail['title'])
+        # Firefox gives the content as `attr(data-trail)`, unresolved.
+        assert trail['trail'] == '\u2501' * cells + '\u25b6\ufe0e' and round(trail['rows']) == 2 \
+            and trail['content'] in ('"' + trail['trail'] + '"', 'attr(data-trail)') \
+            and trail['copied'] == trail['title'] and trail['title'].startswith('scramjet v') \
+            and abs(trail['width'] - (cells + 1) / cells) < 0.02 and trail['image'].count('oklab') == 2 * cells, trail
         expect(banner.locator('.heading')).to_have_text(['[Context]', '[Command sets]', '[Commands]', '[Skills]'])
         expect(banner.locator('.list').first).to_have_text(
             os.path.join(work, 'home', 'config', 'scramjet', 'AGENTS.md') + ', AGENTS.md')

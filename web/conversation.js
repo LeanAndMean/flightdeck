@@ -59,7 +59,22 @@ const LOGO = [
 // project, context files and what was loaded (but the agents, which `scramjet acp` does not count);
 // `logo`'s logo with the version, model and project beside it, under it below 90 columns, the name
 // alone for it below 57. The keys are the page's own. A watched session's context files are not told.
-// `header`'s trail before the name is drawn by the page's CSS.
+// `header`'s trail under its name and version (`style.rs`'s `trail_table`): a `━` per column of
+// them, each a step from the background through the headings' color to the accent, then `▶`.
+function trail(named, cells) {
+  const share = (part) => (100 * part).toFixed(2) + '%';
+  const stops = [];
+  for (let cell = 0; cell < cells; cell++) {
+    const along = (2 * cell) / (cells - 1);
+    const color = along <= 1
+      ? `color-mix(in oklab, var(--heading) ${share(along)}, var(--bg))`
+      : `color-mix(in oklab, var(--accent) ${share(along - 1)}, var(--heading))`;
+    stops.push(`${color} 0 ${share((cell + 1) / (cells + 1))}`);
+  }
+  named.dataset.trail = '\u2501'.repeat(cells) + '\u25B6\uFE0E';
+  named.style.setProperty('--trail', `linear-gradient(to right, ${stops.join(', ')}, var(--accent) 0)`);
+}
+
 function renderBanner(s, watched) {
   if (!s.banner) return;
   if (watched !== undefined) s.banner.dataset.watched = watched ? 'yes' : '';
@@ -78,6 +93,7 @@ function renderBanner(s, watched) {
   title.append(el('b', 'name', agentName));
   if (version) title.append(' ', el('span', 'version', version));
   name.append(title);
+  if (form === 'header') trail(name, [...title.textContent].length);
   const rows = [];
   const sets = new Set();
   const skills = [];
