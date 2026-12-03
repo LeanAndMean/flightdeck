@@ -1,5 +1,5 @@
 # Builds, tests and packs flightdeck for each platform, and publishes the GitHub release when a
-# version tag (vX.Y.Z) is pushed: a prerelease, titled alpha, until the author calls one stable.
+# version tag (vX.Y.Z) is pushed: a prerelease, titled alpha, before 1.0.0; a full release from it.
 # Run by hand, it does the same without publishing: a rehearsal whose archives stay a day.
 # Each archive is smoke-tested against the newest Scramjet release for its platform; on Linux and
 # macOS, install.sh also installs the newest published release, which then updates itself to it.
@@ -197,6 +197,10 @@ jobs:
           previous=$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName // ""')
           scripts/release-notes.sh "$version" "${previous#v}" >notes.md
           title=$(sed -n "s/^## $version — //p" CHANGELOG.md)
-          gh release create "$TAG" --verify-tag --prerelease \
-            --title "Flightdeck $version (alpha) — $title" \
+          if [ "${version%%.*}" = 0 ]; then
+            set -- --prerelease --title "Flightdeck $version (alpha) — $title"
+          else
+            set -- --title "Flightdeck $version — $title"
+          fi
+          gh release create "$TAG" --verify-tag "$@" \
             --notes-file notes.md dist/*.tar.gz dist/SHA256SUMS
