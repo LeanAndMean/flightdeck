@@ -12,7 +12,11 @@ Releases: each only at the author's ask (the steer of 2026-12-01, dropping the l
 
 ## Current focus
 
-None recorded: the most useful item below.
+Stage 7, the move out of alpha (`docs/DESIGN.md`, agreed 2026-12-03). Features are frozen: only fixes, and keeping up with what a newer Scramjet's screen or `scramjet acp` changes. In order:
+
+1. The release workflow running `install.sh`, then `flightdeck update` from the previous release, on its macOS (aarch64, and x86_64 if a runner serves it) and ARM Linux runners, beside the smoke test. Running the rehearsal that proves it needs the author's ask (CLAUDE.md, Releases).
+2. The author's own real use for a few days; fix what it finds.
+3. The stable release: `release.yml` without `--prerelease` and `(alpha)` from 1.0.0; the README's Status saying stable, what stable covers (a machine on `127.0.0.1`, an SSH tunnel, `peers.json`) and what 1.0.0 promises, with what was never tried listed (Tailscale Serve and a phone, real Safari, `install.ps1` writing the Path, whatever the runners cannot cover); `Cargo.toml` at 1.0.0; the tag at the author's ask.
 
 ## Standing facts
 
@@ -28,7 +32,7 @@ None recorded: the most useful item below.
 
 ## Next candidates
 
-Roughly in priority order; reorder freely as the user's needs become clearer.
+Roughly in priority order; under Stage 7's freeze only what is a fix, or keeping up with Scramjet, is taken.
 
 1. **The session view against the full screen** (Stages 2, done 2026-12-01). Still different, each kept or waiting on Scramjet:
    - `/model`'s picker: no output rate after a model's id (the full screen's from its own measurements; `usage_update` gives only the current model's); no scope or Tab (`enabledModels` does not reach the page), so always `Select model` over every provider's.
@@ -75,7 +79,7 @@ What `scramjet acp` lacks, for the author to take to Scramjet; Flightdeck builds
 
 ## Open questions
 
-- The `Choice:` trailers not yet reviewed by the author (`git log --format='%h %s%n%(trailers:key=Choice)'`): 450 in the history, 56 reviewed at the steers of 2026-11-19 to 2026-12-02 (0.144.3 to the v0.145.0 release's 7 all kept on 2026-12-02), so 394 wait. Not blocking. Next time, newest first in these groups: 0.135.0 to the v0.144.2 release (33, four reviewed; 0.140.0's What's new per browser, 0.141.0's `/exit` stopping a turn, 0.142.0's rename through `session/resume` and 0.144.1's record told by its text were kept); 0.126.0–0.134.1 (24; 0.128.0's payload rebuilt, 0.130.0's `/model NAME` as `exact`, 0.131.0's hidden key field, 0.133.0's `/fork` picker kept); 0.108.1–0.125.0 (54); then 0.107.0's other seven and 0.108.0's three, the rail's 13 (0.101.0, 0.102.0), the rest since 0.100.0; 0.92.0–0.99.0 (0.99.0's nine on prompts in the box; 0.92.0's and 0.93.0's dialog choices likely gone with issue #1); 0.65.0–0.91.0 (the tinted work); the shell's 0.55.0–0.64.0 as one sweep (deferred by the author on 2026-11-23); 0.24.0–0.54.0 (many made against panels and pi and superseded: sort those out for one confirmation); 0.1.0–0.23.0 (its foundations are the agent's own decisions in `docs/DESIGN.md`); and 16 on docs-only commits.
+- The `Choice:` trailers not yet reviewed by the author (`git log --format='%h %s%n%(trailers:key=Choice)'`): 455 in the history, 56 reviewed at the steers of 2026-11-19 to 2026-12-02 (0.144.3 to the v0.145.0 release's 7 all kept on 2026-12-02), so 399 wait. Not blocking, Stage 7's release included (the author, 2026-12-03, reviewing none then). Next time, newest first in these groups: 0.146.0–0.148.0 (5); 0.135.0 to the v0.144.2 release (33, four reviewed; 0.140.0's What's new per browser, 0.141.0's `/exit` stopping a turn, 0.142.0's rename through `session/resume` and 0.144.1's record told by its text were kept); 0.126.0–0.134.1 (24; 0.128.0's payload rebuilt, 0.130.0's `/model NAME` as `exact`, 0.131.0's hidden key field, 0.133.0's `/fork` picker kept); 0.108.1–0.125.0 (54); then 0.107.0's other seven and 0.108.0's three, the rail's 13 (0.101.0, 0.102.0), the rest since 0.100.0; 0.92.0–0.99.0 (0.99.0's nine on prompts in the box; 0.92.0's and 0.93.0's dialog choices likely gone with issue #1); 0.65.0–0.91.0 (the tinted work); the shell's 0.55.0–0.64.0 as one sweep (deferred by the author on 2026-11-23); 0.24.0–0.54.0 (many made against panels and pi and superseded: sort those out for one confirmation); 0.1.0–0.23.0 (its foundations are the agent's own decisions in `docs/DESIGN.md`); and 16 on docs-only commits.
 
 ## Retired
 
