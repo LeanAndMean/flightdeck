@@ -1,7 +1,8 @@
 # Builds, tests and packs flightdeck for each platform, and publishes the GitHub release when a
 # version tag (vX.Y.Z) is pushed: a prerelease, titled alpha, until the author calls one stable.
 # Run by hand, it does the same without publishing: a rehearsal whose archives stay a day.
-# Each archive is smoke-tested against the newest Scramjet release for its platform.
+# Each archive is smoke-tested against the newest Scramjet release for its platform; on Linux and
+# macOS, install.sh also installs the newest published release, which then updates itself to it.
 # Never on every push: macOS minutes cost about ten times Linux's.
 name: release
 
@@ -58,6 +59,10 @@ jobs:
           archive=$(scripts/package.sh target/glibc-2.31/release/flightdeck ${{ matrix.platform }})
           scramjet=$(scripts/fetch-scramjet.sh ${{ matrix.platform }} "$RUNNER_TEMP/scramjet")
           python3 scripts/smoke.py --scramjet "$scramjet" "$archive"
+      - name: Install the last release, then update from it
+        run: |
+          previous=$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName // ""')
+          python3 scripts/upgrade.py --previous "$previous" dist/flightdeck-*-${{ matrix.platform }}.tar.gz
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.platform }}
@@ -134,15 +139,40 @@ jobs:
           scramjet=$(scripts/fetch-scramjet.sh aarch64-macos "$RUNNER_TEMP/scramjet")
           python3 scripts/smoke.py --scramjet "$scramjet" "$archive"
           scripts/package.sh target/x86_64-apple-darwin/release/flightdeck x86_64-macos
+      - name: Install the last release, then update from it
+        run: |
+          previous=$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName // ""')
+          python3 scripts/upgrade.py --previous "$previous" dist/flightdeck-*-aarch64-macos.tar.gz
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: macos
           path: dist/*.tar.gz
           retention-days: 1
 
+  # The x86_64 archive the macos job made, on an Intel Mac: GitHub's last Intel image, served
+  # until August 2027.
+  macos-intel:
+    needs: macos
+    runs-on: macos-15-intel
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: macos
+          path: dist
+      - name: Smoke-test
+        run: |
+          scramjet=$(scripts/fetch-scramjet.sh x86_64-macos "$RUNNER_TEMP/scramjet")
+          python3 scripts/smoke.py --scramjet "$scramjet" dist/flightdeck-*-x86_64-macos.tar.gz
+      - name: Install the last release, then update from it
+        run: |
+          previous=$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName // ""')
+          python3 scripts/upgrade.py --previous "$previous" dist/flightdeck-*-x86_64-macos.tar.gz
+
   publish:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: [linux, windows, windows-smoke, macos]
+    needs: [linux, windows, windows-smoke, macos, macos-intel]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
