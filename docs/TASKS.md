@@ -63,7 +63,7 @@ Roughly in priority order; under Stage 7's freeze only what is a fix, or keeping
 
 What `scramjet acp` lacks, for the author to take to Scramjet; Flightdeck builds around each meanwhile. Bundles A–C (Scramjet #6–#8, 2026-11-23) and #12–#16 (2026-11-30) were taken and closed; what Scramjet delivered is built. What it declined ("a new issue if still needed") is below; one goes back to Scramjet only at the author's ask (none re-raised at the steer of 2026-11-30).
 
-- **A. The looks** but `tinted` and `panels` (`classic`, `rails`, `margin`, `cards`, `ribbons`, `outline`, `timeline`, `mono`), drawn as `tinted`: not built until the author says otherwise (the steer of 2026-11-30 after 0.134.1). `pi`'s `, auto` waits on `compaction.enabled`.
+- **A. The looks** but `tinted` and `panels` (`classic`, `rails`, `margin`, `cards`, `ribbons`, `outline`, `timeline`, `mono`), drawn as `tinted`: not built until the author says otherwise (the steer of 2026-11-30 after 0.134.1; reaffirmed at Scramjet's fourth steer of 2026-12-04: no alternate looks in Flightdeck for the time being). `pi`'s `, auto` waits on `compaction.enabled`.
 - Driving a session a terminal holds, and a watched reply's text and a call's output before they are saved: both need a way into the terminal's process (Scramjet's `docs/RPC.md`, section 12); out of scope in `docs/DESIGN.md`.
 - `/goal` and `/loop`: refused as built-ins, so the page says they run only on Scramjet's own screen; the footer's `loop every 5m` waits on them too.
 - Restoring queued messages to the box (Alt+Up): no call takes queued prompts back.
