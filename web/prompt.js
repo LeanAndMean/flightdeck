@@ -690,19 +690,28 @@ function cycleLevel() {
   if (!s || s.watched !== null || !levels) return;
   const all = choices(levels).map((choice) => choice.value).filter((value) => value !== 'default');
   if (!all.length) return say(s.id, noLevels(levels), true);
-  // During a turn the level waits for its next pause, so presses advance from the last one sent.
+  // During a turn the level waits for its next pause, so presses advance from the last one chosen.
   const at = all.indexOf(s.nextLevel !== undefined ? s.nextLevel : levels.currentValue);
-  const level = all[at < 0 ? 0 : (at + 1) % all.length];
-  const sent = s.levelsSent = (s.levelsSent || 0) + 1;
-  s.nextLevel = level;
+  s.nextLevel = all[at < 0 ? 0 : (at + 1) % all.length];
   if (s.id === current) renderOptions(s);
-  set(s, levels, level).then((result) => {
-    if (result && result.configOptions) s.configOptions = result.configOptions;
-  }).catch(report).finally(() => {
-    if (s.levelsSent !== sent) return;
+  if (!s.sendingLevel) sendLevel(s).catch(report);
+}
+
+// One level at a time, each request its own fetch, which could reach the agent out of order;
+// presses meanwhile send only the newest once the last is answered.
+async function sendLevel(s) {
+  s.sendingLevel = true;
+  try {
+    for (let level = s.nextLevel; ; level = s.nextLevel) {
+      const result = await set(s, option(s, 'thought_level'), level);
+      if (result && result.configOptions) s.configOptions = result.configOptions;
+      if (s.nextLevel === level) break;
+    }
+  } finally {
+    s.sendingLevel = false;
     delete s.nextLevel;
     if (s.id === current) renderOptions(s);
-  });
+  }
 }
 
 // Ctrl+L as the full screen's: `/model`'s picker.

@@ -1231,7 +1231,10 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
                     # Gemini CLI's footer: each part's label over its value, where the session is
                     # on a row and what it uses on the next at this width, the model first.
                     expect(other.locator('#bar')).to_have_attribute('data-columns', 'two')
-                    label = lambda selector: other.locator(selector).evaluate("n => getComputedStyle(n, '::before').content")
+                    # Firefox gives the computed `content` unresolved, as `attr(data-label)`.
+                    label = lambda selector: other.locator(selector).evaluate(
+                        "n => { const c = getComputedStyle(n, '::before').content;"
+                        " return c === 'attr(data-label)' ? JSON.stringify(n.dataset.label) : c; }")
                     assert [label(id) for id in ('#place-where', '#options')] == ['"workspace"', '"/model"'], name
                     assert top('#place-where') < top('#options') == top('[data-label=context]'), name
                     lefts = other.evaluate("() => ['#place-where', '#options', '[data-label=context]']"

@@ -4,6 +4,12 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.152.1 — Quick Shift+Tab presses that land in order
+
+### Fixed
+
+- Several quick Shift+Tab presses set the thinking level they show: the page sends one level at a time, the newest after each answer, where each press's own request could reach the agent out of order and leave an earlier level set.
+
 ## 0.152.0 — The composer and boxed bottoms after Codex's and Gemini CLI's
 
 ### Changed
