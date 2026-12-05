@@ -2898,42 +2898,63 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('#cwd')).to_have_value(home_project)
         expect(chips.nth(1)).to_have_class('small chosen')
         home_rail.click()
-        # A subagent call as the full screen's rows: the call's state, each child's heading, latest
-        # items and usage, the total; each child whole after Ctrl+O.
+        # A subagent call as the full screen's cards (`children.rs`): the heading `parallel` and how far
+        # they got, each child under an inset rule with its model, effort and time, its task, latest
+        # calls, reply and usage in words, then the total.
         other.fill('#prompt', 'Delegate to the reviewers')
         other.click('#send')
         card = other.locator('.item.tool').last
         rows = card.locator('.children')
         expect(card.locator('.output')).to_be_hidden()
-        # The heading's rule follows the title's first line, as the full screen's; the tasks go on below.
-        expect(card.locator('summary .name')).to_have_text('parallel (2 tasks)')
-        expect(card.locator('summary .rest')).to_contain_text('reviewer Read the notes (TASK-B)')
-        edges = card.locator(':scope > summary').evaluate(
-            "(s) => { const [name, rest] = [s.querySelector('.name'), s.querySelector('.rest')];"
-            " const [a, b] = [name.getBoundingClientRect(), rest.getBoundingClientRect()];"
-            " return [a.left, b.left + parseFloat(getComputedStyle(rest).paddingLeft), a.bottom, b.top]; }")
-        assert abs(edges[0] - edges[1]) < 1 and edges[3] >= edges[2] - 1, edges
-        # Each later line wrapped as `Wrap`: a chain's numbered step goes on under its text.
+        expect(card.locator('summary .tool-name')).to_have_text('parallel')
+        expect(card.locator('summary .name')).to_be_empty()
+        expect(card.locator('summary .took')).to_have_text(re.compile('^1 of 2 done'))
+        # A title's later lines wrapped as `Wrap`, as other calls' headings show them: a numbered line goes on under its text.
         hangs = card.locator('summary .rest').evaluate(
-            "(rest) => { const text = rest.text; restView(rest, '1. reviewer Look\\n  plain');"
+            "(rest) => { restView(rest, '1. reviewer Look\\n  plain');"
             " const hangs = [...rest.children].map((line) => line.style.getPropertyValue('--hang'));"
-            " restView(rest, text); return [hangs, rest.children.length]; }")
+            " const count = rest.children.length; restView(rest, ''); return [hangs, count]; }")
         assert hangs == [['3ch', '2ch'], 2], hangs
-        expect(rows.locator('.head').first).to_have_text('\u23f3 parallel 1/2 done, 1 running')
-        heads = rows.locator('.head')
-        expect(heads.nth(1)).to_have_text(re.compile('^\u2500\u2500\u2500 reviewer \u2713 scripted'))
-        expect(heads.nth(2).locator('.state')).to_have_attribute('aria-label', 'running')
-        expect(rows.locator('.said')).to_contain_text(['\u2192 ls .', 'Two files: **notes.txt** and docs.'])
-        expect(rows.locator('.usage').first).to_have_text(re.compile('^2 turns \u2191'))
-        expect(rows.locator('.head').first).to_have_text('\u2713 parallel 2/2 tasks', timeout=30000)
-        expect(rows.locator('.usage').last).to_have_text(re.compile('^Total: 3 turns \u2191'))
+        heads = rows.locator('.child-head')
+        expect(heads.nth(0)).to_contain_text('reviewer')
+        expect(heads.nth(0).locator('.state')).to_have_attribute('aria-label', 'done')
+        expect(heads.nth(0).locator('.right')).to_have_text('scripted \u00b7 medium')
+        expect(heads.nth(1).locator('.state')).to_have_attribute('aria-label', 'running')
+        expect(heads.nth(1).locator('.right')).to_have_text(re.compile('^scripted \u00b7 medium \u00b7 \\d+s$'))
+        child = rows.locator('.inset').first
+        expect(child.locator(':scope > div').first).to_have_text('Look at the files (TASK-A)')
+        expect(child.locator('.call')).to_have_text('  \u2713 ls .')
+        expect(child.locator('.md')).to_have_text('Two files: notes.txt and docs.')
+        expect(child.locator(':scope > .muted').last).to_have_text(re.compile('^2 turns \u00b7 .* in \u00b7 .* out$'))
+        expect(rows.locator('.inset').nth(1).locator(':scope > div')).to_have_text(['Read the notes (TASK-B)'])
+        expect(card.locator('summary .took')).to_have_text(re.compile('^2 tasks \u00b7 \\d+\\.\\ds$'), timeout=30000)
+        expect(heads.nth(1).locator('.right')).to_have_text(re.compile('^scripted \u00b7 medium \u00b7 \\d+\\.\\ds$'))
+        expect(rows.locator(':scope > .muted').last).to_have_text(re.compile('^Total: 3 turns \u00b7 '))
         expect(other.locator('.item.agent').last).to_have_text('Both reviewers are done.')
         other.keyboard.press('Control+o')
-        expect(rows.locator(':scope > .muted')).to_contain_text(['Task: Look at the files (TASK-A)', 'and say what is there.'])
-        expect(rows.locator('.md strong')).to_have_text('notes.txt')
-        expect(rows.locator('.usage').first).to_have_text(re.compile(' scripted$'))
+        expect(rows.locator('.md')).to_have_count(2)
         other.keyboard.press('Control+o')
-        expect(rows.locator('.md')).to_have_count(0)
+        # The heading of a chain and of one child, a provider's error lifted out, as Scramjet's tests have them.
+        checked = other.evaluate(r"""() => {
+          const run = (state, more) => ({agent: 'scout', model: 'gpt-6-luna', effort: 'low', task: 'T', state, ...more});
+          const failed = {failed: {reason: null, message: 'No'}};
+          const chain = 'chain (3 steps)\n1. scout one';
+          const heading = (mode, runs, title) => subagentHeading({mode, runs}, title).join(' | ');
+          return [heading('single', [run('done')], ''), heading('chain', [run('done'), run('running')], chain),
+            heading('chain', [run('done'), run(failed)], chain), heading('chain', [run('done'), run('done'), run('done')], chain),
+            heading('chain', [run('done'), run('waiting'), run('waiting')], chain), heading('parallel', [run('done'), run('done')], ''),
+            providerReadable('provider: anthropic/claude-haiku-5-5: HTTP 529 <unknown status code>: {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}} (after 3 retries)'),
+            providerReadable('HTTP 429 Too Many Requests: {"error":{"code":429,"message":"Quota exceeded.","status":"RESOURCE_EXHAUSTED","details":[{"a":1}]}}'),
+            providerReadable('HTTP 400 Bad Request: {"error":{"message":"no","code":7}}'),
+            providerReadable('Unknown agent: {"nope"}'), childUsage({turns: 2, input_tokens: 12400, cached_input_tokens: 8000,
+              cache_write_tokens: 2400, output_tokens: 950, cost: 0.01234})];
+        }""")
+        assert checked == ['scout | gpt-6-luna \u00b7 low', 'chain | step 2 of 3', 'chain | stopped at step 2 of 3', 'chain | 3 steps',
+                           'chain | step 1 of 3', 'parallel | 2 tasks',
+                           'provider: anthropic/claude-haiku-5-5: HTTP 529 <unknown status code>: Overloaded (overloaded_error) (after 3 retries)',
+                           'HTTP 429 Too Many Requests: Quota exceeded. (RESOURCE_EXHAUSTED) {"error":{"details":[{"a":1}]}}',
+                           'HTTP 400 Bad Request: no {"error":{"code":7}}', 'Unknown agent: {"nope"}',
+                           '2 turns \u00b7 2.0k in \u00b7 950 out \u00b7 8.0k cached \u00b7 2.4k written to cache \u00b7 $0.0123'], checked
         card.scroll_into_view_if_needed()
         shot(other, 'subagents')
         # Its last five rows as wrapped, as the full screen's: a long line that does not fit with the two after it left out.
@@ -3018,7 +3039,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         # Timed by the server's relay, so a reload shows the same.
         other.reload()
         expect(other.locator('.item.agent').last).to_have_text('Worked.')
-        expect(other.locator('.tool.completed .took:not(:empty)')).to_have_text([took])
+        expect(other.locator('.tool.completed:not([data-tool]) .took:not(:empty)')).to_have_text([took])
         # Reopened from its file, as long as it saved the run: within a tenth or two of the relay's.
         name = other.locator('#place-name').text_content()
         other.locator('#rail li.session.current .action').click()
@@ -3026,7 +3047,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.fill('#saved-filter', '"%s"' % name)
         other.locator('#saved li.session').first.click()
         expect(other.locator('.item.agent').last).to_have_text('Worked.')
-        saved = other.locator('.tool.completed .took:not(:empty)')
+        saved = other.locator('.tool.completed:not([data-tool]) .took:not(:empty)')
         expect(saved).to_have_count(1)
         assert abs(float(saved.text_content()[:-1]) - float(took[:-1])) <= 0.3, (saved.text_content(), took)
         other.eval_on_selector('#saved-filter', "(box) => { box.value = ''; box.dispatchEvent(new Event('input')); }")
@@ -3314,8 +3335,14 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(other.locator('#usage')).to_contain_text('?/200k (?%)')
         other.fill('#prompt', 'Ask it (PROVIDER-REFUSES-JOURNEY)')
         other.click('#send')
-        refused = ('Error: provider: HTTP 400 Bad Request: {"error": {"message": "This model is not on your plan.", '
-                   '"type": "invalid_request_error"}}')
+        # Its provider and model named (Scramjet 2.482.0), the body's message lifted out until Ctrl+O.
+        refused = 'Error: provider: scripted/scripted: HTTP 400 Bad Request: This model is not on your plan. (invalid_request_error)'
+        expect(other.locator('.item.failed-turn').last).to_have_text(refused)
+        other.keyboard.press('Control+o')
+        expect(other.locator('.item.failed-turn').last).to_have_text(
+            'Error: provider: scripted/scripted: HTTP 400 Bad Request: {"error": {"message": "This model is not on your plan.", '
+            '"type": "invalid_request_error"}}')
+        other.keyboard.press('Control+o')
         expect(other.locator('.item.failed-turn').last).to_have_text(refused)
         expect(other.locator('#usage')).to_contain_text('?/200k (?%)')
         name = other.locator('#place-name').text_content()
@@ -3335,8 +3362,8 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         other.click('#send')
         expect(other.locator('.item.agent').last).to_contain_text('Retried.')
         expect(other.locator('.item.notice.warning').last).to_have_text(re.compile(
-            r'^HTTP 503 Service Unavailable: \{"error": \{"message": "The server is busy\.", "type": '
-            r'"invalid_request_error"\}\}\nRetrying \(1/\d+\) in [123]s \(Esc to cancel\)$'))
+            r'^scripted/scripted: HTTP 503 Service Unavailable: The server is busy\. \(invalid_request_error\)'
+            r'\nRetrying \(1/\d+\) in [123]s \(Esc to cancel\)$'))
         other.locator('#rail li.session.current .action').click()
         other.evaluate('to => { location.hash = to; }', holder.split('#', 1)[1])
         expect(other.locator('#prompt')).to_be_visible()

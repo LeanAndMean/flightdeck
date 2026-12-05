@@ -95,8 +95,9 @@ function tool(s, u, at) {
     node.firstChild.style.setProperty('--name', [...u.name].length + 'ch');
   }
   if (u.kind) node.dataset.kind = u.kind;
+  if (u.title) node.titled = u.title;
   // `scramjet acp` titles a call with no summary by its tool's name, which the heading shows already.
-  if (u.title) titleView(name, toolName.textContent, u.title === toolName.textContent ? '' : u.title);
+  if (u.title && !node.dataset.tool) titleView(name, toolName.textContent, u.title === toolName.textContent ? '' : u.title);
   if (u.status) {
     node.classList.remove('pending', 'in_progress', 'completed', 'failed');
     node.classList.add(u.status);
@@ -119,7 +120,16 @@ function tool(s, u, at) {
   }
   const delegated = (((u._meta || {})[META] || {}).children) || {};
   if (Array.isArray(delegated.runs)) {
-    subagents(node, children, delegated);
+    // As the full screen's, the heading names the agent or `parallel` or `chain`, and how far they got at its right.
+    if (!node.dataset.tool) node.dataset.tool = toolName.textContent;
+    const [title, right] = subagentHeading(delegated, node.titled);
+    toolName.textContent = title;
+    node.firstChild.style.setProperty('--name', [...title].length + 'ch');
+    name.replaceChildren();
+    restView(node.firstChild.querySelector('.rest'), '');
+    node.right = right;
+    tookView(node);
+    subagents(node, children, delegated, at);
     children.hidden = false;
     output.hidden = true;
   } else if (Array.isArray(u.content) && children.hidden) {
@@ -127,17 +137,16 @@ function tool(s, u, at) {
   }
 }
 
-// The full screen's time at a shell call's heading's right, from a second on: whole seconds
-// while it runs, tenths once done.
+// The full screen's time at a shell or subagent call's heading's right, from a second on: whole
+// seconds while it runs, tenths once done; after a subagent call's own `right`.
 function tookView(node) {
   const took = node.firstChild.querySelector('.took');
-  if (!['bash', 'powershell', 'cmd'].includes(node.firstChild.firstChild.textContent) || node.started === undefined) {
-    took.textContent = '';
-    return;
-  }
+  const tool = node.dataset.tool || node.firstChild.firstChild.textContent;
   const running = node.classList.contains('in_progress') && node.took === undefined;
-  const ms = running ? Date.now() - node.started : node.took;
-  took.textContent = ms === undefined || ms < 1000 ? '' : running ? Math.floor(ms / 1000) + 's' : (ms / 1000).toFixed(1) + 's';
+  const ms = !['bash', 'powershell', 'cmd', 'subagent'].includes(tool) || node.started === undefined ? undefined
+    : running ? Date.now() - node.started : node.took;
+  const time = ms === undefined || ms < 1000 ? '' : running ? Math.floor(ms / 1000) + 's' : (ms / 1000).toFixed(1) + 's';
+  took.textContent = [node.right, time].filter((part) => part).join(' \u00b7 ');
   // Its gap and its rule's 2ch with it, which the title leaves room for.
   node.firstChild.style.setProperty('--took', took.textContent ? took.textContent.length + 3 + 'ch' : '0ch');
 }
@@ -187,7 +196,8 @@ const titleColumns = new ResizeObserver((entries) => {
 // The full screen's glyphs for how a call and a subagent go; the word stays the accessible name.
 const CALL_STATES = {pending: ['\u25cb', 'waiting'], in_progress: ['\u25cb', 'running'],
   completed: ['\u2713', 'done'], failed: ['\u2717', 'failed']};
-const CHILD_STATES = {in_progress: ['\u23f3', 'running'], completed: ['\u2713', 'done'], failed: ['\u2717', 'failed']};
+const CHILD_STATES = {waiting: ['\u00b7', 'waiting'], running: ['\u25cb', 'running'], done: ['\u2713', 'done'],
+  failed: ['\u2717', 'failed'], unknown: ['\u00b7', 'unknown']};
 
 function markState(node, [glyph, word]) {
   node.textContent = glyph || word;
@@ -688,203 +698,336 @@ function fileView(file, lines) {
   return rest.length ? [code, rest.join('\n')] : [code];
 }
 
-// A subagent call's children as the full screen's `children.rs` draws them: a parallel call's or a
-// chain's state, then each child's heading, its latest items and usage; whole after Ctrl+O.
-const CHILD_ITEMS = 10, EACH_ITEMS = 5, CHILD_TEXT_LINES = 3;
+// A subagent call's children as the full screen's `children.rs` draws them: one child's task,
+// latest calls, reply and usage; several each under an inset rule of its own; whole after Ctrl+O.
+const CHILD_CALLS = 5, CHILD_CALLS_AMONG = 3, CHILD_TASK_LINES = 3, CHILD_REPLY_LINES = 6;
 
-function subagents(node, list, children) {
-  node.redraw = () => subagents(node, list, children);
+// The call's heading as `children::heading`: the agent's name with its model and effort, or
+// `parallel` or `chain` and how far they got (a chain's steps counted from its title's first line).
+function subagentHeading(children, title) {
   const runs = children.runs;
-  const whole = !!(node.dataset.whole || wholeOutput);
-  const rows = [];
-  const row = (cls, ...parts) => {
-    const line = el('div', cls);
-    line.append(...parts);
-    rows.push(line);
-  };
-  const blank = () => row('blank');
-  const span = (cls, text) => el('span', cls, text);
-  const more = (text) => {
-    const note = el('button', 'link more', '\u2026 (' + text + ', show all)');
+  const ended = runs.filter((run) => !['running', 'waiting'].includes(childStatus(run))).length;
+  const started = runs.filter((run) => childStatus(run) !== 'waiting').length;
+  if (children.mode === 'single' && runs.length === 1) return [runs[0].agent, childModel(runs[0])];
+  if (children.mode === 'chain') {
+    const counted = /^chain \((\d+)[ )]/.exec(title || '');
+    const total = Math.max(counted ? Number(counted[1]) : runs.length, runs.length);
+    const failed = runs.findIndex((run) => childStatus(run) === 'failed');
+    return ['chain', failed >= 0 ? 'stopped at step ' + (failed + 1) + ' of ' + total
+      : ended === runs.length && runs.length === total ? total + ' steps' : 'step ' + Math.max(started, 1) + ' of ' + total];
+  }
+  return ['parallel', ended === runs.length ? runs.length + ' tasks' : ended + ' of ' + runs.length + ' done'];
+}
+
+function childStatus(run) {
+  if (run.state && typeof run.state === 'object' && run.state.failed) return 'failed';
+  return {waiting: 'waiting', done: 'done'}[run.state] || 'running';
+}
+
+function childModel(run) {
+  return [run.model, run.effort].filter((part) => part).join(' \u00b7 ');
+}
+
+// `terminal::elapsed`, a running time a second at a time, and `took`, an ended one's.
+function childElapsed(seconds) {
+  return seconds < 1 ? '' : seconds < 60 ? seconds + 's' : Math.floor(seconds / 60) + 'm ' + String(seconds % 60).padStart(2, '0') + 's';
+}
+
+function childTook(seconds) {
+  if (seconds < 60) return seconds.toFixed(1) + 's';
+  const whole = Math.round(seconds);
+  return Math.floor(whole / 60) + 'm ' + whole % 60 + 's';
+}
+
+// Scramjet sends no running child's or call's start: the page times each from when it first sees
+// it run (`at`, live only).
+function childTimes(node, children, at) {
+  const times = node.childTimes || (node.childTimes = new Map());
+  if (typeof at !== 'number') return times;
+  children.runs.forEach((run, index) => {
+    if (childStatus(run) !== 'running') return;
+    if (!times.has(index)) times.set(index, at);
+    (run.items || []).forEach((item, n) => {
+      if (item.call && item.call.failed === undefined && !times.has(index + ':' + n)) times.set(index + ':' + n, at);
+    });
+  });
+  return times;
+}
+
+function subagents(node, list, children, at) {
+  const times = childTimes(node, children, at);
+  node.redraw = () => subagents(node, list, children);
+  // Redrawn at a new width, where a task's rows wrap.
+  node.hangs = true;
+  if (!node.measured) {
+    node.measured = true;
+    outputColumns.observe(node.firstChild);
+  }
+  const ended = /\b(completed|failed)\b/.test(node.className);
+  const full = !!(node.dataset.whole || wholeOutput);
+  const seconds = (start) => start === undefined ? 0 : Math.floor((Date.now() - start) / 1000);
+  const replies = [];
+  const showAll = (text) => {
+    const note = el('button', 'link more', text);
     note.type = 'button';
     note.title = 'Ctrl+O shows every output whole';
     note.onclick = () => {
       node.dataset.whole = '1';
       node.redraw();
     };
-    row('note', note);
+    return note;
   };
-  const text = (cls, value) => {
-    for (const line of value.replace(/\s+$/, '').split('\n')) row(cls, line);
-  };
-  const failure = (run) => run.state && typeof run.state === 'object' && run.state.failed ? run.state.failed : null;
-  const status = (run) => failure(run) ? 'failed' : run.state === 'done' ? 'completed' : 'in_progress';
   const glyph = (state) => {
-    const mark = span('state ' + state);
+    const mark = el('span', 'state ' + state);
     markState(mark, CHILD_STATES[state]);
     return mark;
   };
-  const header = (run, before, single) => {
-    const parts = single ? [glyph(status(run)), ' ', span('subagent', run.agent), span('muted', ' (' + run.source + ')')]
-      : [span('muted', before), span('subagent', run.agent), ' ', glyph(status(run))];
-    if (run.model) parts.push(' ', span('muted', run.model));
-    if (run.effort) parts.push(' ', span('muted', '[Effort:' + run.effort + ']'));
-    const failed = failure(run);
-    if (single && failed && failed.reason) parts.push(' ', span('state failed', '[' + failed.reason + ']'));
-    row('head', ...parts);
-  };
-  const usage = (used, model, prefix) => {
-    if (!childUsage(used, null)) return;
-    row('usage', prefix + childUsage(used, model || null));
-  };
-  const items = (run) => run.items || [];
-  const latest = (run, limit) => {
-    const skipped = Math.max(0, items(run).length - limit);
-    if (skipped) more(skipped + ' earlier items');
-    for (const item of items(run).slice(skipped)) {
-      if (item.call) row('said clip', '\u2192 ' + childCall(item.call));
-      else if (typeof item.text === 'string') {
-        const lines = item.text.replace(/\s+$/, '').split('\n');
-        for (const line of lines.slice(0, CHILD_TEXT_LINES)) row('said clip', line);
-        if (lines.length > CHILD_TEXT_LINES) more(lines.length - CHILD_TEXT_LINES + ' more lines');
-      }
-    }
-  };
-  const output = (run) => {
-    const texts = items(run).filter((item) => typeof item.text === 'string');
-    return texts.length ? texts[texts.length - 1].text : null;
-  };
-  const everyItem = (run) => {
-    const last = items(run).map((item) => typeof item.text === 'string').lastIndexOf(true);
-    items(run).forEach((item, index) => {
-      if (item.call) text('said', '\u2192 ' + childCall(item.call));
-      else if (typeof item.text === 'string' && index !== last) text('said', item.text);
-    });
-  };
-  const result = (value) => {
-    const md = el('div', 'md');
-    md.append(markdown.render(value.replace(/\s+$/, '')));
-    colorBlocks(md);
-    rows.push(md);
-  };
-  const warnings = (run) => {
-    if ((run.warnings || []).length) text('warning', ['Agent invocation warnings:', ...run.warnings.map((w) => '- ' + w)].join('\n'));
-  };
-  const worktree = (run) => {
-    if (run.worktree) text('warning', run.worktree);
-  };
-  const quiet = (run) => row('muted', status(run) === 'in_progress' ? '(running...)' : '(no output)');
-  if (runs.length === 1 && children.mode === 'single') {
-    const run = runs[0];
-    const failed = failure(run);
-    header(run, '', true);
-    if (!whole) {
-      warnings(run);
-      if (failed) text('error', 'Error: ' + failed.message);
-      else if (!items(run).length) quiet(run);
-      else latest(run, CHILD_ITEMS);
-      worktree(run);
-      usage(run.usage, run.model, '');
-    } else {
-      if (failed) text('error', 'Error: ' + failed.message);
-      warnings(run);
-      blank();
-      row('muted', '\u2500\u2500\u2500 Task \u2500\u2500\u2500');
-      text('muted', run.task || '');
-      blank();
-      row('muted', '\u2500\u2500\u2500 Output \u2500\u2500\u2500');
-      const out = output(run);
-      if (out == null && !items(run).length && !failed) quiet(run);
-      else if (items(run).length) {
-        everyItem(run);
-        if (out != null) {
-          blank();
-          result(out);
+  // The rows at `width` columns, as `Rows` adds them.
+  const rowsAt = (width) => {
+    const rows = [];
+    const blank = () => {
+      if (rows.length && !rows.at(-1).classList.contains('blank')) rows.push(el('div', 'blank'));
+    };
+    const clipped = (cls, text) => rows.push(el('div', ('clip ' + cls).trim(), text));
+    const more = (count) => {
+      const line = el('div', 'muted');
+      line.append(showAll('\u2026 (' + count + ' more ' + (count === 1 ? 'line' : 'lines') + ', show all)'));
+      rows.push(line);
+    };
+    // Each line, wrapping where it will; while results are cut, at most `limit` rows as `Wrap` lays them out.
+    const text = (cls, value, limit) => {
+      if (!value.trim()) return;
+      const lines = value.trimEnd().split('\n');
+      if (limit && !full) {
+        const wrapped = lines.map((line) => wrapRows(line, width));
+        if (wrapped.flat().length > limit) {
+          let shown = 0;
+          for (const [index, line] of wrapped.entries()) {
+            for (const row of line) {
+              if (shown === limit) return more(lines.length - index);
+              rows.push(el('div', cls, row));
+              shown += 1;
+            }
+          }
         }
+      }
+      for (const line of lines) rows.push(el('div', cls, line));
+    };
+    const call = (run, item, start) => {
+      const state = item.failed === false ? 'done' : item.failed === true ? 'failed'
+        : childStatus(run) === 'running' ? 'running' : 'unknown';
+      const row = el('div', 'call');
+      const what = el('span', 'clip');
+      const first = (item.summary || '').split('\n')[0];
+      what.append('  ', glyph(state), ' ', el('span', 'tool-name', item.name), first ? ' ' + first : '');
+      row.append(what);
+      const time = childStatus(run) === 'running' && childElapsed(seconds(start));
+      if (time) row.append(el('span', 'muted', '  ' + time));
+      rows.push(row);
+    };
+    // Under its heading: the task, how it failed, the latest `latest` calls, the reply and the
+    // usage; `among` several, no row between the task and the calls.
+    const body = (run, latest, among, index) => {
+      const status = childStatus(run);
+      const going = status === 'running' || status === 'waiting';
+      const task = run.task || '';
+      if (going && !full) clipped('', task.trim().split('\n')[0]);
+      else text('', task, CHILD_TASK_LINES);
+      const failure = status === 'failed' ? String(run.state.failed.message || '').trim() : null;
+      if (failure !== null) text('error', full ? failure : providerReadable(failure));
+      if ((run.warnings || []).length) text('warning', ['Agent invocation warnings:', ...run.warnings.map((w) => '- ' + w)].join('\n'));
+      const items = run.items || [];
+      const replyAt = items.map((item) => typeof item.text === 'string').lastIndexOf(true);
+      const reply = replyAt >= 0 && items[replyAt].text.trim() !== failure && !(going && !full) ? items[replyAt].text : null;
+      const calls = items.map((item, n) => [item, n])
+        .filter(([item, n]) => item.call || full && typeof item.text === 'string' && n !== replyAt);
+      const before = failure !== null && (reply !== null || calls.length > 0);
+      if (before) {
+        blank();
+        clipped('muted', 'Before it failed:');
+      }
+      if (calls.length) {
+        if (!before && !among) blank();
+        const skipped = full ? 0 : Math.max(0, calls.length - latest);
+        if (skipped) {
+          const line = el('div', 'clip muted');
+          line.append('  ', showAll('\u2026 ' + skipped + ' earlier ' + (skipped === 1 ? 'call' : 'calls') + ', show all'));
+          rows.push(line);
+        }
+        for (const [item, n] of calls.slice(skipped)) {
+          if (item.call) call(run, item.call, times.get(index + ':' + n));
+          else text('muted', item.text);
+        }
+      }
+      if (reply !== null) {
+        if (!before || calls.length) blank();
+        const md = el('div', 'md');
+        md.append(markdown.render(reply.trimEnd()));
+        colorBlocks(md);
+        rows.push(md);
+        replies.push(md);
+      } else if (failure === null && status === 'done') {
+        blank();
+        clipped('muted', 'No reply');
       }
       if (run.worktree) {
         blank();
-        worktree(run);
+        text('warning', run.worktree);
       }
-      if (childUsage(run.usage, null)) blank();
-      usage(run.usage, run.model, '');
-    }
-  } else if (runs.length) {
-    const chain = children.mode === 'chain';
-    const running = runs.filter((run) => status(run) === 'in_progress').length;
-    const failed = runs.filter((run) => status(run) === 'failed').length;
-    const done = runs.length - running - failed;
-    const state = running ? 'in_progress' : !failed ? 'completed' : chain ? 'failed' : 'partly';
-    const mark = span('state ' + state, {in_progress: '\u23f3', completed: '\u2713', failed: '\u2717', partly: '\u25d0'}[state]);
-    const counted = chain ? done + '/' + runs.length + ' steps'
-      : running ? done + failed + '/' + runs.length + ' done, ' + running + ' running' : done + '/' + runs.length + ' tasks';
-    row('head', mark, ' ', span('subagent', chain ? 'chain' : 'parallel'), ' ' + counted);
+      text('muted', childUsage(run.usage));
+    };
+    // A child's heading among several: a rule inset a column, how it went, a chain step's number
+    // and its name, then at the right its model, effort and time, or that it waits.
+    const heading = (run, step, index) => {
+      const status = childStatus(run);
+      const time = status === 'waiting' ? (ended ? 'not run' : 'waiting')
+        : typeof run.seconds === 'number' ? (run.seconds >= 1 ? childTook(run.seconds) : '')
+          : status === 'running' ? childElapsed(seconds(times.get(index))) : '';
+      const right = [childModel(run), time].filter((part) => part).join(' \u00b7 ');
+      const row = el('div', 'child-head');
+      row.append(el('span', 'muted', '\u2500'), glyph(status), el('span', 'subagent', (step ? step + '. ' : '') + run.agent),
+        el('span', 'fill'), ...(right ? [el('span', 'muted right', right)] : []));
+      rows.push(row);
+    };
+    return {rows, blank, text, body, heading};
+  };
+  const columns = node.columns || Infinity;
+  const runs = children.runs;
+  const shown = rowsAt(columns);
+  if (runs.length === 1 && children.mode === 'single') shown.body(runs[0], CHILD_CALLS, false, 0);
+  else if (runs.length) {
     const total = {turns: 0, input_tokens: 0, cached_input_tokens: 0, cache_write_tokens: 0, output_tokens: 0, cost: 0};
     runs.forEach((run, index) => {
       const used = run.usage || {};
       for (const key of ['turns', 'input_tokens', 'cached_input_tokens', 'cache_write_tokens', 'output_tokens']) total[key] += used[key] || 0;
       if (typeof total.cost === 'number' && typeof used.cost === 'number') total.cost += used.cost;
       else if (used.turns) total.cost = null;
-      blank();
-      header(run, chain ? '\u2500\u2500\u2500 Step ' + (index + 1) + ': ' : '\u2500\u2500\u2500 ', false);
-      const fail = failure(run);
-      if (!whole) {
-        warnings(run);
-        if (fail) text('error', fail.message);
-        else if (!items(run).length) quiet(run);
-        else latest(run, EACH_ITEMS);
-        worktree(run);
-        usage(run.usage, null, '');
-        return;
-      }
-      text('muted', 'Task: ' + (run.task || ''));
-      warnings(run);
-      everyItem(run);
-      const out = output(run);
-      if (fail) {
-        blank();
-        text('error', fail.message);
-        if (out != null && out.trim() !== fail.message.trim()) {
-          row('muted', 'Pre-error child output:');
-          text('said', out);
-        }
-      } else if (out != null) {
-        blank();
-        result(out);
-      }
-      worktree(run);
-      usage(run.usage, run.model, '');
+      shown.blank();
+      shown.heading(run, children.mode === 'chain' ? index + 1 : 0, index);
+      const inner = rowsAt(Math.max(10, columns - 2));
+      inner.body(run, CHILD_CALLS_AMONG, true, index);
+      const inset = el('div', 'inset');
+      inset.append(...inner.rows);
+      shown.rows.push(inset);
     });
-    if (childUsage(total, null)) {
-      blank();
-      usage(total, null, 'Total: ');
+    if (childUsage(total) && runs.length > 1) {
+      shown.blank();
+      shown.text('muted', 'Total: ' + childUsage(total));
     }
   }
-  list.replaceChildren(...rows);
+  list.replaceChildren(...shown.rows);
+  for (const md of replies) childReply(md, full, showAll);
+  node.ticks = !ended && times.size > 0 && runs.some((run) => childStatus(run) === 'running');
 }
 
-// A child's call as Scramjet lists it: a command after `$`, else the tool and what it acts on.
-function childCall(call) {
-  const first = (call.summary || '').split('\n')[0];
-  return call.name === 'bash' ? '$ ' + first : call.name + ' ' + first;
+// A child's reply rendered as a reply is, its first rows while results are cut, counted from the
+// drawn height (every block's margin a row).
+function childReply(md, full, showAll) {
+  const row = parseFloat(getComputedStyle(md).lineHeight);
+  const rows = Math.round(md.scrollHeight / row);
+  if (full || !(rows > CHILD_REPLY_LINES)) return;
+  md.classList.add('cut');
+  md.style.maxHeight = CHILD_REPLY_LINES * row + 'px';
+  const line = el('div', 'muted');
+  const count = rows - CHILD_REPLY_LINES;
+  line.append(showAll('\u2026 (' + count + ' more ' + (count === 1 ? 'line' : 'lines') + ', show all)'));
+  md.after(line);
 }
 
-// As Scramjet's `usage_line`: turns, input neither read from the cache nor written to it, output,
-// cache reads and writes, a known cost and the model.
-function childUsage(used, model) {
+// As Scramjet's `usage_line`: in words, turns, input neither read from the cache nor written to
+// it, output, cache reads and writes, and a known cost.
+function childUsage(used) {
   used = used || {};
   const count = (n) => n < 1000 ? String(n) : n < 1e4 ? (n / 1e3).toFixed(1) + 'k'
     : n < 1e6 ? Math.round(n / 1e3) + 'k' : (n / 1e6).toFixed(1) + 'M';
   const parts = [];
   if (used.turns > 0) parts.push(used.turns + ' turn' + (used.turns > 1 ? 's' : ''));
   const uncached = Math.max(0, (used.input_tokens || 0) - (used.cached_input_tokens || 0) - (used.cache_write_tokens || 0));
-  if (uncached > 0) parts.push('\u2191' + count(uncached));
-  if (used.output_tokens > 0) parts.push('\u2193' + count(used.output_tokens));
-  if (used.cached_input_tokens > 0) parts.push('R' + count(used.cached_input_tokens));
-  if (used.cache_write_tokens > 0) parts.push('W' + count(used.cache_write_tokens));
+  if (uncached > 0) parts.push(count(uncached) + ' in');
+  if (used.output_tokens > 0) parts.push(count(used.output_tokens) + ' out');
+  if (used.cached_input_tokens > 0) parts.push(count(used.cached_input_tokens) + ' cached');
+  if (used.cache_write_tokens > 0) parts.push(count(used.cache_write_tokens) + ' written to cache');
   if (typeof used.cost === 'number' && used.cost > 0) parts.push('$' + used.cost.toFixed(4));
-  if (model) parts.push(model);
-  return parts.join(' ');
+  return parts.join(' \u00b7 ');
+}
+
+// As `provider_error::readable`: each provider's standard error body after an `HTTP <status> …: `
+// as its message, its type (and code or status) after it, and what else it held still as JSON.
+function providerReadable(text) {
+  let shown = '';
+  let rest = text;
+  for (let at = rest.indexOf(': {'); at >= 0; at = rest.indexOf(': {')) {
+    shown += rest.slice(0, at + 2);
+    const body = rest.slice(at + 2);
+    const end = jsonEnd(body);
+    const status = /HTTP (\d{3})(?!\d)(?![\s\S]*HTTP )/.exec(shown);
+    let value;
+    try {
+      value = end > 0 ? JSON.parse(body.slice(0, end)) : undefined;
+    } catch {
+      value = undefined;
+    }
+    const said = status && value !== undefined ? liftedError(value, Number(status[1])) : null;
+    if (said === null) {
+      shown += '{';
+      rest = body.slice(1);
+    } else {
+      shown += said;
+      rest = body.slice(end);
+    }
+  }
+  return shown + rest;
+}
+
+// Where the JSON object `text` starts with ends, or -1.
+function jsonEnd(text) {
+  let depth = 0;
+  let quoted = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '\\') i += 1;
+      else if (c === '"') quoted = false;
+    } else if (c === '"') quoted = true;
+    else if (c === '{' || c === '[') depth += 1;
+    else if (c === '}' || c === ']') {
+      depth -= 1;
+      if (depth === 0) return i + 1;
+    }
+  }
+  return -1;
+}
+
+function liftedError(body, status) {
+  const isObject = (value) => value && typeof value === 'object' && !Array.isArray(value);
+  if (!isObject(body) || !isObject(body.error)) return null;
+  body = {...body};
+  const error = {...body.error};
+  delete body.error;
+  if (typeof error.message !== 'string' || !error.message.trim()) return null;
+  const message = error.message;
+  delete error.message;
+  if (body.type === 'error') delete body.type;
+  const kinds = [];
+  for (const key of ['type', 'code', 'status']) {
+    const kind = error[key];
+    if (typeof kind === 'string' && kind.trim()) {
+      if (!kinds.includes(kind)) kinds.push(kind);
+      delete error[key];
+    } else if (typeof kind === 'number' && kind === status) {
+      delete error[key];
+    }
+  }
+  const unset = (map) => {
+    for (const key of Object.keys(map)) if (map[key] === null) delete map[key];
+  };
+  unset(error);
+  if (Object.keys(error).length) body.error = error;
+  unset(body);
+  let said = message.trim();
+  if (kinds.length) said += ' (' + kinds.join(', ') + ')';
+  if (Object.keys(body).length) said += ' ' + JSON.stringify(body);
+  return said;
 }
 
 // Scramjet's own diff of an edit, numbered with context, stands for ACP's diff blocks of it.

@@ -622,7 +622,7 @@ function update(s, u, at) {
         if (shown) shown.remove();
         s.items.delete('k' + u.compactionId);
         if (!meta.branch && u.status === 'failed' && !s.compacting) {
-          s.view.append(el('div', 'item notice error', 'Error: automatic compaction failed: ' + (u.error || 'unknown error')));
+          s.view.append(lifted(el('div', 'item notice error'), 'Error: automatic compaction failed: ' + (u.error || 'unknown error')));
         }
         break;
       }
@@ -664,7 +664,7 @@ function update(s, u, at) {
       // As the full screen's: the error, then the attempt and its wait, timed by the status after it.
       const retry = /^Retrying \((\d+\/\d+)\) in (\d+) s: ([\s\S]*)$/.exec(u.title || '');
       if (retry) {
-        node.retry = (seconds) => { node.textContent = retry[3] + '\nRetrying (' + retry[1] + ') in ' + seconds + 's (Esc to cancel)'; };
+        node.retry = (seconds) => lifted(node, retry[3], '\nRetrying (' + retry[1] + ') in ' + seconds + 's (Esc to cancel)');
         node.retry(retry[2]);
         s.retried = node;
       }

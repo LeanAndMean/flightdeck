@@ -746,7 +746,7 @@ document.addEventListener('keydown', (event) => {
   const follow = nearBottom();
   wholeOutput = !wholeOutput;
   for (const s of sessions.values()) {
-    for (const node of s.view.querySelectorAll('.tool, .compaction, .shell, .sent')) {
+    for (const node of s.view.querySelectorAll('.tool, .compaction, .shell, .sent, .lifted')) {
       if (!node.redraw) continue;
       delete node.dataset.whole;
       node.redraw();

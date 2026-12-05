@@ -316,16 +316,30 @@ details > summary::-webkit-details-marker { display: none; }
 .tool.failed > summary .state { color: var(--bad); }
 .tool.completed > summary .state { color: var(--good); }
 .tool.in_progress > summary .state { color: var(--warn); }
-/* A subagent call's children as the full screen's rows: one line each where it cuts them. */
-.tool .children { color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+/* A subagent call's children as the full screen's rows: one line each where it cuts them;
+   each of several under an inset rule, `─ ✓ 1. name ─── model · effort · time`. */
+.tool .children { white-space: pre-wrap; overflow-wrap: anywhere; }
 .tool .children .blank { height: 1.35em; }
 .tool .children .clip { white-space: pre; overflow: hidden; text-overflow: ellipsis; }
-.tool .children .subagent { font-weight: bold; color: var(--fg); }
-.tool .children .state.in_progress, .tool .children .state.partly { color: var(--warn); }
-.tool .children .state.completed { color: var(--good); }
+.tool .children .call { display: flex; white-space: pre; }
+.tool .children .call > .clip { min-width: 0; }
+.tool .children .call > .muted { flex: none; }
+.tool .children .tool-name, .tool .children .subagent { font-weight: bold; }
+.tool .children .muted { color: var(--muted); }
+.tool .children .inset { padding-left: 2ch; }
+.tool .children .child-head { display: flex; gap: 1ch; margin: 0 1ch; white-space: pre; overflow: hidden; }
+.tool .children .child-head > :not(.fill, .right) { flex: none; }
+.tool .children .child-head .fill { flex: 1 0 1ch; height: 1.35em;
+  background: linear-gradient(var(--muted), var(--muted)) 0 var(--rule-y) / 100% 1px no-repeat; }
+.tool .children .child-head .right { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tool .children .state { order: 0; }
+.tool .children .state.running { color: var(--warn); }
+.tool .children .state.done { color: var(--good); }
 .tool .children .state.failed, .tool .children .error { color: var(--bad); }
+.tool .children .state.waiting, .tool .children .state.unknown { color: var(--muted); }
 .tool .children .warning { color: var(--warn); }
-.tool .children .md { color: var(--fg); white-space: normal; }
+.tool .children .md { white-space: normal; }
+.tool .children .md.cut { overflow: hidden; }
 /* As tinted draws a diff: its marks' colors alone, on the card's band. */
 .tool .diff, #ask-body .diff { color: var(--muted); }
 .tool .diff .path, #ask-body .path { color: var(--dim); }

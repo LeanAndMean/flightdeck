@@ -4,6 +4,13 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.150.0 — Subagent cards and errors that say where they came from
+
+### Changed
+
+- A subagent call follows Scramjet 2.481.0–2.486.0's cards: its heading names the agent with its model and effort, or `parallel` or `chain` and how far they got, with the call's time; each of several children is under an inset rule with its model, effort and time (`waiting`, `not run`), then its task, its latest calls with how each went, its reply's first rows and its usage in words. A running child's time, and its running call's, count from when the page sees them start.
+- A provider's error body shows its message and type in place of its JSON (Scramjet 2.482.0), on the error line, a retry's notice and a failed subagent's card; Ctrl+O shows it as it came.
+
 ## 0.149.1 — The banner's trail exactly its cells in WebKit
 
 ### Fixed

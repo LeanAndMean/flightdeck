@@ -153,7 +153,11 @@ setInterval(() => {
 
 setInterval(() => {
   const s = sessions.get(current);
-  if (s && s.running) for (const node of s.view.querySelectorAll('.tool.in_progress')) tookView(node);
+  if (!s || !s.running) return;
+  for (const node of s.view.querySelectorAll('.tool.in_progress')) {
+    tookView(node);
+    if (node.ticks) node.redraw();
+  }
 }, 1000);
 
 function renderControls() {
@@ -415,13 +419,23 @@ function turnFailure(error) {
 }
 
 function failure(error) {
-  const node = el('div', 'item failed-turn', error.message);
+  const node = el('div', 'item failed-turn');
+  lifted(node, error.message);
   if (error.code === AUTH_REQUIRED) {
     const button = el('button', 'small', 'Sign in');
     button.type = 'button';
     button.onclick = () => openSignIn();
     node.append(' ', button);
   }
+  return node;
+}
+
+// As the full screen's `error_block`: a provider's error body made readable until Ctrl+O shows it as it came.
+function lifted(node, text, after = '') {
+  const line = node.firstChild && node.firstChild.nodeType === Node.TEXT_NODE ? node.firstChild : node.insertBefore(document.createTextNode(''), node.firstChild);
+  node.classList.add('lifted');
+  node.redraw = () => { line.data = (wholeOutput ? text : providerReadable(text)) + after; };
+  node.redraw();
   return node;
 }
 
