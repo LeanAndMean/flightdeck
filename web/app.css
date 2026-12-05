@@ -505,7 +505,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); 
 #figures, #usage { justify-content: flex-end; margin-left: auto; }
 /* `bar` packs where the session is and its modes onto rows together, as `bottom.rs`'s `pack`. */
 #prompt-form[data-bottom=bar] :is(#place, #modes):not([hidden]) { display: contents; }
-#place > *, #modes > *, #usage > *, #options { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+#place-where:not([hidden]) { display: contents; }
+#place > *, #place-where > *, #modes > *, #usage > *, #options { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 #bar [hidden] { display: none; }
 #bar button.link { min-height: 0; }
 #bar .between { white-space: pre; color: var(--dim); }
@@ -516,9 +517,9 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); 
 #modes label { display: inline-flex; align-items: center; gap: .5ch; }
 /* The full screen's other bottoms, two rows each, the right part beside the left's last row where it
    fits, else at the right of a row of its own. `pi`: where the session is, ` \2022 ` between, then
-   its counts with the model at the right; `boxed`: where at the left with the modes at the right,
-   then the figures with the model; `composer`: those two the other way round, two columns in. No
-   mark before the model, which is as dim as the rest. */
+   its counts with the model at the right; `boxed` (where its labelled columns do not fit): where at
+   the left with the modes at the right, then the figures with the model; `composer`: those two the
+   other way round, two columns in. No mark before the model, which is as dim as the rest. */
 #prompt-form:not([data-bottom=bar]) #bar { flex-direction: column; }
 #prompt-form:not([data-bottom=bar]) #figures { margin-left: 0; justify-content: space-between; gap: 0 2ch; }
 #prompt-form:not([data-bottom=bar]) #usage { margin-left: 0; justify-content: flex-start; }
@@ -531,13 +532,38 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); 
 #prompt-form:is([data-bottom=boxed], [data-bottom=composer]) #modes { margin-left: auto; justify-content: flex-end; }
 #prompt-form[data-bottom=composer] #figures { order: -1; }
 #prompt-form[data-bottom=composer] #bar { padding-left: 2ch; }
-/* `boxed`'s message box is a rounded box in the level's color; `composer`'s is on the prompt's band
-   with a row of it above and below and a `\258e` edge in the level's color, after a `\203a`. */
-#prompt-form[data-bottom=boxed] #prompt-line { border: 1px solid var(--level); border-radius: .6em; padding: 0 1ch; }
-#prompt-form[data-bottom=composer] #prompt-line { border: 0; border-left: .25ch solid var(--level); background: var(--user);
-  padding: 1.05em 1ch 1.05em 1.75ch; }
-#prompt-form[data-bottom=composer] #prompt-line::before { content: '\203A'; color: var(--accent); }
+/* `boxed`'s message box is on the prompt's band with half a row of it above and below, after a `>`
+   one column in, as Gemini CLI's; `composer`'s on the band with a row of it above and below, after
+   a bold `\203a` at its edge, as Codex's; each mark in the level's color, the command's for `!`. */
+#prompt-form:is([data-bottom=boxed], [data-bottom=composer]) #prompt-line { border: 0; background: var(--user); }
+#prompt-form[data-bottom=boxed] #prompt-line { padding: calc(.5lh - .3em) 1ch; }
+#prompt-form[data-bottom=composer] #prompt-line { padding: 1.05em 1ch 1.05em 0; }
+#prompt-form:is([data-bottom=boxed], [data-bottom=composer]) #prompt-line::before { color: var(--level); }
+#prompt-form[data-bottom=composer] #prompt-line::before { content: '\203A'; font-weight: bold; }
 #prompt-form[data-bottom].command #prompt-line { border-color: var(--bash); }
+#prompt-form[data-bottom].command #prompt-line::before { color: var(--bash); }
+/* `boxed`'s footer one column in; labelled (`labelColumns`), each label dim over its value, spread
+   at least 3 columns apart, the last at the right, where the session is first, then the model, the
+   context, the output rate and the cost; the sandbox's mode alone and the PR after a space. */
+#prompt-form[data-bottom=boxed] #bar { padding: 0 1ch; }
+#prompt-form[data-bottom=boxed] #bar[data-columns] { gap: 0 3ch; }
+#prompt-form[data-bottom=boxed] #bar[data-columns] :is(.between, .named) { display: none; }
+#prompt-form[data-bottom=boxed] #bar[data-columns] :is(#place, #modes, #usage) { display: contents; }
+#prompt-form[data-bottom=boxed] #bar[data-columns=one] { flex-direction: row; flex-wrap: nowrap; }
+#prompt-form[data-bottom=boxed] #bar[data-columns=one] :is(#bar-where, #figures) { display: contents; }
+#prompt-form[data-bottom=boxed] #bar[data-columns=two] :is(#bar-where, #figures) { flex-wrap: nowrap; justify-content: space-between;
+  gap: 0 3ch; margin: 0; }
+#prompt-form[data-bottom=boxed] #bar[data-columns] [data-label] { flex: none; max-width: none; margin: 0; }
+#prompt-form[data-bottom=boxed] #bar[data-columns] [data-label]:not(.full, .nearly-full) { color: var(--fg); }
+#prompt-form[data-bottom=boxed] #bar[data-columns] [data-label]::before { content: attr(data-label); display: block; color: var(--dim);
+  font-weight: normal; }
+#prompt-form[data-bottom=boxed] #bar[data-columns] .last { text-align: right; }
+#prompt-form[data-bottom=boxed] #bar[data-columns] #options { order: 1; }
+#prompt-form[data-bottom=boxed] #bar[data-columns] [data-label=context] { order: 2; }
+#prompt-form[data-bottom=boxed] #bar[data-columns] [data-label=output] { order: 3; }
+#prompt-form[data-bottom=boxed] #bar[data-columns] [data-label=cost] { order: 4; }
+#prompt-form[data-bottom=boxed] #bar[data-columns] #place-where:not([hidden]) { display: block; }
+#prompt-form[data-bottom=boxed] #bar[data-columns] #place-pull::before { content: ' '; }
 .pick { position: relative; cursor: pointer; }
 .pick select { position: absolute; inset: 0; width: 100%; min-height: 0; padding: 0; opacity: 0; cursor: pointer; }
 .pick:hover { color: var(--accent); }
@@ -581,12 +607,11 @@ dialog h2, #held h2 { color: var(--accent); font-weight: bold; margin: 0 0 .8em;
 #held > .pane { border-top: 1px solid var(--border); padding: .6em 0 .3em; }
 #held > .pane + .pane { margin-top: .4em; }
 /* Each bottom frames a prompt as its message box: `pi` and `bar` end it with a rule over the footer,
-   `boxed` in a rounded box, `composer` on the prompt's band with a row of it above and below and a
-   `\258e` edge, all in the dialog's rule color. */
+   `boxed` in a rounded box in the dialog's rule color, its title inside, `composer` on the prompt's
+   band with a row of it above and below, two columns in. */
 #held:is([data-bottom=pi], [data-bottom=bar]) > .pane:last-child { border-bottom: 1px solid var(--border); }
 #held[data-bottom=boxed] > .pane { border: 1px solid var(--border); border-radius: .6em; padding: .3em 1ch; }
-#held[data-bottom=composer] > .pane { border: 0; border-left: .25ch solid var(--border); background: var(--user);
-  padding: 1.05em 1ch 1.05em 1.75ch; }
+#held[data-bottom=composer] > .pane { border: 0; background: var(--user); padding: 1.05em 1ch 1.05em 2ch; }
 /* A report's title and keys, which those two bottoms draw with no rule above. */
 #held:is([data-bottom=pi], [data-bottom=bar]) > #report-pane { border-top: 0; }
 #prompt-form.held > :not(#bar) { display: none; }

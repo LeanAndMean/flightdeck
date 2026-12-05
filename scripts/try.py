@@ -1218,9 +1218,28 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
             else:
                 expect(other.locator('#usage')).to_contain_text(re.compile(r'^(\d+tok/s \u00b7 )?[\d.]+k/200k \(\d+\.\d%\)'))
                 expect(other.locator('#usage')).not_to_contain_text('\u2501')
-                assert (top('#bar-where') < top('#figures')) == (name == 'boxed'), name
-                radius = other.locator('#prompt-line').evaluate('n => getComputedStyle(n).borderTopLeftRadius')
-                assert (radius != '0px') == (name == 'boxed'), (name, radius)
+                # Both on the prompt's band, with no edge, after the mark in the level's color:
+                # `boxed`'s `>` (as Gemini CLI's), `composer`'s bold `\u203a` (as Codex's).
+                line = other.locator('#prompt-line').evaluate(
+                    "n => { const s = getComputedStyle(n), mark = getComputedStyle(n, '::before');"
+                    " return [s.borderLeftWidth, s.backgroundColor, mark.content, mark.fontWeight, mark.color,"
+                    " getComputedStyle(document.getElementById('prompt-form')).getPropertyValue('--level')]; }")
+                assert line[0] == '0px' and line[1] != 'rgba(0, 0, 0, 0)', (name, line)
+                assert line[2] == ('">"' if name == 'boxed' else '"\u203a"'), (name, line)
+                assert (int(line[3]) >= 700) == (name == 'composer'), (name, line)
+                if name == 'boxed':
+                    # Gemini CLI's footer: each part's label over its value, where the session is
+                    # on a row and what it uses on the next at this width, the model first.
+                    expect(other.locator('#bar')).to_have_attribute('data-columns', 'two')
+                    label = lambda selector: other.locator(selector).evaluate("n => getComputedStyle(n, '::before').content")
+                    assert [label(id) for id in ('#place-where', '#options')] == ['"workspace"', '"/model"'], name
+                    assert top('#place-where') < top('#options') == top('[data-label=context]'), name
+                    lefts = other.evaluate("() => ['#place-where', '#options', '[data-label=context]']"
+                                           ".map((id) => document.querySelector(id).getBoundingClientRect().left)")
+                    assert abs(lefts[0] - lefts[1]) < 1 and lefts[1] < lefts[2], lefts
+                    assert other.locator('#bar .between:visible').count() == 0, name
+                else:
+                    assert top('#figures') < top('#bar-where'), name
             # A prompt in the box's place framed as the bottom frames the box.
             expect(other.locator('#held')).to_have_attribute('data-bottom', name)
             frame = other.evaluate("() => { const pane = document.createElement('div'); pane.className = 'pane';"
@@ -1229,7 +1248,7 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
                                    " pane.remove(); return shown; }")
             assert (frame[0] != '0px') == (name != 'composer'), (name, frame)
             assert (frame[1] != '0px') == (name == 'boxed'), (name, frame)
-            assert (float(frame[2][:-2]) > 1) == (name == 'composer'), (name, frame)
+            assert (frame[2] != '0px') == (name == 'boxed'), (name, frame)
             shot(other, 'bottom-' + name)
         # The full screen's panels look, followed as the setting changes; any other look is tinted.
         before = lambda selector: other.locator(selector).first.evaluate('n => getComputedStyle(n, "::before").content')

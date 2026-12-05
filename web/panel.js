@@ -18,7 +18,7 @@ function context(usage) {
 
 // The bar's figures, as the full screen's: the output rate, the context's ten-cell gauge and fill (in
 // the warning color past 70%, the error's past 90%), and what was spent; no token counts. `boxed`
-// and `composer` draw no gauge; `pi` draws its counts instead.
+// and `composer` draw no gauge, `boxed` labelling each; `pi` draws its counts instead.
 function renderUsage(s) {
   if (panel.open && panel.for === s.id) renderPanelUsage(s);
   const button = $('usage');
@@ -52,12 +52,16 @@ function piCounts(s) {
 function figures(s, gauged) {
   const parts = [];
   const t = s.tokens || {};
-  if (s.rate && t.output > 0) parts.push(el('span', 'figure', Math.round(s.rate) + 'tok/s'));
+  const labelled = (node, label) => {
+    node.dataset.label = label;
+    return node;
+  };
+  if (s.rate && t.output > 0) parts.push(labelled(el('span', 'figure', Math.round(s.rate) + 'tok/s'), 'output'));
   if (s.usage) {
     const full = context(s.usage);
     const style = full.percent > 90 ? 'full' : full.percent > 70 ? 'nearly-full' : 'figure';
     const shown = el('span', style, full.text);
-    if (full.percent == null || !gauged) parts.push(shown);
+    if (full.percent == null || !gauged) parts.push(labelled(shown, 'context'));
     else {
       const [filled, rest] = gauge(full.percent, 10);
       const gauged = el('span');
@@ -65,7 +69,7 @@ function figures(s, gauged) {
       parts.push(gauged);
     }
     const cost = dollars(s.usage.cost, s.usage.unpriced, 3);
-    if (cost) parts.push(el('span', '', cost));
+    if (cost) parts.push(labelled(el('span', '', cost), 'cost'));
   }
   return parts;
 }

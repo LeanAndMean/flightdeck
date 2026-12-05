@@ -123,12 +123,12 @@
     <ul id="attached" aria-label="Images to send" hidden></ul>
     <div id="bar">
       <div id="bar-where">
-        <div id="place"><bdi id="place-text"></bdi><span id="place-pull"></span><bdi id="place-name"></bdi></div>
-        <div id="modes"><span id="place-sandbox"></span><span id="place-autopilot"></span></div>
+        <div id="place"><span id="place-where" data-label="workspace"><bdi id="place-text"></bdi><span id="place-pull"></span></span><bdi id="place-name" data-label="session"></bdi></div>
+        <div id="modes"><span id="place-sandbox" data-label="/sandbox"></span><span id="place-autopilot" data-label="/autopilot"></span></div>
       </div>
       <div id="figures">
         <button id="usage" type="button" class="link" aria-label="Usage" title="This session's usage" hidden></button>
-        <span id="options"></span>
+        <span id="options" data-label="/model"></span>
       </div>
     </div>
     <div class="row">

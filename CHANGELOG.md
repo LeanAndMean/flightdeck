@@ -4,6 +4,13 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.152.0 — The composer and boxed bottoms after Codex's and Gemini CLI's
+
+### Changed
+
+- The `composer` bottom follows Codex's composer: no edge down the message box's left, a bold `›` in the thinking level's color (the command color for `!`) at the band's edge, the text and a prompt in the box's place two columns in (Scramjet 2.473.0).
+- The `boxed` bottom follows Gemini CLI's: the message box on the prompt's band with half a row of it above and below, after a `>` one column in, and the footer as labelled columns spread across the row (`workspace`, `session`, `/sandbox`, `/autopilot`, then `/model`, `context`, `output`, `cost`), on two rows where one is too narrow and the values alone, as before, where two are (Scramjet 2.476.0).
+
 ## 0.151.0 — Approvals in the call's block, models from A to Z
 
 ### Changed

@@ -228,7 +228,8 @@ function renderPlace(s) {
   $('place-pull').textContent = s.pull ? 'PR #' + s.pull : '';
   $('place-name').textContent = s.title || '';
   $('place').title = [s.cwd, s.title].filter(Boolean).join(' \u00b7 ');
-  $('place-sandbox').textContent = s.sandbox && s.sandbox !== 'danger-full-access' ? 'sandbox ' + s.sandbox : '';
+  const sandbox = s.sandbox && s.sandbox !== 'danger-full-access';
+  $('place-sandbox').replaceChildren(...(sandbox ? [el('span', 'named', 'sandbox '), s.sandbox] : []));
   separateBar();
   if (s.sandbox !== undefined) return;
   s.sandbox = null;
@@ -251,9 +252,9 @@ function bottom() {
 }
 
 // The bottom's layout: `pi` says where the session is on a row of its own with ` • ` between,
-// then the counts with the model at the right; `boxed` where at the left with the modes at the
-// right, then the figures with the model at the right; `composer` those two rows the other way
-// round; `bar` all on a row, ` · ` between (CSS lays out each).
+// then the counts with the model at the right; `boxed` labelled columns (`labelColumns`);
+// `composer` the figures with the model at the right, then where the session is with the modes
+// at the right; `bar` all on a row, ` · ` between (CSS lays out each).
 function showBottom() {
   const shown = bottom();
   if ($('prompt-form').dataset.bottom === shown) return;
@@ -265,7 +266,33 @@ function showBottom() {
 }
 
 function separateBar() {
-  for (const id of ['place', 'modes', 'bar-where', 'usage', 'figures']) separate($(id));
+  for (const id of ['place-where', 'place', 'modes', 'bar-where', 'usage', 'figures']) separate($(id));
+  fitBar();
+}
+
+function fitBar() {
+  labelColumns();
+  trimBetweens();
+}
+
+// `boxed`'s footer, as Gemini CLI's: each part's label over its value, spread across one row,
+// or where they do not fit 3 columns apart, where the session is on one and what it uses on
+// another; where those do not fit either, the values alone as `composer`'s rows the other way round.
+function labelColumns() {
+  const bar = $('bar');
+  delete bar.dataset.columns;
+  if (bottom() !== 'boxed') return;
+  for (const columns of ['one', 'two']) {
+    bar.dataset.columns = columns;
+    const rows = columns === 'one' ? [bar] : [$('bar-where'), $('figures')];
+    for (const row of rows) {
+      const shown = [...row.querySelectorAll('[data-label]')].filter((node) => node.getClientRects().length)
+        .sort((a, b) => getComputedStyle(a).order - getComputedStyle(b).order);
+      for (const node of shown) node.classList.toggle('last', shown.length > 1 && node === shown[shown.length - 1]);
+    }
+    if (rows.every((row) => row.scrollWidth <= row.clientWidth)) return;
+  }
+  delete bar.dataset.columns;
 }
 
 // What goes between a box's segments: under `pi`, ` • ` where the session is; ` · ` elsewhere.
@@ -308,7 +335,7 @@ function trimBetweens() {
     }
   }
 }
-new ResizeObserver(trimBetweens).observe($('bar'));
+new ResizeObserver(fitBar).observe($('bar'));
 
 // The shown segment beside `node` that has a box of its own, inside a box laid out as its contents.
 function drawnSegment(node, step, inner) {
