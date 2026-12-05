@@ -455,7 +455,12 @@ impl Agent {
             }
             write(&inner, &message);
         }
-        self.publish(json!({"kind": "answered", "id": id}), false);
+        let chosen = &answer["result"]["outcome"]["optionId"];
+        let mut event = json!({"kind": "answered", "id": id});
+        if chosen.is_string() {
+            event["optionId"] = chosen.clone();
+        }
+        self.publish(event, false);
         Ok(())
     }
 

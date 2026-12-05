@@ -202,7 +202,10 @@ function live(event) {
     return;
   }
   if (event.kind === 'answered') {
-    forget(JSON.stringify(event.id));
+    const key = JSON.stringify(event.id);
+    const request = asked.get(key);
+    if (request) approvalView(request, approvalSaid(request, event.optionId));
+    forget(key);
     return;
   }
   if (event.kind === 'acp') {
@@ -215,7 +218,9 @@ function live(event) {
       }
       nextAsk();
     } else if (message.method === '$/cancel_request') {
-      forget(JSON.stringify(message.params.requestId));
+      const key = JSON.stringify(message.params.requestId);
+      if (asked.has(key)) approvalView(asked.get(key), '');
+      forget(key);
     } else if (message.method === 'elicitation/complete') {
       for (const [key, request] of asked) {
         if (request.params.elicitationId === message.params.elicitationId) forget(key);

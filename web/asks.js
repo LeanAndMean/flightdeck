@@ -102,6 +102,7 @@ function nextAsk() {
   badge();
   refreshStatus();
   renderRail();
+  for (const request of asked.values()) approvalView(request, 'Waiting for approval');
   if (showing && !here(asked.get(showing))) closeAsk();
   if (showing) return;
   const found = [...asked.entries()].find(([, r]) => here(r));
@@ -131,6 +132,8 @@ function show(key, request, s) {
   const pane = $('ask-pane');
   const answer = (reply) => {
     api('answer', {id: request.id, ...reply}).catch(report);
+    const outcome = reply.result && reply.result.outcome;
+    approvalView(request, approvalSaid(request, outcome && outcome.optionId));
     forget(key);
   };
   // Escape does what the full screen's Esc does: denies, declines, dismisses.
@@ -145,7 +148,10 @@ function show(key, request, s) {
     if (escapes) pane.escape = () => node.onclick();
     return node;
   };
-  if (request.method === 'session/request_permission') permission(request.params, s, body, button);
+  if (request.method === 'session/request_permission') {
+    approvalView(request, 'Waiting for approval');
+    permission(request.params, s, body, button);
+  }
   else if (request.method === 'elicitation/create') elicitation(request.params, s, body, button, request.methodId);
   else if (request.method === EXT + 'next_step') nextStep(request.params, s, body, button, answer);
   else {

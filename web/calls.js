@@ -221,9 +221,31 @@ function askedInCard(s, text) {
   const message = text;
   const shown = Object.assign(el('div', 'asked md'), {raw: message});
   card.asked = message;
-  card.insertBefore(shown, card.querySelector(':scope > pre.output'));
+  card.insertBefore(shown, card.querySelector(':scope > .approval, :scope > pre.output'));
   later(shown);
   return true;
+}
+
+// As the full screen's, an approval's call says `Waiting for approval` while it asks, then how it
+// was answered (`said`), muted above its output; nothing for a denial, which its result says.
+function approvalView(request, said) {
+  const call = request.method === 'session/request_permission' && request.params.toolCall;
+  const s = call && sessions.get(request.params.sessionId);
+  const card = s && s.items.get('c' + call.toolCallId);
+  if (!card || (said === 'Waiting for approval' && card.matches('.completed, .failed'))) return;
+  let row = card.querySelector(':scope > .approval');
+  if (!said) return row && row.remove();
+  if (!row) {
+    row = el('div', 'approval');
+    card.insertBefore(row, card.querySelector(':scope > pre.output'));
+  }
+  row.textContent = said;
+}
+
+// The words for the option `optionId` of the approval `request`, once chosen.
+function approvalSaid(request, optionId) {
+  const option = ((request.params || {}).options || []).find((option) => option.optionId === optionId);
+  return !option ? '' : option.kind === 'allow_once' ? 'Allowed' : option.kind === 'allow_always' ? 'Allowed all until exit' : '';
 }
 
 // Scramjet's `question::shown`: what an answered question's card says, from its input and result.

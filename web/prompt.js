@@ -689,7 +689,7 @@ function cycleLevel() {
   const levels = s && option(s, 'thought_level');
   if (!s || s.watched !== null || !levels) return;
   const all = choices(levels).map((choice) => choice.value).filter((value) => value !== 'default');
-  if (!all.length) return say(s.id, 'Current model does not support thinking', true);
+  if (!all.length) return say(s.id, noLevels(levels), true);
   // During a turn the level waits for its next pause, so presses advance from the last one sent.
   const at = all.indexOf(s.nextLevel !== undefined ? s.nextLevel : levels.currentValue);
   const level = all[at < 0 ? 0 : (at + 1) % all.length];

@@ -4,6 +4,14 @@ Newest first. Versions follow SemVer (`CLAUDE.md`).
 
 ## Unreleased
 
+## 0.151.0 — Approvals in the call's block, models from A to Z
+
+### Changed
+
+- A call waiting for approval says `Waiting for approval` in its block, then `Allowed` or `Allowed all until exit` once answered, in every page open on it (Scramjet 2.478.0); a denied call's result says so as before.
+- `/model`'s list puts each provider's models by id from A to Z, ignoring case (Scramjet 2.470.0).
+- `/effort` and Shift+Tab say a model that reasons with no levels thinks at its own effort (Scramjet 2.468.0).
+
 ## 0.150.0 — Subagent cards and errors that say where they came from
 
 ### Changed

@@ -910,12 +910,15 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
         expect(page.locator('#ask-title')).to_have_text('Allow: bash')
         expect(page.locator('#ask-body pre.command')).to_have_text('echo hello from the agent  # ' + LONG)
         expect(page.locator('#ask-body')).not_to_contain_text('"command"')
+        # As the full screen's call's block, while it asks and once answered.
+        expect(page.locator('.tool .approval')).to_have_text('Waiting for approval')
         # As the full screen's status line, while the turn waits for the approval.
         expect(page.locator('#status')).to_have_text(re.compile(r'^Waiting for you( \d+s)?$'))
         expect(page.locator('#status')).to_have_text(re.compile(r'^Waiting for you \d+s$'))
         shot(page, 'permission')
         page.click('#ask-buttons button.primary')
         expect(page.locator('.tool.completed')).to_be_visible()
+        expect(page.locator('.tool.completed .approval')).to_have_text('Allowed')
         expect(page.locator('#status')).not_to_contain_text('Waiting for you')
         expect(page.locator('.item.agent').last).to_contain_text('streams slowly')
         expect(page.locator('#status')).to_have_text(re.compile(r'^[\u2800-\u28ff] Responding( \d+s)? \(Esc to interrupt\)$'))
@@ -2037,19 +2040,19 @@ def browser(url, token, work, far, scheme='light', start_terminal=None, start_ac
             ['$0.500+?', '$0.500', None, '$0.5000 + unknown'], 'dollars'
         # /model as the full screen's: one named exactly is set; otherwise its picker opens in the
         # box's place, the models under their provider, the current one marked, the selected one's
-        # name under them, searched with what was typed.
+        # name under them, searched with what was typed; a provider's models from A to Z.
         notices = other.locator('.item.notice').count()
         other.fill('#prompt', '/model')
         other.click('#send')
         picked = other.locator('#pick-list li')
         expect(other.locator('#pick-head')).to_have_text('Select model  \u2191\u2193 move \u00b7 Enter select \u00b7 Esc cancel')
         expect(other.locator('#prompt')).to_be_hidden()
-        expect(picked).to_have_text(['  scripted', '\u203a   scripted \u2713', '    thinker', '    small'])
+        expect(picked).to_have_text(['  scripted', '\u203a   scripted \u2713', '    small', '    thinker'])
         expect(other.locator('#pick-note')).to_have_text('Scripted model')
         expect(other.locator('#pick-search')).to_be_focused()
         other.keyboard.press('ArrowUp')
         expect(picked.nth(3)).to_have_class('chosen')
-        expect(other.locator('#pick-note')).to_have_text('Small window')
+        expect(other.locator('#pick-note')).to_have_text('Thinking model')
         other.keyboard.press('ArrowDown')
         expect(picked.nth(1)).to_have_class('chosen')
         other.keyboard.type('thin')

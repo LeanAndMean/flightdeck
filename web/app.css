@@ -273,7 +273,8 @@ details > summary::-webkit-details-marker { display: none; }
 .tool pre.output .md { color: var(--fg); font-family: inherit; }
 /* A question's message and its answer, the user's, are not dimmed as output is. */
 .tool > .asked, .tool pre.output.answer { color: var(--fg); }
-.tool > .asked + pre.output:not(:empty) { margin-top: 1.35em; }
+.tool > .asked + pre.output:not(:empty), .tool > .asked + .approval { margin-top: 1.35em; }
+.tool > .approval { color: var(--muted); }
 .tool .more { min-height: 0; font: inherit; }
 .tool .state { color: var(--dim); flex: none; order: -1; }
 /* The heading on the rule above: `─ ✓ name title ───`, `▸` in place of the first `─` while folded.
@@ -462,7 +463,8 @@ details > summary::-webkit-details-marker { display: none; }
 [data-look=panels] .tool .state { order: 2; }
 [data-look=panels] .tool > summary .name { --tail: 2ch; }
 [data-look=panels] .tool > summary .took::after { content: none; }
-[data-look=panels] .tool > .asked, [data-look=panels] .tool > pre.output:not(:empty), [data-look=panels] .tool > .children:not([hidden]) { margin-top: 1.35em; }
+[data-look=panels] .tool > .asked, [data-look=panels] .tool > .approval, [data-look=panels] .tool > pre.output:not(:empty), [data-look=panels] .tool > .children:not([hidden]) { margin-top: 1.35em; }
+[data-look=panels] .tool > .approval + pre.output:not(:empty) { margin-top: 0; }
 [data-look=panels] .tool::after, [data-look=panels] .compaction::after, [data-look=panels] .sent::after,
   [data-look=panels] .tool > summary::before, [data-look=panels] .tool > summary::after,
   [data-look=panels] .tool > summary .name { background: none; }

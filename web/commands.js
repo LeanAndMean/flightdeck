@@ -270,6 +270,12 @@ async function chooseModel(sessionId, wanted) {
   const models = option(s, 'model');
   if (!models) return say(sessionId, 'No provider offers any model');
   const entries = modelEntries(models);
+  // As the full screen's `grouped`: each provider's models by id from A to Z, case aside, ties by exact id.
+  const groups = entries.map((entry) => entry.group);
+  const key = (entry) => entry.id.toLowerCase();
+  const order = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+  entries.sort((a, b) => a.group !== b.group ? groups.indexOf(a.group) - groups.indexOf(b.group)
+    : a.group ? order(key(a), key(b)) || order(a.id, b.id) : 0);
   const setTo = async (value) => {
     const result = await set(s, models, value);
     if (result && result.configOptions) s.configOptions = result.configOptions;
@@ -494,13 +500,19 @@ $('pick-pane').onkeydown = (event) => {
   event.preventDefault();
 };
 
+// What `/effort` and Shift+Tab say of a model with no levels, as the full screen's: one that reasons thinks at its own effort.
+function noLevels(levels) {
+  const reasons = levels && ((levels._meta || {})[META] || {}).reasons;
+  return reasons === true ? 'Current model thinks at its own effort: it takes no thinking level' : 'Current model does not support thinking';
+}
+
 // `/effort [LEVEL]` as the full screen's, saved as the default by `thought_level`; alone, its
 // picker (`settings_menu.rs`'s `choose_thinking_level`), which says nothing once chosen.
 async function chooseLevel(sessionId, wanted) {
   const s = sessions.get(sessionId);
   const levels = option(s, 'thought_level');
   const all = levels ? choices(levels).map((choice) => choice.value).filter((value) => value !== 'default') : [];
-  if (!all.length) return say(sessionId, 'Current model does not support thinking');
+  if (!all.length) return say(sessionId, noLevels(levels));
   const named = all.map((level) => level === 'none' ? 'off' : level).join(', ');
   const model = option(s, 'model');
   const modelName = model ? String(model.currentValue) : 'The model';

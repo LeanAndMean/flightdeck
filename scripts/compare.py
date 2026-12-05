@@ -319,6 +319,7 @@ def main():
     parser.add_argument('--phone', action='store_true', help="a phone's width: 48 columns, and a 390-pixel touch screen")
     parser.add_argument('--light', action='store_true', help='Scramjet\'s `scramjet-light` theme and a light page')
     parser.add_argument('--bottom', help="the `bottom` setting both sides draw, as the settings file gives it")
+    parser.add_argument('--look', help="the `look` setting both sides draw, as the settings file gives it")
     parser.add_argument('--banner', help="the `banner` setting both sides draw, as the settings file gives it")
     parser.add_argument('--rows', type=int, default=40, help="the terminal's rows")
     parser.add_argument('--top', action='store_true', help="the page's conversation from its start, where the banner is")
@@ -340,6 +341,8 @@ def main():
         settings['theme'] = 'scramjet-light'
     if arguments.bottom:
         settings['bottom'] = arguments.bottom
+    if arguments.look:
+        settings['look'] = arguments.look
     if arguments.banner:
         settings['banner'] = arguments.banner
     settings['sandbox'] = dict(settings.get('sandbox', {}), **SANDBOX.get(arguments.case, {}))
